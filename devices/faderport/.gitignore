@@ -1,0 +1,13 @@
+/.build/
+/.swiftpm/
+/build/
+__pycache__/
+.DS_Store
+.env
+.env.*
+*.key
+*.pem
+*.token
+.freecm/
+# Vendor firmware is kept locally only; see docs/vendor/README.md
+/docs/vendor/firmware/

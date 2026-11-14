@@ -1,0 +1,72 @@
+{
+  "version": 2,
+  "commands": {
+    "config": [
+      {
+        "id": "macos-all",
+        "label": "All Projects (macOS)",
+        "description": "Validate all shared Swift packages and hardware console packages",
+        "command": "python3",
+        "args": ["-B", "configs/workspace_workflow.py", "config"],
+        "platforms": ["darwin"],
+        "default": true,
+        "defaults": {"build": "all-debug", "run": "faderport"},
+        "readiness": {
+          "inputs": [
+            "configs/manifest.json",
+            "configs/workspace_workflow.py",
+            "packages/SurfacePlugins/Package.swift",
+            "packages/ControlSurfaceKit/Package.swift",
+            "devices/bcr2000/Package.swift",
+            "devices/xtouch-compact/Package.swift",
+            "devices/xtouch-one/Package.swift",
+            "devices/faderport/Package.swift"
+          ],
+          "outputs": [
+            "build/freecm-configured"
+          ]
+        }
+      }
+    ],
+    "build": [
+      {
+        "id": "all-debug",
+        "label": "All Projects (Debug)",
+        "description": "Compile all shared libraries and hardware console packages",
+        "command": "python3",
+        "args": ["-B", "configs/workspace_workflow.py", "build"],
+        "configurations": ["macos-all"]
+      }
+    ],
+    "run": [
+      {
+        "id": "bcr2000",
+        "label": "BCR2000",
+        "command": "python3",
+        "args": ["-B", "configs/workspace_workflow.py", "run", "bcr2000"],
+        "configurations": ["macos-all"]
+      },
+      {
+        "id": "xtouch-compact",
+        "label": "X-Touch Compact",
+        "command": "python3",
+        "args": ["-B", "configs/workspace_workflow.py", "run", "xtouch-compact"],
+        "configurations": ["macos-all"]
+      },
+      {
+        "id": "xtouch-one",
+        "label": "X-Touch One",
+        "command": "python3",
+        "args": ["-B", "configs/workspace_workflow.py", "run", "xtouch-one"],
+        "configurations": ["macos-all"]
+      },
+      {
+        "id": "faderport",
+        "label": "FaderPort v2",
+        "command": "python3",
+        "args": ["-B", "configs/workspace_workflow.py", "run", "faderport"],
+        "configurations": ["macos-all"]
+      }
+    ]
+  }
+}

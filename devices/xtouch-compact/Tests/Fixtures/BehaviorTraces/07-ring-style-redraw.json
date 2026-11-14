@@ -1,0 +1,348 @@
+{
+  "scenario" : "07-ring-style-redraw",
+  "schema_version" : 1,
+  "source" : "mock",
+  "steps" : [
+    {
+      "input" : {
+        "context" : {
+          "kind" : "layer",
+          "value" : null
+        },
+        "element" : null,
+        "hardware_context" : null,
+        "injected_time" : 0,
+        "operation" : "set_ring_value",
+        "raw_messages" : [
+
+        ],
+        "role" : null
+      },
+      "observation" : {
+        "declarations" : [
+          {
+            "source_field" : "/observation/fader_1_observation_current",
+            "state" : null
+          },
+          {
+            "source_field" : "/observation/fader_1_observed",
+            "state" : "unknown"
+          },
+          {
+            "source_field" : "/observation/host_layer",
+            "state" : null
+          },
+          {
+            "source_field" : "/observation/last_sent_motor",
+            "state" : null
+          },
+          {
+            "source_field" : "/observation/layer_mismatch",
+            "state" : null
+          },
+          {
+            "source_field" : "/observation/observed_layer",
+            "state" : "unknown"
+          },
+          {
+            "source_field" : "/observation/pending_motor",
+            "state" : null
+          },
+          {
+            "source_field" : "/observation/touched",
+            "state" : "unknown"
+          },
+          {
+            "source_field" : "/output/sent/0",
+            "state" : "sent_only",
+            "target" : "encoder.1.ring",
+            "value" : [
+              176,
+              26,
+              7
+            ]
+          }
+        ],
+        "fader_1_observation_current" : null,
+        "fader_1_observed" : null,
+        "host_layer" : "a",
+        "last_sent_motor" : null,
+        "layer_mismatch" : false,
+        "observed_layer" : null,
+        "pending_motor" : [
+
+        ],
+        "touched" : [
+
+        ]
+      },
+      "output" : {
+        "cancelled" : [
+
+        ],
+        "declarations" : [
+          {
+            "affected" : [
+              "encoder.1"
+            ],
+            "category" : "display",
+            "source_field" : "/output/sent/0",
+            "target" : "encoder.1.ring"
+          }
+        ],
+        "deferred" : [
+
+        ],
+        "failed" : [
+
+        ],
+        "sent" : [
+          [
+            176,
+            26,
+            7
+          ]
+        ],
+        "suppressed" : [
+
+        ]
+      },
+      "result" : {
+        "accepted" : true,
+        "action_count" : 0,
+        "parameter_changes" : {
+
+        },
+        "rejection_reason" : null
+      }
+    },
+    {
+      "input" : {
+        "context" : {
+          "kind" : "layer",
+          "value" : null
+        },
+        "element" : null,
+        "hardware_context" : null,
+        "injected_time" : 0.10000000000000001,
+        "operation" : "style_redraw_and_same_value",
+        "raw_messages" : [
+
+        ],
+        "role" : null
+      },
+      "observation" : {
+        "declarations" : [
+          {
+            "source_field" : "/observation/fader_1_observation_current",
+            "state" : null
+          },
+          {
+            "source_field" : "/observation/fader_1_observed",
+            "state" : "unknown"
+          },
+          {
+            "source_field" : "/observation/host_layer",
+            "state" : null
+          },
+          {
+            "source_field" : "/observation/last_sent_motor",
+            "state" : null
+          },
+          {
+            "source_field" : "/observation/layer_mismatch",
+            "state" : null
+          },
+          {
+            "source_field" : "/observation/observed_layer",
+            "state" : "unknown"
+          },
+          {
+            "source_field" : "/observation/pending_motor",
+            "state" : null
+          },
+          {
+            "source_field" : "/observation/touched",
+            "state" : "unknown"
+          },
+          {
+            "source_field" : "/output/sent/0",
+            "state" : "sent_only",
+            "target" : "encoder.1.ring.style",
+            "value" : [
+              176,
+              10,
+              1
+            ]
+          },
+          {
+            "source_field" : "/output/sent/1",
+            "state" : "sent_only",
+            "target" : "encoder.1.ring",
+            "value" : [
+              176,
+              26,
+              7
+            ]
+          }
+        ],
+        "fader_1_observation_current" : null,
+        "fader_1_observed" : null,
+        "host_layer" : "a",
+        "last_sent_motor" : null,
+        "layer_mismatch" : false,
+        "observed_layer" : null,
+        "pending_motor" : [
+
+        ],
+        "touched" : [
+
+        ]
+      },
+      "output" : {
+        "cancelled" : [
+
+        ],
+        "declarations" : [
+          {
+            "affected" : [
+              "encoder.1"
+            ],
+            "category" : "display",
+            "source_field" : "/output/sent/0",
+            "target" : "encoder.1.ring.style"
+          },
+          {
+            "affected" : [
+              "encoder.1"
+            ],
+            "category" : "display",
+            "source_field" : "/output/sent/1",
+            "target" : "encoder.1.ring"
+          }
+        ],
+        "deferred" : [
+
+        ],
+        "failed" : [
+
+        ],
+        "sent" : [
+          [
+            176,
+            10,
+            1
+          ],
+          [
+            176,
+            26,
+            7
+          ]
+        ],
+        "suppressed" : [
+
+        ]
+      },
+      "result" : {
+        "accepted" : true,
+        "action_count" : 0,
+        "parameter_changes" : {
+
+        },
+        "rejection_reason" : null
+      }
+    },
+    {
+      "input" : {
+        "context" : {
+          "kind" : "layer",
+          "value" : null
+        },
+        "element" : null,
+        "hardware_context" : null,
+        "injected_time" : 0.20000000000000001,
+        "operation" : "same_ring_value_after_redraw",
+        "raw_messages" : [
+
+        ],
+        "role" : null
+      },
+      "observation" : {
+        "declarations" : [
+          {
+            "source_field" : "/observation/fader_1_observation_current",
+            "state" : null
+          },
+          {
+            "source_field" : "/observation/fader_1_observed",
+            "state" : "unknown"
+          },
+          {
+            "source_field" : "/observation/host_layer",
+            "state" : null
+          },
+          {
+            "source_field" : "/observation/last_sent_motor",
+            "state" : null
+          },
+          {
+            "source_field" : "/observation/layer_mismatch",
+            "state" : null
+          },
+          {
+            "source_field" : "/observation/observed_layer",
+            "state" : "unknown"
+          },
+          {
+            "source_field" : "/observation/pending_motor",
+            "state" : null
+          },
+          {
+            "source_field" : "/observation/touched",
+            "state" : "unknown"
+          }
+        ],
+        "fader_1_observation_current" : null,
+        "fader_1_observed" : null,
+        "host_layer" : "a",
+        "last_sent_motor" : null,
+        "layer_mismatch" : false,
+        "observed_layer" : null,
+        "pending_motor" : [
+
+        ],
+        "touched" : [
+
+        ]
+      },
+      "output" : {
+        "cancelled" : [
+
+        ],
+        "declarations" : [
+
+        ],
+        "deferred" : [
+
+        ],
+        "failed" : [
+
+        ],
+        "sent" : [
+
+        ],
+        "suppressed" : [
+
+        ]
+      },
+      "result" : {
+        "accepted" : true,
+        "action_count" : 0,
+        "parameter_changes" : {
+
+        },
+        "rejection_reason" : null
+      }
+    }
+  ]
+}
