@@ -1,0 +1,182 @@
+{
+  "files": {
+    "Sources/CompactRemoteMIDI/CommandLogging.swift": "transport",
+    "Sources/CompactRemoteMIDI/EventJournal.swift": "transport",
+    "Sources/CompactRemoteMIDI/RemoteMIDI.swift": "transport",
+    "Sources/CompactSimulatorTransport/LoopbackHTTPServer.swift": "transport",
+    "Sources/CompactSimulatorTransport/SurfaceClientCredentials.swift": "transport",
+    "Sources/XTouchCompactApp/AppConnectionValues.swift": "values",
+    "Sources/XTouchCompactApp/ArmPreviewView.swift": "composition",
+    "Sources/XTouchCompactApp/CaptureSessionMetadata.swift": "composition",
+    "Sources/XTouchCompactApp/ConfigurationLibraryView.swift": "composition",
+    "Sources/XTouchCompactApp/ConnectionRemoteBridge.swift": "transport",
+    "Sources/XTouchCompactApp/ConsoleModel+MCPTools.swift": "composition",
+    "Sources/XTouchCompactApp/ConsoleModel+OfflineCapture.swift": "composition",
+    "Sources/XTouchCompactApp/ConsoleModel+Panel.swift": "composition",
+    "Sources/XTouchCompactApp/ConsoleModel+UIInspection.swift": "composition",
+    "Sources/XTouchCompactApp/ConsoleModel.swift": "composition",
+    "Sources/XTouchCompactApp/ConsoleNeutralProjection.swift": "composition",
+    "Sources/XTouchCompactApp/ContentView.swift": "composition",
+    "Sources/XTouchCompactApp/ControlInspectorView.swift": "composition",
+    "Sources/XTouchCompactApp/CoreMIDIService.swift": "transport",
+    "Sources/XTouchCompactApp/Diagnostics.swift": "composition",
+    "Sources/XTouchCompactApp/EvidenceFile.swift": "composition",
+    "Sources/XTouchCompactApp/ExternalServices.swift": "composition",
+    "Sources/XTouchCompactApp/ExternalServicesSettings.swift": "composition",
+    "Sources/XTouchCompactApp/GUIVirtualSurface.swift": "composition",
+    "Sources/XTouchCompactApp/HardwareInputReviewView.swift": "composition",
+    "Sources/XTouchCompactApp/HardwareObservationView.swift": "composition",
+    "Sources/XTouchCompactApp/InputReviewExporter.swift": "composition",
+    "Sources/XTouchCompactApp/LanguageSettings.swift": "composition",
+    "Sources/XTouchCompactApp/LocalMCPServer.swift": "transport",
+    "Sources/XTouchCompactApp/MCPIntegrationCommand.swift": "composition",
+    "Sources/XTouchCompactApp/ModeBar.swift": "composition",
+    "Sources/XTouchCompactApp/MonitorCapture.swift": "composition",
+    "Sources/XTouchCompactApp/NativeStartupSmoke.swift": "composition",
+    "Sources/XTouchCompactApp/NonMotorTestPresentation.swift": "composition",
+    "Sources/XTouchCompactApp/NonMotorTestState.swift": "composition",
+    "Sources/XTouchCompactApp/NonMotorTestView.swift": "composition",
+    "Sources/XTouchCompactApp/OSCTransport.swift": "transport",
+    "Sources/XTouchCompactApp/OfflineCaptureView.swift": "composition",
+    "Sources/XTouchCompactApp/OfflineCaptureWorkspace.swift": "composition",
+    "Sources/XTouchCompactApp/OffscreenAcceptanceView.swift": "composition",
+    "Sources/XTouchCompactApp/OffscreenIntegrationCommand.swift": "composition",
+    "Sources/XTouchCompactApp/OffscreenPresentation.swift": "composition",
+    "Sources/XTouchCompactApp/OrganizeWorkspace.swift": "composition",
+    "Sources/XTouchCompactApp/PanelPresentation.swift": "composition",
+    "Sources/XTouchCompactApp/ParameterWorkspace.swift": "composition",
+    "Sources/XTouchCompactApp/PreviewCapture.swift": "composition",
+    "Sources/XTouchCompactApp/StartupFrameProbe.swift": "composition",
+    "Sources/XTouchCompactApp/SurfacePanelView.swift": "composition",
+    "Sources/XTouchCompactApp/SurfaceProgramsView.swift": "composition",
+    "Sources/XTouchCompactApp/Theme.swift": "composition",
+    "Sources/XTouchCompactApp/WorkspaceTabsView.swift": "composition",
+    "Sources/XTouchCompactApp/XTouchCompactApp.swift": "composition",
+    "Sources/XTouchCompactCore/Agents.swift": "bridge",
+    "Sources/XTouchCompactCore/ArmPreview.swift": "values",
+    "Sources/XTouchCompactCore/CaptureCommonFields.swift": "device",
+    "Sources/XTouchCompactCore/CaptureIntegrityReview.swift": "device",
+    "Sources/XTouchCompactCore/CaptureMotorAudit.swift": "device",
+    "Sources/XTouchCompactCore/CompactHardwareProfile.swift": "device",
+    "Sources/XTouchCompactCore/CompactHardwareSurface.swift": "bridge",
+    "Sources/XTouchCompactCore/CompactInputObserver.swift": "device",
+    "Sources/XTouchCompactCore/CompactMotorProtection.swift": "device",
+    "Sources/XTouchCompactCore/CompactSession.swift": "bridge",
+    "Sources/XTouchCompactCore/CompactState.swift": "device",
+    "Sources/XTouchCompactCore/CompactSurfaceSimulator.swift": "bridge",
+    "Sources/XTouchCompactCore/ConfigurationLibrary.swift": "transport",
+    "Sources/XTouchCompactCore/ConsoleMCPTools.swift": "values",
+    "Sources/XTouchCompactCore/ControlAccessibility.swift": "values",
+    "Sources/XTouchCompactCore/DeviceConfigurationValidation.swift": "device",
+    "Sources/XTouchCompactCore/FactoryStandardMap.swift": "device",
+    "Sources/XTouchCompactCore/GUIPluginOptions.swift": "values",
+    "Sources/XTouchCompactCore/HardwareDeviceAccess.swift": "transport",
+    "Sources/XTouchCompactCore/HardwareValueCache.swift": "device",
+    "Sources/XTouchCompactCore/InputCoverage.swift": "device",
+    "Sources/XTouchCompactCore/MCPProtocol.swift": "transport",
+    "Sources/XTouchCompactCore/MIDI1UMPCodec.swift": "device",
+    "Sources/XTouchCompactCore/MIDIAddress.swift": "device",
+    "Sources/XTouchCompactCore/MockXTouchCompact.swift": "device",
+    "Sources/XTouchCompactCore/Models.swift": "values",
+    "Sources/XTouchCompactCore/NeutralDeviceProjection.swift": "device",
+    "Sources/XTouchCompactCore/NonMotorTests.swift": "device",
+    "Sources/XTouchCompactCore/OSC.swift": "bridge",
+    "Sources/XTouchCompactCore/ParameterConfigurationAdapter.swift": "bridge",
+    "Sources/XTouchCompactCore/ParameterEngine.swift": "runtime",
+    "Sources/XTouchCompactCore/ParameterWriteAuthorization.swift": "values",
+    "Sources/XTouchCompactCore/Parameters.swift": "values",
+    "Sources/XTouchCompactCore/PluginComposition.swift": "bridge",
+    "Sources/XTouchCompactCore/PluginConfigurationAdapter.swift": "bridge",
+    "Sources/XTouchCompactCore/PluginHost.swift": "runtime",
+    "Sources/XTouchCompactCore/ProtectedStore.swift": "transport",
+    "Sources/XTouchCompactCore/RawControlAdjustment.swift": "values",
+    "Sources/XTouchCompactCore/RecordedCapture.swift": "device",
+    "Sources/XTouchCompactCore/RecordedCaptureReplay.swift": "bridge",
+    "Sources/XTouchCompactCore/SimulationConfiguration.swift": "bridge",
+    "Sources/XTouchCompactCore/SurfacePrograms.swift": "values",
+    "Sources/XTouchCompactCore/SurfaceWriteBudget.swift": "runtime",
+    "Sources/XTouchCompactCore/SurfaceWriteBudgets.swift": "runtime",
+    "Sources/XTouchCompactCore/WorkspaceMigrations.swift": "transport",
+    "Sources/XTouchCompactCore/WorkspacePanelStore.swift": "transport",
+    "Sources/XTouchCompactLocalization/Localization.swift": "composition",
+    "Sources/XTouchCompactLocalization/LocalizationValues.swift": "values",
+    "Sources/XTouchRemoteMIDI/main.swift": "composition",
+    "Sources/XTouchSurfaceHardware/DeviceAccessAudit.swift": "transport",
+    "Sources/XTouchSurfaceHardware/HardwareMIDI.swift": "transport",
+    "Sources/XTouchSurfaceHardware/HardwareMain.swift": "composition",
+    "Sources/XTouchSurfaceHardware/SurfacePrincipals.swift": "transport",
+    "Sources/XTouchSurfaceSimulator/SimulatorMain.swift": "composition",
+    "Sources/XTouchSurfaceSimulator/SurfacePrincipals.swift": "transport",
+    "Sources/XTouchCompactCore/CompactContextRuntime.swift": "runtime",
+    "Sources/XTouchCompactApp/ConnectionContextReference.swift": "composition",
+    "Sources/XTouchSurfaceHardware/OwnedRehearsalSteps.swift": "transport",
+    "Sources/XTouchSurfaceHardware/OwnedVirtualHardwareMIDI.swift": "transport",
+    "Sources/XTouchSurfaceHardware/OwnedVirtualMIDISystem.swift": "transport",
+    "Sources/XTouchCompactCore/CompactFeedbackRuntime.swift": "device",
+    "Sources/XTouchCompactApp/ConsoleFeedbackProjection.swift": "composition",
+    "Sources/XTouchSurfaceHardware/HardwareFeedbackRuntime.swift": "transport"
+  },
+  "schema_version": 1,
+  "targets": {
+    "CompactRemoteMIDI": {
+      "dependencies": []
+    },
+    "CompactSimulatorTransport": {
+      "dependencies": []
+    },
+    "XTouchCompactApp": {
+      "dependencies": [
+        "CompactRemoteMIDI",
+        "XTouchCompactCore",
+        "XTouchCompactLocalization",
+        "SurfaceDeviceContracts",
+        "SurfaceConnectionState",
+        "SurfaceFeedbackPlanning"
+      ]
+    },
+    "XTouchCompactCore": {
+      "dependencies": [
+        "AgentPlugin",
+        "AgentRemoteBinding",
+        "ChassisPlugin",
+        "ChassisRemoteBinding",
+        "ExampleParameterSets",
+        "OutputRemoteBinding",
+        "ParameterOutputPlugin",
+        "RemoteToolContracts",
+        "RobotPlugin",
+        "RobotRemoteBinding",
+        "SurfaceControlContracts",
+        "SurfacePluginContracts",
+        "SurfaceDeviceContracts",
+        "SurfaceBindingContext",
+        "SurfaceFeedbackPlanning"
+      ]
+    },
+    "XTouchCompactLocalization": {
+      "dependencies": []
+    },
+    "XTouchRemoteMIDI": {
+      "dependencies": [
+        "CompactRemoteMIDI"
+      ]
+    },
+    "XTouchSurfaceHardware": {
+      "dependencies": [
+        "CompactSimulatorTransport",
+        "XTouchCompactCore",
+        "SurfaceFeedbackPlanning",
+        "SurfaceDeviceContracts"
+      ]
+    },
+    "XTouchSurfaceSimulator": {
+      "dependencies": [
+        "CompactSimulatorTransport",
+        "XTouchCompactCore"
+      ]
+    }
+  },
+  "validated_runtime_constructors": {
+    "ParameterEngine": "validatedConfiguration"
+  }
+}

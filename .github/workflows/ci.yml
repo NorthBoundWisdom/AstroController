@@ -1,0 +1,105 @@
+name: Monorepo Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      all:
+        description: "Run all registered packages and devices"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      macos_matrix: ${{ steps.select.outputs.macos_matrix }}
+      linux_matrix: ${{ steps.select.outputs.linux_matrix }}
+      has_macos: ${{ steps.select.outputs.has_macos }}
+      has_linux: ${{ steps.select.outputs.has_linux }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Self-test CI target selector
+        run: python3 -B configs/select_ci_targets.py --self-test
+      - id: select
+        name: Select affected targets
+        run: |
+          BEFORE="${{ github.event.before }}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.all }}" = "true" ]; then
+            MACOS=$(python3 -B configs/select_ci_targets.py --all --platform macos)
+            LINUX=$(python3 -B configs/select_ci_targets.py --all --platform linux)
+          elif [ "${{ github.event_name }}" = "pull_request" ]; then
+            MACOS=$(python3 -B configs/select_ci_targets.py --base "${{ github.event.pull_request.base.sha }}" --head "${{ github.sha }}" --platform macos)
+            LINUX=$(python3 -B configs/select_ci_targets.py --base "${{ github.event.pull_request.base.sha }}" --head "${{ github.sha }}" --platform linux)
+          elif [ "${{ github.event.forced }}" = "true" ] || [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            MACOS=$(python3 -B configs/select_ci_targets.py --all --platform macos)
+            LINUX=$(python3 -B configs/select_ci_targets.py --all --platform linux)
+          else
+            MACOS=$(python3 -B configs/select_ci_targets.py --base "$BEFORE" --head "${{ github.sha }}" --platform macos)
+            LINUX=$(python3 -B configs/select_ci_targets.py --base "$BEFORE" --head "${{ github.sha }}" --platform linux)
+          fi
+          echo "macos_matrix=$MACOS" >> "$GITHUB_OUTPUT"
+          echo "linux_matrix=$LINUX" >> "$GITHUB_OUTPUT"
+          echo "has_macos=$(python3 -c 'import json,sys; print("true" if json.loads(sys.argv[1])["include"] else "false")' "$MACOS")" >> "$GITHUB_OUTPUT"
+          echo "has_linux=$(python3 -c 'import json,sys; print("true" if json.loads(sys.argv[1])["include"] else "false")' "$LINUX")" >> "$GITHUB_OUTPUT"
+
+  macos:
+    needs: plan
+    if: needs.plan.outputs.has_macos == 'true'
+    runs-on: macos-26
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.macos_matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check ${{ matrix.id }}
+        run: |
+          START=$(date +%s)
+          python3 -B configs/workflow.py check "${{ matrix.id }}"
+          ELAPSED=$(( $(date +%s) - START ))
+          echo "Elapsed: ${ELAPSED}s"
+          if [ "$ELAPSED" -gt 300 ]; then
+            echo "::error::${{ matrix.id }} exceeded the 300-second push budget (${ELAPSED}s)"
+            exit 1
+          fi
+
+  linux:
+    needs: plan
+    if: needs.plan.outputs.has_linux == 'true'
+    runs-on: ubuntu-24.04
+    container: swift:6.2-noble
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.linux_matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Trust the checked-out workspace in the container
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check ${{ matrix.id }}
+        run: |
+          START=$(date +%s)
+          python3 -B configs/workflow.py check "${{ matrix.id }}"
+          ELAPSED=$(( $(date +%s) - START ))
+          echo "Elapsed: ${ELAPSED}s"
+          if [ "$ELAPSED" -gt 300 ]; then
+            echo "::error::${{ matrix.id }} exceeded the 300-second push budget (${ELAPSED}s)"
+            exit 1
+          fi

@@ -1,0 +1,15 @@
+.build/
+.DS_Store
+.swiftpm/
+build/
+*.dmg
+*.app/
+*.xcuserstate
+captures/private/
+user-profiles/
+build.local.json
+.freecm/
+__pycache__/
+*.pyc
+# Third-party reference checkouts (untrusted, never committed)
+Downloads/

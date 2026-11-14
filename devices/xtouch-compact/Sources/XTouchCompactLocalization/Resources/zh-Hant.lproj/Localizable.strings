@@ -1,0 +1,802 @@
+"Agent Console · Standard MIDI prototype" = "代理控制台 · 標準 MIDI 原型";
+"Source" = "來源";
+"Mock" = "模擬";
+"Hardware" = "硬體";
+"Layer" = "層";
+"Recall motors…" = "召回電動推桿…";
+"Move all nine physical faders?" = "移動全部九個實體推桿？";
+"Move nine motor faders" = "移動九個電動推桿";
+"Cancel" = "取消";
+"Explicit motor recall is required after connecting or switching layers. Make sure the faders are unobstructed." = "連接或切換層後，需要手動召回電動推桿。請確保推桿移動範圍內沒有障礙物。";
+"MIDI connected" = "MIDI 已連接";
+"MIDI disconnected" = "MIDI 未連接";
+"RX feedback uses the separately configured Global channel" = "RX 回饋使用單獨設定的全域通道";
+"MIDI setup · factory Standard mode only" = "MIDI 設定 · 僅限出廠標準模式";
+"Input" = "輸入";
+"Output" = "輸出";
+"Auto X-TOUCH COMPACT" = "自動選擇 X-TOUCH COMPACT";
+"Connect ports" = "連接連接埠";
+"Transmit channel: %@" = "傳送通道：%@";
+"Global RX channel: %@" = "全域接收通道：%@";
+"Observed firmware 1.14 LED values" = "使用韌體 1.14 的實測 LED 數值";
+"Apply profile" = "套用設定";
+"Applying a profile resets temporary parameter values. Hardware presets are never modified." = "套用設定會重設暫存參數值，不會修改硬體預設。";
+"9 motor faders" = "9 個電動推桿";
+"MASTER" = "主控";
+"CH %@" = "通道 %@";
+"16 encoders · 13-segment LED rings" = "16 個編碼器 · 13 段 LED 燈環";
+"ENC %@" = "編碼器 %@";
+"39 illuminated buttons" = "39 個背光按鈕";
+"MIDI monitor (latest 120)" = "MIDI 監視器（最近 120 筆）";
+"Settings" = "設定";
+"Language" = "語言";
+"Follow System" = "跟隨系統";
+"Language changes apply immediately and are saved automatically." = "語言切換立即生效，並自動儲存。";
+"No complete Compact MIDI input/output connection; select endpoints or connect hardware." = "Compact MIDI 輸入或輸出未連接；請選擇端點或連接硬體。";
+"Switched to deterministic mock surface" = "已切換到確定性模擬控制台";
+"MIDI channel/profile changed; application values reset" = "MIDI 通道或設定已變更；應用程式參數值已重設";
+"IN %@" = "輸入 %@";
+"OUT %@" = "輸出 %@";
+"OUT %@ [MOCK]" = "輸出 %@ [模擬]";
+"X-TOUCH COMPACT MIDI output not connected" = "X-TOUCH COMPACT MIDI 輸出未連接";
+"MIDI packet could not be built" = "無法建立 MIDI 封包";
+"Create MIDI client" = "建立 MIDI 用戶端";
+"Create MIDI input" = "建立 MIDI 輸入";
+"Create MIDI output" = "建立 MIDI 輸出";
+"Send MIDI" = "傳送 MIDI";
+"%@ (OSStatus %@)" = "%@（OSStatus %@）";
+"MIDI input connection failed: %@" = "MIDI 輸入連接失敗：%@";
+"Invalid MIDI channel: %@" = "無效的 MIDI 通道：%@";
+"Invalid %@ index: %@" = "無效的%@索引：%@";
+"Invalid ring position: %@" = "無效的燈環位置：%@";
+"fader" = "推桿";
+"encoder" = "編碼器";
+"button" = "按鈕";
+"Error: %@" = "錯誤：%@";
+"%@ 软件数值" = "%@ 軟體數值";
+"%@/13 闪" = "%@/13 閃爍";
+"%@，触摸中" = "%@，觸摸中";
+"Global 接收通道（软件 → 设备）：%@" = "Global 接收通道（軟體 → 裝置）：%@";
+"IN = 设备 → 软件，OUT = 软件 → 设备；[MOCK] 表示未发往实体。最新在上。" = "IN = 裝置 → 軟體，OUT = 軟體 → 裝置；[MOCK] 表示未傳送至實體。最新在上。";
+"Layer %@ 的软件数值。拖动滑块是软件写入：推子会驱动电机，编码器会重绘灯环。" = "Layer %@ 的軟體數值。拖動滑桿是軟體寫入：推桿會驅動馬達，編碼器會重繪燈環。";
+"MIDI 地址" = "MIDI 位址";
+"MIDI 监视" = "MIDI 監視";
+"Mock 设备" = "模擬裝置";
+"Mock 设备运行中" = "模擬裝置執行中";
+"X-TOUCH COMPACT 已连接" = "X-TOUCH COMPACT 已連接";
+"X-TOUCH COMPACT 未连接" = "X-TOUCH COMPACT 未連接";
+"上下拖动转动 %@" = "上下拖動以轉動 %@";
+"主推子" = "主推桿";
+"主推子按键" = "主推桿按鈕";
+"仅支持出厂 Standard MIDI 模式。应用不会改写设备预设，也不会自动切换 MC 模式。" = "僅支援出廠 Standard MIDI 模式。應用程式不會改寫裝置預設，也不會自動切換 MC 模式。";
+"停止" = "停止";
+"全亮" = "全亮";
+"全闪" = "全閃";
+"关" = "關";
+"关闭时按官方手册发送 0 / 1 / 2" = "關閉時依官方手冊傳送 0 / 1 / 2";
+"切换到 Layer %@；软件不发电机指令，但设备切层时会自行把推子走一遍" = "切換至 Layer %@；軟體不傳送馬達指令，但裝置切層時會自行把推桿走一遍";
+"单点" = "單點";
+"反馈 (RX)" = "回饋 (RX)";
+"发送通道（设备 → 软件）：%@" = "傳送通道（裝置 → 軟體）：%@";
+"取消" = "取消";
+"否" = "否";
+"在左侧面板选择一个控件" = "在左側面板選擇一個控制項";
+"实体 X-TOUCH" = "實體 X-TOUCH";
+"实体：%@" = "實體：%@";
+"实测" = "實測";
+"层 %@" = "層 %@";
+"工作区" = "工作區";
+"应用后软件数值清零。两个通道互相独立，不从收到的消息推断接收通道。" = "套用後軟體數值歸零。兩個通道互相獨立，不從收到的訊息推斷接收通道。";
+"应用配置" = "套用設定";
+"录音" = "錄音";
+"循环" = "循環";
+"快进" = "快轉";
+"快退" = "倒轉";
+"把九个电动推子移动到当前层的软件数值；只在你确认后执行" = "將九個電動推桿移至目前層的軟體數值；僅在你確認後執行";
+"拖动 %@" = "拖動 %@";
+"拖动推子 / 旋钮、按下按键 = 模拟实体操作" = "拖動推桿／旋鈕、按下按鈕 = 模擬實體操作";
+"按上面的选择重新连接 MIDI 输入与输出" = "依上方選擇重新連接 MIDI 輸入與輸出";
+"按下" = "按下";
+"按住" = "按住";
+"按键" = "按鈕";
+"按键 %@" = "按鈕 %@";
+"按键 LED 使用固件 1.14 实测值（0 / 2 / 3）" = "按鈕 LED 使用韌體 1.14 實測值（0 / 2 / 3）";
+"按键 行%@ #%@" = "按鈕 第%@列 #%@";
+"推子 %@" = "推桿 %@";
+"推子 %@ 触摸" = "推桿 %@ 觸摸";
+"推子下按键 #%@" = "推桿下方按鈕 #%@";
+"播放" = "播放";
+"操作 B%@" = "操作 B%@";
+"数值" = "數值";
+"是" = "是";
+"未找到完整的输入 / 输出端口" = "未找到完整的輸入／輸出連接埠";
+"样式" = "樣式";
+"灯环" = "燈環";
+"灯环只有 13 段；本地转动可能覆盖远程灯环，主机会重发期望位置。" = "燈環只有 13 段；本地轉動可能覆蓋遠端燈環，主機會重傳期望位置。";
+"点亮" = "亮起";
+"熄灭" = "熄滅";
+"电动推子" = "電動推桿";
+"电机归位…" = "召回馬達…";
+"目标" = "目標";
+"移动九个电动推子" = "移動九個電動推桿";
+"移动全部九个实体推子？" = "移動全部九個實體推桿？";
+"端口" = "連接埠";
+"编码器" = "編碼器";
+"编码器 %@" = "編碼器 %@";
+"编码器 %@ 按下" = "編碼器 %@ 按下";
+"编码器按下尚未接入后端" = "後端尚未提供編碼器按下操作";
+"自动匹配 X-TOUCH COMPACT" = "自動匹配 X-TOUCH COMPACT";
+"触摸" = "觸摸";
+"触摸中" = "觸摸中";
+"触摸期间电机指令已暂缓，松开后再对位" = "觸摸期間馬達指令已暫緩，放開後再對位";
+"触摸期间电机指令已暂缓，松开后对位" = "觸摸期間馬達指令已暫緩，放開後對位";
+"设备" = "裝置";
+"设备配置" = "裝置設定";
+"走带 · %@" = "走帶 · %@";
+"走带区按键按下后设备可能在本地重绘整组 LED，主机会重发期望状态。" = "按下走帶區按鈕後，裝置可能在本地重繪整組 LED，主機會重傳期望狀態。";
+"软件写入" = "軟體寫入";
+"软件写入会驱动电机；推子被触摸时只更新目标，不与手对抗。" = "軟體寫入會驅動馬達；推桿被觸摸時只更新目標，不與手對抗。";
+"软件写入数值" = "軟體寫入數值";
+"输入" = "輸入";
+"输入 (TX)" = "輸入 (TX)";
+"输入与反馈地址不同；反馈走单独配置的 Global 通道。" = "輸入與回饋位址不同；回饋使用單獨設定的 Global 通道。";
+"输出" = "輸出";
+"还没有 MIDI 事件。" = "尚無 MIDI 事件。";
+"连接" = "連接";
+"连接或换层后不会自动移动电机。请确认推子行程内没有遮挡；被触摸的推子不会移动。" = "連接或換層後不會自動移動馬達。請確認推桿行程內沒有遮擋；被觸摸的推桿不會移動。";
+"连接所选端口" = "連接所選連接埠";
+"重建会话并重置临时数值；不会修改设备预设" = "重建工作階段並重設暫存數值；不會修改裝置預設";
+"镜像实体设备；操作即软件写入" = "鏡像實體裝置；操作即軟體寫入";
+"闪烁" = "閃爍";
+"IN %@ [MOCK]" = "輸入 %@ [模擬]";
+"Invalid MIDI value: %@" = "無效的 MIDI 數值：%@";
+"实体设备" = "實體裝置";
+"Layer %@ · %@" = "層 %@ · %@";
+"MOCK DEVICE" = "模擬裝置";
+"HARDWARE MIRROR" = "硬體鏡像";
+"PUSH" = "按下";
+"Profile applied; parameter values preserved" = "設定已套用；參數值已保留";
+"Clear monitor" = "清空監視器";
+"Dismiss" = "關閉";
+"Action" = "操作";
+"Agent write" = "允許 Agent 寫入";
+"Allow Agent writes" = "允許 Agent 修改";
+"Apply configuration" = "套用功能設定";
+"Apply output destination" = "套用輸出目的地";
+"Assign range on current layer" = "分配目前層的控制項範圍";
+"Bulk assignment" = "批次分配";
+"Control" = "控制項";
+"Copy access token" = "複製存取權杖";
+"Edit configuration" = "編輯功能設定";
+"Enable MCP" = "啟用 MCP";
+"Enable output" = "啟用輸出";
+"Export configuration…" = "匯出設定…";
+"First: %@" = "起始：%@";
+"Host" = "主機";
+"Import configuration…" = "匯入設定…";
+"Last: %@" = "結束：%@";
+"Loading a configuration does not recall motors." = "載入設定不會召回電動推桿。";
+"Maximum" = "最大值";
+"Minimum" = "最小值";
+"Name" = "名稱";
+"Neutral preset" = "中性預設";
+"OSC output" = "OSC 輸出";
+"Parameter" = "參數";
+"Parameters" = "參數";
+"Port" = "連接埠";
+"Step" = "步長";
+"Unit" = "單位";
+"Value / Agent slot" = "數值 / Agent 槽位";
+"Agents" = "Agent 槽位";
+"Approve" = "批准";
+"Interrupt" = "中斷";
+"Start" = "啟動";
+"idle" = "閒置";
+"running" = "執行中";
+"waitingApproval" = "等待批准";
+"completed" = "已完成";
+"interrupted" = "已中斷";
+"parameter" = "參數";
+"agent" = "Agent";
+"step" = "步進";
+"set" = "指定值";
+"cycle" = "循環數值";
+"resetGroup" = "重設參數群組";
+"Agent call: %@" = "Agent 呼叫：%@";
+"Load preset…" = "載入預設…";
+"Audio example" = "音訊範例";
+"Add parameter" = "新增參數";
+"Group" = "群組";
+"Default" = "預設值";
+"Switch" = "開關參數";
+"Storage error: %@" = "儲存錯誤：%@";
+"Retry save" = "重試儲存";
+"Only X-TOUCH COMPACT version 1 configurations are supported." = "僅支援 X-TOUCH COMPACT 版本 1 設定。";
+"Parameter IDs must be unique." = "參數 ID 必須唯一。";
+"Invalid parameter range or step: %@" = "無效的參數範圍或步長：%@";
+"Invalid control assignment. Check control numbers and Agent slots." = "無效的控制項分配。請檢查控制項編號與 Agent 槽位。";
+"Unknown parameter: %@" = "未知參數：%@";
+"Agent write denied: %@" = "Agent 寫入遭拒：%@";
+"Invalid workspace preserved; repair the original before saving. Backup: %@" = "已保留無效工作區；儲存前請修復原檔。備份：%@";
+"Workspace storage refuses symbolic links." = "工作區儲存不接受符號連結。";
+"mock" = "模擬";
+"hardware" = "硬體";
+"application" = "應用程式";
+"ignored" = "已忽略";
+"Encoder push" = "編碼器按下";
+"Touch" = "觸摸";
+"Device layer differs from the host; motor output is blocked." = "裝置層與主機不一致；已阻止馬達輸出。";
+"OSC output stopped: destination or parameter is invalid." = "OSC 輸出已停止：目的地或參數無效。";
+"OSC output stopped: transport failure." = "OSC 輸出已停止：傳輸失敗。";
+"Reset parameter values…" = "重設參數值…";
+"Reset all parameter values to defaults?" = "將所有參數值重設為預設值？";
+"Reset values" = "重設數值";
+"Configuration edits preserve values; resetting defaults requires confirmation." = "編輯設定保留既有值；重設預設值需明確確認。";
+"OSC output stopped: scheduler heartbeat expired or safety gate tripped." = "OSC 輸出已停止：排程心跳逾時或安全門已跳脫。";
+"OSC keeps stationary values active. A scheduler pause over 1 s stops output." = "OSC 可持續輸出靜止值；排程停頓超過 1 秒才停止輸出。";
+"Realign current layer" = "重新對齊目前層";
+"Reassert the selected layer and clear mismatch evidence. No motor command is sent, but the device cycles its faders on a layer change. Touch state is kept." = "重發目前層並清除舊的層不一致記錄。軟體不傳送馬達指令，但裝置切層時會自行把推桿走一遍；觸摸狀態保留。";
+
+"Listen only — send no MIDI" = "只聽不送 MIDI";
+
+"Hardware starts passively. Turning listening off sends nothing; realign explicitly before output tests." = "實體模式啟動時只聽不送。關閉監聽不會送出訊息；輸出測試前請明確重新對齊。";
+
+"Start capture…" = "開始擷取…";
+
+"Stop capture" = "停止擷取";
+
+"Capture saves every event to JSONL; the screen retains only 120 events." = "擷取會將每筆事件存至 JSONL；畫面僅保留最近 120 筆。";
+
+"Hardware observation" = "硬體觀察";
+"Touch a fader, turn an encoder or press a button" = "碰一下推子、轉動旋鈕或按下按鍵，面板會即時回應";
+"Input only · motors locked" = "只聽不發 · 馬達已鎖定";
+"Reset observations" = "清空觀察紀錄";
+"Back to console" = "返回控制台";
+"Preview data" = "示範資料";
+"Waiting for MIDI input connection" = "等待 MIDI 輸入連線";
+"Observed inputs: %@" = "已收到 %@ 筆輸入";
+"Input layer: %@" = "輸入所示層：%@";
+"Layer is identified by the next control input" = "操作控制項後辨識層；不會向裝置切層";
+"Operate the physical device to update this panel" = "操作實體裝置，這個面板會同步顯示";
+"Last physical input" = "剛剛收到的操作";
+"Received channel %@; configured TX is %@" = "收到通道 %@；軟體 TX 設定為 %@，請在連線設定中核對";
+"Unmapped message · raw input retained" = "未辨識的位址，原始輸入已保留";
+"Try touching F1" = "試著碰一下 F1";
+"Touch the metal fader cap, then let go. No button press needed." = "用手指觸摸最左側推子的金屬帽，再放開；不用按下面的按鈕。";
+"Physical state" = "收到的實體狀態";
+"Reported position · 0–127" = "裝置回報的位置 · 0–127";
+"Touched" = "觸摸中";
+"Released" = "已放開";
+"Pressed" = "按住中";
+"Not reported" = "尚未收到";
+"No physical state reported yet" = "尚未收到實體輸入；未測位置顯示 —";
+"Touching: %@" = "正在觸摸：%@";
+"Disconnected · showing last received state" = "連線已中斷，顯示的是上次收到的狀態";
+"Recent physical inputs" = "最近的實體操作";
+"Faders" = "推子位置";
+"Touches" = "推子觸摸";
+"Encoders" = "旋鈕轉動";
+"Pushes" = "旋鈕按下";
+"Buttons" = "面板按鍵";
+"Recording inputs" = "正在記錄輸入";
+"MIDI input" = "MIDI 輸入連線";
+"Connect input" = "連接輸入";
+"Configured TX: %@ · Global RX: %@" = "設定值 TX：%@ · Global RX：%@（非自動偵測）";
+"Raw MIDI input" = "原始 MIDI 輸入";
+"Value %@" = "數值 %@";
+"INPUT OBSERVER" = "實體輸入觀察";
+"Highlights show input, not device LEDs" = "高亮代表收到操作，不代表裝置燈光狀態";
+"Evidence already exists. Choose a new filename." = "證據檔案已存在，請選擇新檔名。";
+"Evidence writer is closed." = "證據寫入已關閉。";
+"Capture evidence is malformed; the original was preserved." = "錄製證據格式損壞，原件已保留。";
+"No input yet" = "尚未收到";
+"Review pairing" = "檢查配對";
+"Paired" = "已配對";
+"0–127 received" = "已收到 0–127";
+"Press/release needed" = "待按下並放開";
+"Range incomplete" = "範圍待補齊";
+"Inputs received: %@ / %@" = "已收輸入：%@ / %@";
+"Range/pair coverage: %@ / %@" = "範圍／配對覆蓋：%@ / %@";
+"Review layer" = "查看層";
+"Control group" = "控制項類型";
+"Show incomplete only" = "只看待補項";
+"Review exported" = "檢查摘要已匯出";
+"Keep the JSON, checksum and capture snapshot together." = "請一起保留 JSON 摘要、校驗和與錄製快照檔案。";
+"Stage 1 · physical inputs" = "階段一 · 實體輸入檢查";
+"Use physical A/B buttons, then operate every control. Viewing another layer here sends nothing." = "按實體 A/B 鍵後操作各控制項。這裡的查看層選擇只切換顯示，不向裝置傳送訊息。";
+"Faders and encoders: reach 0 and 127. Touches, pushes and buttons: press/touch, then release." = "推子和旋鈕：分別操作到 0 與 127。觸摸、旋鈕按下及按鍵：操作一次，再完全放開。";
+"Coverage is evidence, not hardware sign-off. Verify physical positions and printed legends yourself." = "覆蓋計數不等於硬體驗收通過，請核對實體位置與印刷標記。";
+"Events" = "事件數";
+"Min–max" = "最小–最大";
+"Press / release" = "按下／放開";
+"Pairs" = "配對數";
+"Received address" = "收到的位址";
+"Input coverage" = "輸入覆蓋";
+"Repeated presses: %@ · unmatched releases: %@" = "重複按下：%@ · 未配對放開：%@";
+"Cross-layer release evidence" = "跨層放開紀錄";
+"No cross-layer release observed yet." = "尚未記錄到跨層放開。";
+"This records the release address layer; it does not prove that the A/B key itself sent no message." = "這裡記錄放開訊息所屬層；是否按下 A/B 鍵本身沒有傳送訊息，仍需核對原始錄製。";
+"Observation workspace" = "觀察工作區";
+"Live panel" = "即時面板";
+"A/B input review" = "A/B 覆蓋檢查";
+"Export input review…" = "匯出檢查摘要…";
+"Hold F1 on A, select physical B, turn E1 to record B, then release F1. Repeat B → A." = "在實體 A 層用手指觸摸 F1 金屬帽並保持，按一下實體 B 鍵，再輕轉 E1 以記錄 B 層輸入，最後放開 F1。然後反向重做 B → A。";
+"Press %@ · during %@ · release %@ · %@ event(s)" = "按下 %@ · 期間觀測 %@ · 放開 %@ · %@ 次";
+"Follow input layer" = "跟隨輸入層";
+"Reset clears these counters, not the recording." = "清空觀察紀錄只重設這些計數，不會清除原始錄製。";
+"MIDI connection changed" = "MIDI 連線已變更";
+"No raw recording attached; these counters alone are not capture evidence." = "未附原始錄製；這些計數本身不能作為錄製證據。";
+"Stage 2 · nonmotor tests" = "階段二 · 非馬達測試";
+"One explicit command at a time: button light, encoder ring or layer assertion." = "每次只傳送一條明確指令：按鍵燈、編碼器燈環或層斷言。";
+"Review Stage 1 and independently read Global RX first. Keep fader travel unobstructed." = "先審閱階段一紀錄，並獨立核對 Global RX。請保持推子行程無遮擋。";
+"Sending is not device acknowledgement. Record the physical response separately." = "傳送成功不等於裝置已回應；實體結果需單獨觀察並記錄。";
+"Operator prerequisites" = "操作員確認的前置條件";
+"I confirmed factory Standard MIDI mode" = "我已確認裝置使用出廠 Standard MIDI 模式";
+"I reviewed complete Stage 1 input and cross-layer evidence" = "我已審閱完整的階段一輸入及跨層紀錄";
+"Stage 1 evidence file or review reference" = "階段一證據檔案或審查紀錄位置";
+"Firmware version read from the device/editor" = "從裝置或編輯器讀取的韌體版本";
+"Independently confirmed Global RX" = "獨立確認的 Global RX";
+"Where Global RX was independently checked" = "獨立核對 Global RX 的依據或位置";
+"Do not use incoming TX as proof of Global RX. Test settings do not rewrite the device profile." = "不能用輸入 TX 通道推斷 Global RX；測試選擇不會改寫裝置檔案。";
+"Enable nonmotor test output" = "允許非馬達測試輸出";
+"Connect both endpoints and start recording first." = "請先連接輸入、輸出端口並開始錄製。";
+"Nonmotor test output enabled" = "非馬達測試輸出已允許";
+"Operator firmware: %@ · test RX: %@" = "操作員記錄的韌體：%@ · 測試 RX：%@";
+"Lock test output" = "鎖定測試輸出";
+"Single command" = "單條測試指令";
+"Test type" = "測試類型";
+"Button LED test" = "按鍵燈測試";
+"Ring display test" = "燈環顯示測試";
+"Ring style test" = "燈環樣式測試";
+"Layer assertion test" = "層斷言測試";
+"Button %@" = "按鍵 %@";
+"Encoder %@" = "編碼器 %@";
+"LED encoding" = "LED 編碼";
+"Manual · 0/1/2" = "手冊編碼 · 0/1/2";
+"Observed 1.14 · 0/2/3" = "韌體 1.14 觀察值 · 0/2/3";
+"Desired light" = "測試燈光指令";
+"Off" = "熄滅";
+"On" = "恆亮";
+"Simulated device indicators" = "模擬裝置指示燈";
+"Enable writeback" = "啟用寫回";
+"Device indicator state is not reported" = "裝置未回報指示燈狀態";
+"Blink" = "閃爍";
+"Ring command" = "燈環指令";
+"Segment %@ / 13" = "第 %@ 段／共 13 段";
+"Ring style" = "燈環樣式";
+"Requested layer" = "請求的層";
+"After the assertion, turn E1 to check the received input layer." = "傳送層斷言後，輕轉實體 E1，核對收到的輸入層。";
+"Preview command" = "預覽指令";
+"Send once" = "傳送一次";
+"Selection changed; preview again before sending." = "選擇已變更，請先重新預覽。";
+"Last test and physical observation" = "最近測試與人工觀察";
+"Transport: %@" = "傳輸結果：%@";
+"Operator response: %@" = "人工觀察結果：%@";
+"Actual LED, ring pattern, blink period or layer response" = "實際燈光、燈環形狀、閃爍週期或切層表現";
+"No nonmotor command sent. Device response remains unknown." = "尚未傳送非馬達測試指令，裝置回應保持未知。";
+"Observed input layer: %@" = "實收輸入所示層：%@";
+"Nonmotor test history" = "非馬達測試紀錄";
+"The recording retains every attempt and observation; this list shows the latest 32." = "錄製會保留全部嘗試與觀察；此清單顯示最近 32 筆。";
+"Nonmotor tests" = "非馬達測試";
+"Nonmotor output enabled · motor commands blocked" = "非馬達輸出已允許 · 馬達指令阻斷";
+"Test output locked." = "測試輸出已鎖定。";
+"Connection changed; test output locked." = "連線已變更，測試輸出已鎖定。";
+"Profile changed; test output locked." = "設定已變更，測試輸出已鎖定。";
+"Observation reset; test output locked." = "觀察紀錄已重設，測試輸出已鎖定。";
+"MIDI send failed; test output locked." = "MIDI 傳送失敗，測試輸出已鎖定。";
+"Recording failed; test output locked." = "錄製失敗，測試輸出已鎖定。";
+"Recording stopped; test output locked." = "錄製已停止，測試輸出已鎖定。";
+"MIDI route changed; test output locked." = "MIDI 路由已變更，測試輸出已鎖定。";
+"Complete the operator prerequisites before enabling test output." = "請先完成操作員前置確認，再允許測試輸出。";
+"Active recording is required for nonmotor tests." = "非馬達測試需要正在進行的錄製。";
+"Only the exact approved nonmotor command can be sent." = "只能傳送目前許可下的單條非馬達指令。";
+"Record observations only for the latest delivered command on this route." = "只能記錄目前連線上最近一條已傳送指令的觀察結果。";
+"Select a test RX channel and preview this command before sending." = "請先選擇測試 RX 並預覽目前指令。";
+"Nonmotor test: %@" = "非馬達測試：%@";
+"matches" = "符合預期";
+"differs" = "與預期不同";
+"noResponse" = "沒有反應";
+"sent" = "已傳送";
+"failed" = "傳送失敗";
+"suppressed" = "已攔截";
+"off" = "熄滅";
+"position" = "單段位置";
+"blinkingPosition" = "單段閃爍";
+"allOn" = "全部點亮";
+"allBlinking" = "全部閃爍";
+"single" = "Single（單點）";
+"pan" = "Pan（平衡）";
+"fan" = "Fan（扇形）";
+"spread" = "Spread（展開）";
+"trim" = "Trim（微調）";
+
+"queued" = "排隊中";
+"error" = "錯誤";
+
+"Reference robot (simulation)" = "參考機器人（模擬）";
+
+"Ackermann chassis (simulation)" = "Ackermann 底盤（模擬）";
+
+"Parameter output" = "參數輸出";
+
+"uninitialized" = "未初始化";
+
+"disconnected" = "未連線";
+
+"disabled" = "已停用";
+
+"waitingHeartbeat" = "等待獨立心跳";
+
+"heartbeatExpired" = "心跳已逾時";
+
+"waitingActual" = "等待實際狀態回饋";
+
+"waitingRearm" = "需要重新關閉再啟用";
+
+"ready" = "就緒";
+
+"invalidTarget" = "目標無效";
+
+"invalidActual" = "實際狀態無效";
+
+"actualOutOfLimits" = "實際狀態超出限位";
+
+"clockError" = "時鐘錯誤";
+
+"Only X-TOUCH COMPACT version 1 or 2 configurations are supported; protection fields require version 2." = "僅支援 X-TOUCH COMPACT 版本 1 或 2 設定；保護欄位需要版本 2。";
+
+"OSC output stopped: trusted actual state and an independent heartbeat are required." = "OSC 輸出保持關閉：缺少可信的實際狀態回饋或獨立心跳。";
+
+"OSC output stopped: actual feedback or independent heartbeat is missing, stale, or requires rearming." = "OSC 輸出已停止：實際回饋或獨立心跳缺失、逾時，或需要先關閉再重新啟用。";
+
+"OSC output stopped: telemetry timestamp is invalid." = "OSC 輸出已停止：實際回饋或心跳的時間戳無效。";
+
+"example.arm" = "參考機械臂";
+
+"example.arm.enabled" = "輸出使能";
+
+"example.arm.gripper" = "夾爪";
+
+"example.arm.speed" = "速度";
+
+"example.arm.j1" = "關節 1";
+
+"example.arm.j2" = "關節 2";
+
+"example.arm.j3" = "關節 3";
+
+"example.arm.j4" = "關節 4";
+
+"example.arm.j5" = "關節 5";
+
+"example.arm.j6" = "關節 6";
+
+"OSC output stopped: actual feedback precision cannot be used safely for OSC." = "OSC 輸出保持關閉：實際回饋精度無法安全用於 OSC，請檢查可信回饋來源。";
+
+"Allow simulation administration" = "允許模擬管理操作";
+
+"Simulation reset also requires Agent writes. Remote time advance is unavailable while the host drives the clock." = "重設模擬還需允許 Agent 寫入。由宿主驅動時鐘時，不允許遠端推進時間。";
+
+"OSC limits: 0…1, maximum 0.25/s, independent heartbeat 0.3 s. Never restored on launch." = "OSC 限制：0…1，最高 0.25/秒，獨立心跳 0.3 秒；啟動時不恢復使能。";
+
+"OSC requires trusted destination actual-state feedback and an independent heartbeat. This version has no built-in receiver configuration for that feedback; enabling output alone cannot make it ready." = "OSC 需要可信的目標裝置實際狀態回饋和獨立心跳。本版本沒有內建此類可信回傳接收器的設定，無法只點選使能就進入就緒狀態。";
+
+"≈ Last input · — Not yet reported" = "≈ 上次輸入 · — 尚未回報";
+"Last received input" = "本次連線收到的輸入";
+"Last input · awaiting confirmation" = "上次輸入，等待裝置確認";
+"Last input layer: %@ · awaiting confirmation" = "上次輸入層：%@ · 待確認";
+"Last hardware input: %@" = "上次實體輸入：%@";
+"表情踏板" = "表情踏板";
+"脚踏开关" = "腳踏開關";
+"Allow Agent motor moves" = "允許 Agent 驅動推桿馬達";
+"Off by default and never restored on launch. Without it, Agent writes update values, rings and LEDs but leave faders in place." = "預設關閉，啟動時不恢復。關閉時 Agent 寫入只更新數值、燈環和 LED，推桿保持不動。";
+"Remote hardware via %@ (development). Evidence from this route is not a USB sign-off." = "經 %@ 遠端連接硬體（開發用）。這條路徑產生的證據不能作為 USB 直連的驗收結論。";
+"Remote" = "遠端";
+"%@ values" = "%@ 個數值";
+"A scene stores every parameter value. Recall updates targets, rings and LEDs; faders move only with 电机归位." = "場景儲存全部參數數值。呼叫只更新目標值、燈環和 LED；推桿只在「馬達歸位」時移動。";
+"Add link" = "新增連動";
+"Choose members" = "選擇跟隨者";
+"Color" = "顏色";
+"Delete link" = "刪除連動";
+"Delete scene" = "刪除場景";
+"Existing" = "既有";
+"Fader links" = "推桿連動";
+"Follows link %@" = "跟隨連動 %@";
+"Groups" = "分組";
+"Highlight a group on the panel. Set a control's group in the inspector." = "在面板上醒目顯示一個分組。控制項的分組在右側檢查器中設定。";
+"Invalid fader link: %@. Leader and members must exist, differ, and not chain." = "推桿連動無效：%@。主控和跟隨者必須存在、互不相同，且不能串接。";
+"Invalid scene: %@. A scene needs a name." = "場景無效：%@。場景需要名稱。";
+"Leader" = "主控";
+"Leads link %@" = "主控連動 %@";
+"Link name" = "連動名稱";
+"Moving the leader moves each member by the same fraction of its range. Touched faders wait; Agent motor permission still applies." = "移動主控時，每個跟隨者按各自量程的相同比例移動。被觸摸的推桿會等待放開；Agent 馬達授權照常生效。";
+"Name and organize" = "命名與整理";
+"No color" = "無顏色";
+"No parameter is bound. Renaming creates one on this layer at the current value; nothing moves." = "尚未綁定參數。命名會在目前層依現有數值新建一個參數，不會移動任何東西。";
+"Organize" = "整理";
+"Recall" = "呼叫";
+"Redo" = "重做";
+"Redo value change" = "重做數值修改";
+"Rename" = "重新命名";
+"Replace this scene with the current values" = "以目前數值取代這個場景";
+"Save current values" = "儲存目前數值";
+"Scene name" = "場景名稱";
+"Scene recalled; faders move only with the explicit motor recall." = "已呼叫場景；推桿只在明確的馬達歸位時移動。";
+"Scenes" = "場景";
+"Set" = "設定";
+"Undo" = "復原";
+"Undo restores values like any software write: touched faders wait for release." = "復原與一般軟體寫入一樣恢復數值：被觸摸的推桿會等放開後再動。";
+"Undo value change" = "復原數值修改";
+"Update" = "更新";
+"Hold to press the simulated footswitch" = "按住即踩下模擬腳踏開關";
+"Simulated pedals: CC 26 / 27 on layer A, CC 63 / 64 on layer B" = "模擬踏板：A 層 CC 26 / 27，B 層 CC 63 / 64";
+"Edit link" = "編輯連動";
+"Save link" = "儲存連動";
+"Rename scene" = "重新命名場景";
+"These must match the controller. The app never reads or rewrites the device's own settings." = "這幾項要和控制器一致。應用程式不會讀取或改寫裝置自己的設定。";
+"Device sends on" = "裝置傳送通道";
+"Device receives on" = "裝置接收通道";
+"device → app" = "裝置 → 軟體";
+"app → device (Global RX); may differ from the send channel" = "軟體 → 裝置（Global RX），可能與傳送通道不同";
+"Button LEDs" = "按鍵燈編碼";
+"Manual: 0 off · 1 on · 2 blink" = "手冊：0 滅 · 1 亮 · 2 閃";
+"Firmware 1.14: 0 off · 2 on · 3 blink" = "韌體 1.14 實測：0 滅 · 2 亮 · 3 閃";
+"Sends the layer selection and LED/ring feedback, no motor command. The device may cycle its faders when the layer changes." = "會傳送層選擇和按鍵燈、燈環回饋，不傳送馬達指令。裝置切層時可能自行把推桿走一遍。";
+"Connected" = "已連線";
+"Not connected" = "未連線";
+"Listen only" = "只聽不發";
+"Sending enabled" = "允許傳送";
+"Applied: sends ch %@ · receives ch %@ · LEDs %@" = "已生效：傳送通道 %@ · 接收通道 %@ · 按鍵燈 %@";
+"Unapplied changes" = "有未套用的修改";
+"Applied" = "已套用";
+"Hardware · listen" = "實體 · 只聽";
+"Hardware · send" = "實體 · 可傳送";
+"Allow the app to send lights, rings and fader commands to the controller" = "允許軟體向控制器傳送按鍵燈、燈環和推桿指令";
+"Connect the controller first" = "請先連接控制器";
+"Controller connected · receives on ch %@" = "控制器已連線 · 接收通道 %@";
+"Controller not connected" = "控制器未連線";
+"Sync lights to device" = "同步燈光到裝置";
+"Close input check" = "關閉輸入檢查";
+"Input check tool" = "輸入檢查工具";
+"A diagnostic view of what the controller sends. Opening it switches to Hardware · listen." = "查看控制器傳來的輸入的診斷介面。開啟後會切到「實體 · 只聽」。";
+"Simulated device. Nothing reaches the real controller." = "模擬裝置：所有操作只在軟體裡，不會碰到實機。";
+"Receiving from the controller. Nothing is sent to it." = "只接收實機的輸入，不向實機傳送任何東西。";
+"Sending is on. Use Sync lights to push the current layer and lights." = "已允許傳送。點「同步燈光到裝置」把目前層和燈光傳給實機。";
+
+"Layer change refused while a fader is touched. Release all faders and retry; nothing was queued." = "有推子被觸摸，已拒絕切層。請鬆開所有推子後重試；操作未排隊。";
+
+"Lights not synchronized; use Sync lights to assert the layer." = "燈光未同步；請點「同步燈光」明確設定裝置層。";
+
+"Offline capture" = "離線錄製";
+
+"Open capture…" = "開啟錄製…";
+
+"Clear offline review" = "清除離線審查";
+
+"Read-only offline review. No MIDI is sent; recorded evidence is not hardware qualification." = "唯讀離線審查，不傳送 MIDI；錄製證據不等於實機驗收。";
+
+"No capture imported." = "尚未匯入錄製。";
+
+"Events %@ · motor outputs %@ · layer assertions %@" = "事件 %@ · 電機輸出 %@ · 切層指令 %@";
+
+"Complete capture" = "完整錄製";
+
+"Incomplete capture prefix" = "不完整的錄製前綴";
+
+"Motor output while touched" = "觸摸期間電機輸出";
+
+"Motor output during known layer mismatch" = "已知層不一致期間電機輸出";
+
+"Layer assertion while touched" = "觸摸期間切層指令";
+
+"Motor output with unknown touch" = "觸摸狀態未知的電機輸出";
+
+"Motor output with unknown layer" = "層未知的電機輸出";
+
+"Motor output with unknown route" = "路由未知的電機輸出";
+
+"Layer assertion with incomplete touch evidence" = "觸摸證據不完整的切層指令";
+
+"Layer assertion with unknown route" = "路由未知的切層指令";
+
+"Output with unknown delivery" = "傳送結果未知的輸出";
+
+"Outputs after each release" = "每次鬆手後的輸出";
+
+"Counts include later explicit writes until the next touch or state boundary; they do not prove release catch-up." = "計數包括下一次觸摸或狀態邊界前的後續明確寫入，不證明由鬆手補發引起。";
+
+"F%@ · release #%@ → #%@ · %@ motor outputs" = "F%@ · 鬆手 #%@ → #%@ · %@ 筆電機輸出";
+
+"Showing the first 100 release windows; totals use the full capture." = "顯示前 100 次鬆手，統計使用全部錄製。";
+
+"Showing the first 200 matching sequences." = "顯示前 200 個符合序號。";
+
+"Recorded violations" = "已記錄的違規";
+
+"Insufficient recorded evidence" = "錄製證據不足";
+
+"No recorded violations" = "未記錄到違規";
+
+"Capture exceeds the 16 MiB import limit." = "錄製超過 16 MiB 匯入上限。";
+
+"Capture exceeds the 100000 event import limit." = "錄製超過 100000 個事件的匯入上限。";
+
+"Invalid capture metadata or MIDI bytes at line %@. Original preserved." = "第 %@ 行的錄製中繼資料或 MIDI 位元組無效，原檔未改動。";
+
+"Cannot read this regular capture file. Original preserved." = "無法讀取該一般錄製檔案，原檔未改動。";
+
+"Isolated Mock replay" = "隔離 Mock 重播";
+
+"Recorded OUT is skipped. Only this isolated Mock can receive generated feedback." = "跳過錄製 OUT；產生的回饋只交給這個隔離 Mock。";
+
+"Replay uses neutral parameters, not the original assignments or software writes. Actions are not executed; timing follows sequence order." = "重播使用中性參數，不還原原始指派或軟體寫入；不執行動作，依序號推進。";
+
+"Step replay" = "重播下一步";
+
+"Run to end" = "執行至結尾";
+
+"Pause replay" = "暫停重播";
+
+"Reset replay" = "重設重播";
+
+"Replay progress %@ / %@" = "重播進度 %@ / %@";
+
+"Host %@ · input evidence %@ · simulation TX %@ / RX %@" = "主機 %@ · 輸入層證據 %@ · 模擬 TX %@ / RX %@";
+
+"Missing header profile facts use simulation defaults until recorded metadata is available." = "錄製檔頭缺少的設定資訊先用模擬預設值，直到錄製中繼資料可用。";
+
+"Recorded input replayed" = "已重播錄製輸入";
+
+"Recorded hardware safety touch retained" = "已保留錄製中的硬體安全觸摸";
+
+"Recorded output skipped" = "已跳過錄製輸出";
+
+"Recorded state boundary" = "錄製狀態邊界";
+
+"Recorded event ignored" = "已忽略錄製事件";
+
+"Replayed inputs %@ · skipped recorded outputs %@ · simulated feedback %@" = "已重播輸入 %@ · 跳過錄製輸出 %@ · 模擬回饋 %@";
+
+"State boundaries %@ · unexecuted actions %@" = "狀態邊界 %@ · 未執行動作 %@";
+
+"Test targets (Mock only)" = "測試目標（僅 Mock）";
+
+"Replay test target F%@" = "重播測試目標 F%@";
+
+"Replay touch owned" = "重播觸摸占用";
+
+"Replay motor deferred" = "重播電機暫緩";
+
+"Mock cap %@ · recorded position %@" = "Mock 推桿 %@ · 已記錄位置 %@";
+
+"Replay stopped: invalid recorded state." = "重播已停止：錄製狀態無效。";
+
+"Offline actions send no MIDI; the live console keeps its mode. Recorded evidence is not hardware qualification." = "離線操作不傳送 MIDI，主控台維持目前模式；錄製證據不等於實機驗收。";
+
+"暂缓" = "暫緩";
+
+"未发出" = "未送出";
+
+"实体 %@" = "實體 %@";
+
+"电机指令未发出，实体推子没有被驱动" = "馬達指令未送出，實體推桿沒有被驅動";
+
+"滑块是软件目标；设备不回报电机走位，这里只显示实体推子最近一次上报的位置" = "滑塊是軟體目標；裝置不回報馬達走位，這裡只顯示實體推桿最近一次上報的位置";
+
+"Connected · RX ch %@" = "已連接 · 接收通道 %@";
+
+"Lights not synchronized" = "燈光未同步";
+
+"Manual send" = "手動傳送";
+
+"Live send" = "即時傳送";
+
+"Send" = "傳送";
+
+"Edits are staged until you press Send." = "變更暫存，按「傳送」後才到達裝置。";
+
+"Sends this layer's lights, rings and the nine fader targets once. Touched faders are not moved." = "把目前層的燈光、燈環和九個推桿目標傳送一次；被觸摸的推桿不會移動。";
+
+"待发送" = "待傳送";
+
+"Staged. Press Send to push it to the device." = "已暫存，按「傳送」後推送到裝置。";
+
+"Allow Agent task control" = "允許 Agent 啟動和中斷任務";
+
+"Remote write limit: 60 per second; HTTP limit: 60 requests per minute." = "遠端寫入限額：每秒 60 次；HTTP 限額：每分鐘 60 個請求。";
+
+"Recent MCP calls" = "最近的 MCP 呼叫";
+
+"Rejected" = "已拒絕";
+
+"Configuration library" = "設定庫";
+
+"Configuration name" = "設定名稱";
+
+"Save configuration" = "儲存設定";
+
+"Library entries exclude device profiles and runtime values. Loading never recalls motors." = "設定庫不包含裝置設定檔和執行階段值。載入不會召回馬達。";
+
+"Confirm configuration library action" = "確認設定庫操作";
+
+"Configuration library is protected: %@" = "設定庫已保護：%@";
+
+"Configuration name cannot be empty." = "設定名稱不能為空。";
+
+"Configuration name already exists." = "設定名稱已存在。";
+
+"Backup verification failed; original file preserved." = "備份驗證失敗；原始檔案已保留。";
+
+"Workspace version %@ is newer than this application; original file preserved." = "工作區版本 %@ 高於本應用程式；原始檔案已保留。";
+
+"No valid migration from workspace version %@; original file preserved." = "無法從工作區版本 %@ 移轉；原始檔案已保留。";
+
+"Load" = "載入";
+
+"Delete" = "刪除";
+
+"Macros" = "巨集";
+
+"Macro" = "巨集";
+
+"Macro name" = "巨集名稱";
+
+"Add step" = "新增步驟";
+
+"Save macro" = "儲存巨集";
+
+"Run macro" = "執行巨集";
+
+"Remove" = "移除";
+
+"runMacro" = "執行巨集";
+
+"toggle" = "切換";
+
+"Up to 64 steps, executed in order. Rejected steps are reported; later steps continue. One macro is one undo." = "最多依序執行 64 步。拒絕的步驟會顯示，後續繼續執行。整個巨集可一次復原。";
+
+"Step %@: %@" = "步驟 %@：%@";
+
+"applied" = "已套用";
+
+"deferred" = "觸摸暫緩";
+
+"withheld" = "馬達輸出未授權";
+
+"rejected" = "已拒絕";
+
+"Value" = "數值";
+
+"Arm preview" = "機械臂預覽";
+
+"Panels" = "面板";
+
+"Illustrative pose · software values only" = "姿態示意 · 僅軟體參數值";
+
+"Reference-arm parameters arm.j1–arm.j4 in degrees are missing. Launch with --reference-arm-example to load the example." = "缺少以度為單位的 arm.j1–arm.j4 參考機械臂參數。使用 --reference-arm-example 啟動可載入範例。";
+
+"Top view" = "俯視";
+
+"Side view" = "側視";
+
+"Panel settings are protected: %@" = "面板設定已保護：%@";
+
+"Enabled" = "已啟用";
+
+"Disabled" = "未啟用";
+
+"Replay refused: capture device %@ is not X-TOUCH COMPACT." = "拒絕重播：錄製裝置 %@ 不是 X-TOUCH COMPACT。";
+
+"Recorded device: %@" = "錄製裝置：%@";
+
+"Recorded events: %@" = "錄製事件：%@";
+
+"Motor safety audit not applicable" = "馬達安全稽核不適用";
+
+"Motor safety audit is not applicable to another device. No X-Touch addresses or motor conclusions are inferred." = "其他裝置不適用馬達安全稽核，不推斷 X-Touch 位址或馬達結論。";
+
+"Access token copied." = "存取權杖已複製。";
+
+"Expanded" = "已展開";
+
+"Collapsed" = "已摺疊";
