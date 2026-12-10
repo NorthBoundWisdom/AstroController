@@ -14,6 +14,7 @@ final class PanelReferenceTraceTests: XCTestCase {
         let phase: Int
         let fault: Bool
     }
+
     struct Trace: Encodable {
         let schema_version = 1
         let source = "synthetic-reference-simulators"
@@ -28,8 +29,18 @@ final class PanelReferenceTraceTests: XCTestCase {
         var chassis = try ChassisSimulator(instanceID: "panel.synthetic.chassis")
         try robot.initialize(Array(repeating: 0, count: 6), generation: robot.control.generation)
         try chassis.initialize([0, 0, 0], generation: chassis.control.generation)
-        let r = try robot.acquire(generation: robot.control.generation, owner: "synthetic.source", ttl: 5, controlToken: "offline.robot")
-        let c = try chassis.acquire(generation: chassis.control.generation, owner: "synthetic.source", ttl: 5, controlToken: "offline.chassis")
+        let r = try robot.acquire(
+            generation: robot.control.generation,
+            owner: "synthetic.source",
+            ttl: 5,
+            controlToken: "offline.robot"
+        )
+        let c = try chassis.acquire(
+            generation: chassis.control.generation,
+            owner: "synthetic.source",
+            ttl: 5,
+            controlToken: "offline.chassis"
+        )
         func rp(_ n: Int) -> DeviceCommandProof { .init(generation: r.generation, token: r.control_token, sequence: n) }
         func cp(_ n: Int) -> DeviceCommandProof { .init(generation: c.generation, token: c.control_token, sequence: n) }
         try robot.enable(rp(1)); try chassis.enable(cp(1))
@@ -46,13 +57,21 @@ final class PanelReferenceTraceTests: XCTestCase {
             if tick == 32 { try chassis.drive(cp(4), speed: 0, steering: 0, validFor: 1) }
             let ra = try XCTUnwrap(robot.snapshot().actual)
             let ca = try XCTUnwrap(chassis.snapshot().actual)
-            frames.append(Frame(time_s: Double(tick) / 10, joints_rad: ra.joints_rad.map(q), speed_m_s: q(ca.speed_m_s), steering_rad: q(ca.steering_angle_rad), phase: tick == 0 || tick >= 40 ? 0 : (tick < 16 ? 1 : (tick < 32 ? 2 : 3)), fault: false))
+            frames.append(Frame(
+                time_s: Double(tick) / 10,
+                joints_rad: ra.joints_rad.map(q),
+                speed_m_s: q(ca.speed_m_s),
+                steering_rad: q(ca.steering_angle_rad),
+                phase: tick == 0 || tick >= 40 ? 0 : (tick < 16 ? 1 : (tick < 32 ? 2 : 3)),
+                fault: false
+            ))
             if tick < 44 { try robot.advance(0.1); try chassis.advance(0.1) }
         }
         let trace = Trace(robot_model: robot.model.id, chassis_model: chassis.model.id, frames: frames)
         let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         var data = try encoder.encode(trace); data.append(10)
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
         let fixture = root.appendingPathComponent("clients/python/surface_panel_demo/reference_actual.json")
         if let output = ProcessInfo.processInfo.environment["SURFACE_PANEL_TRACE_OUTPUT"] {
             try data.write(to: URL(fileURLWithPath: output))

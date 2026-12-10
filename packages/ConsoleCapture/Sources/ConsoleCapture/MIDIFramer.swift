@@ -53,9 +53,9 @@ public struct ConsoleMIDIFramer: Equatable, Sendable {
         discardPending()
         runningStatus = status < 0xF0 ? status : nil
         switch status {
-        case 0xC0...0xDF, 0xF1, 0xF3: expectedLength = 2
+        case 0xC0 ... 0xDF, 0xF1, 0xF3: expectedLength = 2
         case 0xF0: expectedLength = 0
-        case 0xF4...0xF7:
+        case 0xF4 ... 0xF7:
             discardedByteCount += 1
             return
         default: expectedLength = 3

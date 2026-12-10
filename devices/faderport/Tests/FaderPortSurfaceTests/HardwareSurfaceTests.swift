@@ -12,7 +12,8 @@ struct HardwareSurfaceTests {
         var surface = try FaderPortHardwareSurface(
             instanceID: "inst-1", epoch: "ep-1", profile: profile,
             displayRate: .unlimited, outputPolicy: .write,
-            hardwareWriterID: "hw", remoteWriterID: "remote")
+            hardwareWriterID: "hw", remoteWriterID: "remote"
+        )
 
         let discovery = surface.controls.discovery()
         #expect(discovery.source == .hardware)
@@ -31,7 +32,8 @@ struct HardwareSurfaceTests {
         #expect(faderEvent.control_id == "fader" && faderEvent.value == .number(8192))
 
         let playLED = ControlFeedback(
-            expected: surface.controls.expected, controlID: "button.94", kind: "indicator", value: .string("on"))
+            expected: surface.controls.expected, controlID: "button.94", kind: "indicator", value: .string("on")
+        )
         let send = try surface.issueDisplay(playLED, allowed: true, at: 3)
         #expect(send.bytes == [0x90, 0x5E, 0x7F] && surface.preflight(send) == .permitted)
         let fbEvent = try surface.completeDisplay(send, for: playLED, result: .accepted, at: 3)
@@ -39,7 +41,8 @@ struct HardwareSurfaceTests {
 
         // Fader motor feedback is impossible through the surface contract
         let faderFeedback = ControlFeedback(
-            expected: surface.controls.expected, controlID: "fader", kind: "value", value: .number(8192))
+            expected: surface.controls.expected, controlID: "fader", kind: "value", value: .number(8192)
+        )
         #expect(throws: ControlContractError.self) {
             _ = try surface.issueDisplay(faderFeedback, allowed: true, at: 4)
         }

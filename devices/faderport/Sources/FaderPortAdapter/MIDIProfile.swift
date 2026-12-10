@@ -108,7 +108,7 @@ public struct FaderPortMIDIProfile: Equatable, Sendable {
         let modes = try FaderPortMIDIMode.allCases.map { mode in
             let buttonInputs = [
                 InputCapability(kind: .press, valueKind: .flag),
-                InputCapability(kind: .release, valueKind: .flag),
+                InputCapability(kind: .release, valueKind: .flag)
             ]
             let buttons = try FaderPortButton.allCases.map { button -> ElementCapability in
                 var displays: [DisplayCapability] = []
@@ -122,29 +122,35 @@ public struct FaderPortMIDIProfile: Equatable, Sendable {
                     effects.append(try EffectCapability(kind: "button-rgb", classification: .display, sideEffects: []))
                 }
                 return try ElementCapability(
-                    elementID: button.elementID, inputs: buttonInputs, displays: displays, effects: effects)
+                    elementID: button.elementID, inputs: buttonInputs, displays: displays, effects: effects
+                )
             }
             let fader = try ElementCapability(
                 elementID: Element.fader,
                 inputs: [
                     InputCapability(kind: .absolute, valueKind: .number),
                     InputCapability(kind: .contactBegan, valueKind: .flag),
-                    InputCapability(kind: .contactEnded, valueKind: .flag),
+                    InputCapability(kind: .contactEnded, valueKind: .flag)
                 ], displays: [],
                 effects: [
                     EffectCapability(
                         kind: "motor-target", classification: .mechanism,
-                        sideEffects: [])
-                ])
+                        sideEffects: []
+                    )
+                ]
+            )
             let foot = try ElementCapability(
                 elementID: Element.footSwitch, inputs: buttonInputs,
-                displays: [], effects: [])
+                displays: [], effects: []
+            )
             let encoder = try ElementCapability(
                 elementID: Element.encoder,
                 inputs: [InputCapability(kind: .relative, valueKind: .number)],
-                displays: [], effects: [])
+                displays: [], effects: []
+            )
             return try ProtocolModeCapability(
-                id: mode.rawValue, elements: buttons + [fader, foot, encoder])
+                id: mode.rawValue, elements: buttons + [fader, foot, encoder]
+            )
         }
         return try DeviceCapabilities(profileID: "faderport-v2", modes: modes)
     }

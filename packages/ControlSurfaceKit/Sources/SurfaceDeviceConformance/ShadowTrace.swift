@@ -27,7 +27,8 @@ public struct ShadowSample: Equatable, Sendable {
                 context: DeviceContext, endpoint: EndpointProvenance,
                 pendingQueueItems: [String], revokedQueueItems: [String],
                 observations: [DeviceObservation], feedback: [EffectDescriptor],
-                transmissions: [TransmissionEvidence], transportSequence: [String]) {
+                transmissions: [TransmissionEvidence], transportSequence: [String])
+    {
         self.stepIndex = stepIndex
         self.operationID = operationID
         self.decision = decision
@@ -56,13 +57,14 @@ public enum ShadowComparator: Sendable {
         var differences: [ShadowDifference] = []
         if reference.count != candidate.count {
             differences.append(ShadowDifference(stepIndex: -1, field: "stepCount",
-                                                 reference: String(reference.count), candidate: String(candidate.count)))
+                                                reference: String(reference.count), candidate: String(candidate.count)))
         }
         for (index, pair) in zip(reference, candidate).enumerated() {
             func check<Value: Equatable>(_ field: String, _ left: Value, _ right: Value) {
                 if left != right {
                     differences.append(ShadowDifference(stepIndex: index, field: field,
-                                                         reference: String(reflecting: left), candidate: String(reflecting: right)))
+                                                        reference: String(reflecting: left),
+                                                        candidate: String(reflecting: right)))
                 }
             }
             check("stepIndex", pair.0.stepIndex, pair.1.stepIndex)

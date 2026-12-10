@@ -20,10 +20,12 @@ private func object(_ payload: ScenarioPayload) throws -> [String: ScenarioPaylo
     guard case .object(let fields) = payload else { throw CheckpointError.shape("object") }
     return fields
 }
+
 private func text(_ value: ScenarioPayload?) throws -> String {
     guard case .scalar(.text(let text)) = value else { throw CheckpointError.shape("text") }
     return text
 }
+
 private func number(_ value: ScenarioPayload?) throws -> Double {
     guard case .scalar(.number(let number)) = value else { throw CheckpointError.shape("number") }
     return number
@@ -54,11 +56,12 @@ private struct CheckpointDevice {
         self.instanceID = instanceID
         capabilities = try adapter.capabilities()
         let route = try ConnectionSnapshot(inputID: "endpoint." + instanceID + ".input",
-            outputID: "endpoint." + instanceID + ".output", transportGeneration: generation,
-            isConnected: true, extra: EmptyConnectionIdentity())
+                                           outputID: "endpoint." + instanceID + ".output",
+                                           transportGeneration: generation,
+                                           isConnected: true, extra: EmptyConnectionIdentity())
         connection = ConnectionState(snapshot: route, connectionGeneration: generation)
         currentEndpoint = try EndpointProvenance(endpointID: route.outputID, deviceID: deviceID,
-            connectionGeneration: generation, transportOrigin: .localVirtual)
+                                                 connectionGeneration: generation, transportOrigin: .localVirtual)
         let profile = ControlProfile(id: "minimal.offline", version: "1.4", controls: [
             .init(id: "axis", inputKind: .absolute, encoding: .scalar, range: .init(minimum: 0, maximum: 127),
                   feedbackKinds: [.value], mapping: .init(kind: .parameter, id: "p1"), acceptsInput: false),
@@ -68,14 +71,27 @@ private struct CheckpointDevice {
                   feedbackKinds: [.value], acceptsInput: false)
         ], capabilities: ["hardware", "input.absolute", "input.button", "feedback.value", "controls.input_declared"])
         session = try SurfaceControlSession(instanceID: instanceID, epoch: instanceID + ".bootstrap", profile: profile)
-        try session.transitionHardware(epoch: instanceID + ".connection." + String(generation), linkState: .connected, at: 0)
-        let context = try DeviceContext(id: instanceID, generation: session.expected.epoch, mappingRevision: session.expected.mapping_revision)
+        try session.transitionHardware(
+            epoch: instanceID + ".connection." + String(generation),
+            linkState: .connected,
+            at: 0
+        )
+        let context = try DeviceContext(
+            id: instanceID,
+            generation: session.expected.epoch,
+            mappingRevision: session.expected.mapping_revision
+        )
         var entries = try [
             ContextBinding(elementID: "knob", facetID: "page1", inputKind: .absolute, targetReferenceID: "p1"),
             ContextBinding(elementID: "button", facetID: "page1", inputKind: .press, targetReferenceID: "fire1")
         ]
         if wrongBinding {
-            entries.append(try ContextBinding(elementID: "lamp", facetID: "page1", inputKind: .absolute, targetReferenceID: "enable"))
+            entries.append(try ContextBinding(
+                elementID: "lamp",
+                facetID: "page1",
+                inputKind: .absolute,
+                targetReferenceID: "enable"
+            ))
         }
         bindings = BindingContext(context: context, entries: entries)
         capturedAuthorization = ContextScope(source: .hardware, context: context, endpoint: currentEndpoint)
@@ -89,8 +105,12 @@ private struct CheckpointDevice {
 
     func scope() throws -> ContextScope {
         ContextScope(source: .hardware,
-            context: try DeviceContext(id: instanceID, generation: session.expected.epoch, mappingRevision: session.expected.mapping_revision),
-            endpoint: currentEndpoint)
+                     context: try DeviceContext(
+                         id: instanceID,
+                         generation: session.expected.epoch,
+                         mappingRevision: session.expected.mapping_revision
+                     ),
+                     endpoint: currentEndpoint)
     }
 
     func metrics() throws -> [String: TraceValue] {
@@ -118,8 +138,10 @@ private struct CheckpointDevice {
             let id = instanceID + ".pending." + String(pending.count)
             let scope = try scope()
             let effect = try EffectDescriptor(id: id, targetID: "lamp", affectedElements: ["lamp"],
-                value: .number(try number(arguments["value"])), classification: .display, sideEffects: [],
-                context: scope.context, endpoint: currentEndpoint, source: .hardware, timing: .immediate, at: at)
+                                              value: .number(try number(arguments["value"])), classification: .display,
+                                              sideEffects: [],
+                                              context: scope.context, endpoint: currentEndpoint, source: .hardware,
+                                              timing: .immediate, at: at)
             displayPayloads[id] = effect
             pending.upsert(id, scope: scope)
         case "replace_route":
@@ -127,8 +149,9 @@ private struct CheckpointDevice {
             guard let generation = UInt64(exactly: supplied) else { throw CheckpointError.shape("generation") }
             let newGeneration = wrongRoute ? connection.connectionGeneration : generation
             let snapshot = try ConnectionSnapshot(inputID: connection.snapshot.inputID,
-                outputID: connection.snapshot.outputID, transportGeneration: newGeneration,
-                isConnected: true, extra: EmptyConnectionIdentity())
+                                                  outputID: connection.snapshot.outputID,
+                                                  transportGeneration: newGeneration,
+                                                  isConnected: true, extra: EmptyConnectionIdentity())
             let transition = connection.apply(snapshot)
             if transition.clearPending {
                 let removed = pending.removeAll()
@@ -136,9 +159,17 @@ private struct CheckpointDevice {
                 for id in removed { displayPayloads.removeValue(forKey: id) }
             }
             if transition.invalidatesScope {
-                currentEndpoint = try EndpointProvenance(endpointID: snapshot.outputID, deviceID: currentEndpoint.deviceID,
-                    connectionGeneration: connection.connectionGeneration, transportOrigin: currentEndpoint.transportOrigin)
-                try session.transitionHardware(epoch: instanceID + ".connection." + String(connection.connectionGeneration), linkState: .connected, at: at)
+                currentEndpoint = try EndpointProvenance(
+                    endpointID: snapshot.outputID,
+                    deviceID: currentEndpoint.deviceID,
+                    connectionGeneration: connection.connectionGeneration,
+                    transportOrigin: currentEndpoint.transportOrigin
+                )
+                try session.transitionHardware(
+                    epoch: instanceID + ".connection." + String(connection.connectionGeneration),
+                    linkState: .connected,
+                    at: at
+                )
             }
         case "flush":
             // Only a cancellation-complete flush is executable at this J3 stage.
@@ -149,7 +180,13 @@ private struct CheckpointDevice {
             let address = element == "meter" ? "lamp.input" : element + ".input"
             let packet = MinimalPacket.position(address: address, value: try number(arguments["value"]))
             let current = try scope()
-            if let event = try adapter.decode(packet, context: current.context, endpoint: currentEndpoint, source: .hardware, at: at) {
+            if let event = try adapter.decode(
+                packet,
+                context: current.context,
+                endpoint: currentEndpoint,
+                source: .hardware,
+                at: at
+            ) {
                 // No supported decoder input exists for these addresses. A future
                 // valid input needs the actual authority bridge, not a fake value.
                 _ = bindings.target(elementID: event.elementID, facetID: "page1", inputKind: event.kind)
@@ -166,16 +203,21 @@ private struct CheckpointDevice {
             }
             let generation = connection.connectionGeneration + 1
             let incoming = try EndpointProvenance(endpointID: endpoint, deviceID: nil,
-                connectionGeneration: generation, transportOrigin: origin)
+                                                  connectionGeneration: generation, transportOrigin: origin)
             let transition = connection.apply(try ConnectionSnapshot(inputID: endpoint, outputID: endpoint,
-                transportGeneration: generation, isConnected: true, extra: EmptyConnectionIdentity()))
+                                                                     transportGeneration: generation, isConnected: true,
+                                                                     extra: EmptyConnectionIdentity()))
             if transition.clearPending {
                 let removed = pending.removeAll(); revokedIDs += removed
                 for id in removed { displayPayloads.removeValue(forKey: id) }
             }
             currentEndpoint = incoming
             attachments.append((incoming, currentEndpoint))
-            try session.transitionHardware(epoch: instanceID + ".connection." + String(generation), linkState: .connected, at: at)
+            try session.transitionHardware(
+                epoch: instanceID + ".connection." + String(generation),
+                linkState: .connected,
+                at: at
+            )
         default: throw CheckpointError.unsupportedOperation(operation)
         }
     }
@@ -230,7 +272,8 @@ private struct CheckpointRunner {
                   let first = instances.first else { throw CheckpointError.shape("setup") }
             let setup = try object(first)
             var device = try CheckpointDevice(instanceID: text(setup["id"]), deviceID: text(setup["device_id"]),
-                generation: UInt64(exactly: number(setup["route_generation"]))!, wrongBinding: fault == "wrong_binding")
+                                              generation: UInt64(exactly: number(setup["route_generation"]))!,
+                                              wrongBinding: fault == "wrong_binding")
             var steps: [ScenarioStepTrace] = []
             var failed: [String] = []
             var assertionsChecked = 0
@@ -238,38 +281,55 @@ private struct CheckpointRunner {
                 let before: TraceObservations = [device.instanceID: try device.metrics()]
                 var error: String?
                 do {
-                    try device.execute(operation: step.operation, arguments: step.arguments, at: Double(index + 1) / 10, wrongRoute: fault == "wrong_route")
+                    try device.execute(
+                        operation: step.operation,
+                        arguments: step.arguments,
+                        at: Double(index + 1) / 10,
+                        wrongRoute: fault == "wrong_route"
+                    )
                 } catch let failure { error = String(describing: failure) }
                 let after: TraceObservations = [device.instanceID: try device.metrics()]
                 // Expectations are accessed only after execution is complete.
                 for assertion in step.expect {
                     assertionsChecked += 1
-                    if try !AssertionEvaluator.evaluate(assertion, instanceID: step.instanceID, before: before, after: after) {
+                    if try !AssertionEvaluator.evaluate(
+                        assertion,
+                        instanceID: step.instanceID,
+                        before: before,
+                        after: after
+                    ) {
                         failed.append(step.operation + ":" + assertion.metric)
                     }
                 }
                 if let error { failed.append(step.operation + ":" + error) }
                 let passed = error == nil && step.expect.allSatisfy {
-                    (try? AssertionEvaluator.evaluate($0, instanceID: step.instanceID, before: before, after: after)) == true
+                    (try? AssertionEvaluator.evaluate($0, instanceID: step.instanceID, before: before, after: after)) ==
+                        true
                 }
                 steps.append(ScenarioStepTrace(index: index, operation: step.operation, status: passed ? .pass : .fail,
-                    reason: error ?? (passed ? nil : "original_assertion_failed"), before: before, after: after, effects: []))
+                                               reason: error ?? (passed ? nil : "original_assertion_failed"),
+                                               before: before, after: after, effects: []))
             }
             rows.append(CheckpointRow(id: id, status: failed.isEmpty ? .pass : .fail, steps: steps,
-                assertionsChecked: assertionsChecked, failedAssertions: failed, pendingIDs: device.pending.orderedIDs,
-                revokedIDs: device.revokedIDs, endpoint: device.currentEndpoint.endpointID.map(TraceValue.text) ?? .null,
-                endpointDeviceID: device.currentEndpoint.deviceID.map(TraceValue.text) ?? .null,
-                endpointOrigin: device.currentEndpoint.transportOrigin.rawValue,
-                attachmentOrigins: device.attachments.map { $0.captured.transportOrigin.rawValue },
-                sourceSequence: device.session.discovery().latest_sequence,
-                capabilityPhysicalRoles: device.capabilities.modes[0].elements.map(\.elementID),
-                qualificationRecordCount: device.verifiedQualificationRecords.count))
+                                      assertionsChecked: assertionsChecked, failedAssertions: failed,
+                                      pendingIDs: device.pending.orderedIDs,
+                                      revokedIDs: device.revokedIDs,
+                                      endpoint: device.currentEndpoint.endpointID.map(TraceValue.text) ?? .null,
+                                      endpointDeviceID: device.currentEndpoint.deviceID.map(TraceValue.text) ?? .null,
+                                      endpointOrigin: device.currentEndpoint.transportOrigin.rawValue,
+                                      attachmentOrigins: device.attachments
+                                          .map { $0.captured.transportOrigin.rawValue },
+                                      sourceSequence: device.session.discovery().latest_sequence,
+                                      capabilityPhysicalRoles: device.capabilities.modes[0].elements.map(\.elementID),
+                                      qualificationRecordCount: device.verifiedQualificationRecords.count))
         }
         let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let artifact = CheckpointArtifact(selectedScenarioIDs: selected, fault: fault, rows: rows)
         try encoder.encode(artifact).write(to: URL(fileURLWithPath: args[1]))
         let passed = rows.filter { $0.status == .pass }.count
-        print("J3_CHECKPOINT scenarios=\(rows.count) pass=\(passed) fail=\(rows.count - passed) steps=\(rows.reduce(0) { $0 + $1.steps.count }) assertions=\(rows.reduce(0) { $0 + $1.assertionsChecked }) full_inventory=false fault=\(fault)")
+        print(
+            "J3_CHECKPOINT scenarios=\(rows.count) pass=\(passed) fail=\(rows.count - passed) steps=\(rows.reduce(0) { $0 + $1.steps.count }) assertions=\(rows.reduce(0) { $0 + $1.assertionsChecked }) full_inventory=false fault=\(fault)"
+        )
         if passed != rows.count { exit(1) }
     }
 }

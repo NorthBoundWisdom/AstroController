@@ -46,7 +46,8 @@ public struct MotionSafetyDecision: Equatable, Sendable {
     public let limited: Bool
     public let parameterID: ParameterID?
     public init(status: MotionGateStatus, reason: String, command: ParameterOutputFrame?, limited: Bool,
-                parameterID: ParameterID? = nil) {
+                parameterID: ParameterID? = nil)
+    {
         self.status = status; self.reason = reason; self.command = command
         self.limited = limited; self.parameterID = parameterID
     }
@@ -116,16 +117,25 @@ public struct MotionSafetyGate: Sendable {
         }
     }
 
-    public mutating func evaluate(targets: [ParameterID: Double], enabled: Bool, at now: PluginTime) -> MotionSafetyDecision {
+    public mutating func evaluate(targets: [ParameterID: Double], enabled: Bool,
+                                  at now: PluginTime) -> MotionSafetyDecision
+    {
         let previous = status
         guard now.isFinite else {
             status = .clockError; fault = "output.clock.nonfinite"; faultStatus = .clockError
             armed = false; observedDisabled = false
-            return MotionSafetyDecision(status: .clockError, reason: "output.clock.nonfinite", command: connected ? .init(enabled: false, values: [:]) : nil, limited: false)
+            return MotionSafetyDecision(
+                status: .clockError,
+                reason: "output.clock.nonfinite",
+                command: connected ? .init(enabled: false, values: [:]) : nil,
+                limited: false
+            )
         }
         let elapsed = lastStep.map { (now - $0) } ?? 0
         lastStep = now
-        func stopped(_ state: MotionGateStatus, _ reason: String, parameterID: ParameterID? = nil) -> MotionSafetyDecision {
+        func stopped(_ state: MotionGateStatus, _ reason: String,
+                     parameterID: ParameterID? = nil) -> MotionSafetyDecision
+        {
             MotionSafetyDecision(status: state, reason: reason,
                                  command: previous == .ready || (connected && heartbeat != nil) ? ParameterOutputFrame(
                                      enabled: false,
@@ -176,7 +186,11 @@ public struct MotionSafetyGate: Sendable {
             if precision == .float32, previous != .ready {
                 let wire = Float(sample.value)
                 guard wire.isFinite, Double(wire) == sample.value else {
-                    let result = stopped(.invalidActual, "output.actual_not_float32_representable", parameterID: limit.id)
+                    let result = stopped(
+                        .invalidActual,
+                        "output.actual_not_float32_representable",
+                        parameterID: limit.id
+                    )
                     armed = false; observedDisabled = false
                     status = result.status; return result
                 }

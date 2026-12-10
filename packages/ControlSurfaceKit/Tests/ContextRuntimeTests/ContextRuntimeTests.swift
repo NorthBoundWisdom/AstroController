@@ -12,12 +12,15 @@ final class ContextRuntimeTests: XCTestCase {
     }
 
     private func snapshot(input: String? = "input", output: String? = "output", generation: UInt64? = 4,
-                          connected: Bool = true, extra: Extra = Extra()) throws -> ConnectionSnapshot<Extra> {
+                          connected: Bool = true, extra: Extra = Extra()) throws -> ConnectionSnapshot<Extra>
+    {
         try ConnectionSnapshot(inputID: input, outputID: output, transportGeneration: generation,
                                isConnected: connected, extra: extra)
     }
 
-    private func context(id: String = "stable", generation: String = "epoch", mapping: String? = "map") throws -> DeviceContext {
+    private func context(id: String = "stable", generation: String = "epoch",
+                         mapping: String? = "map") throws -> DeviceContext
+    {
         try DeviceContext(id: id, generation: generation, mappingRevision: mapping)
     }
 
@@ -134,7 +137,12 @@ final class ContextRuntimeTests: XCTestCase {
         let mapOnly = BindingContext(context: try context(generation: "new-epoch", mapping: "new-map"), entries: [])
         XCTAssertTrue(state.apply(mapOnly).contextChanged)
         XCTAssertEqual(state.current.context.generation, "new-epoch")
-        let entry = try ContextBinding(elementID: "dial", facetID: "one", inputKind: .absolute, targetReferenceID: "reference")
+        let entry = try ContextBinding(
+            elementID: "dial",
+            facetID: "one",
+            inputKind: .absolute,
+            targetReferenceID: "reference"
+        )
         let changed = state.apply(BindingContext(context: mapOnly.context, entries: [entry]))
         XCTAssertFalse(changed.contextChanged)
         XCTAssertTrue(changed.bindingsChanged)
@@ -152,7 +160,12 @@ final class ContextRuntimeTests: XCTestCase {
     }
 
     func testEveryScopeIdentityFieldParticipatesInExactAdmission() throws {
-        let endpoint = try EndpointProvenance(endpointID: "output", deviceID: "device", connectionGeneration: 4, transportOrigin: .localVirtual)
+        let endpoint = try EndpointProvenance(
+            endpointID: "output",
+            deviceID: "device",
+            connectionGeneration: 4,
+            transportOrigin: .localVirtual
+        )
         let original = ContextScope(source: .simulation, context: try context(), endpoint: endpoint)
         let variants = try [
             ContextScope(source: .hardware, context: context(), endpoint: endpoint),
@@ -160,10 +173,46 @@ final class ContextRuntimeTests: XCTestCase {
             ContextScope(source: .simulation, context: context(generation: "other"), endpoint: endpoint),
             ContextScope(source: .simulation, context: context(mapping: nil), endpoint: endpoint),
             ContextScope(source: .simulation, context: context(), endpoint: nil),
-            ContextScope(source: .simulation, context: context(), endpoint: EndpointProvenance(endpointID: nil, deviceID: "device", connectionGeneration: 4, transportOrigin: .localVirtual)),
-            ContextScope(source: .simulation, context: context(), endpoint: EndpointProvenance(endpointID: "output", deviceID: nil, connectionGeneration: 4, transportOrigin: .localVirtual)),
-            ContextScope(source: .simulation, context: context(), endpoint: EndpointProvenance(endpointID: "output", deviceID: "device", connectionGeneration: 5, transportOrigin: .localVirtual)),
-            ContextScope(source: .simulation, context: context(), endpoint: EndpointProvenance(endpointID: "output", deviceID: "device", connectionGeneration: 4, transportOrigin: .unknown))
+            ContextScope(
+                source: .simulation,
+                context: context(),
+                endpoint: EndpointProvenance(
+                    endpointID: nil,
+                    deviceID: "device",
+                    connectionGeneration: 4,
+                    transportOrigin: .localVirtual
+                )
+            ),
+            ContextScope(
+                source: .simulation,
+                context: context(),
+                endpoint: EndpointProvenance(
+                    endpointID: "output",
+                    deviceID: nil,
+                    connectionGeneration: 4,
+                    transportOrigin: .localVirtual
+                )
+            ),
+            ContextScope(
+                source: .simulation,
+                context: context(),
+                endpoint: EndpointProvenance(
+                    endpointID: "output",
+                    deviceID: "device",
+                    connectionGeneration: 5,
+                    transportOrigin: .localVirtual
+                )
+            ),
+            ContextScope(
+                source: .simulation,
+                context: context(),
+                endpoint: EndpointProvenance(
+                    endpointID: "output",
+                    deviceID: "device",
+                    connectionGeneration: 4,
+                    transportOrigin: .unknown
+                )
+            )
         ]
         XCTAssertTrue(original.matches(original))
         for variant in variants { XCTAssertFalse(original.matches(variant)) }

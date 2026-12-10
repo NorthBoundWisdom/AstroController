@@ -17,7 +17,8 @@ public struct FaderPortCaptureReplay: Sendable {
         let profile = try capture.header.profile()
         console = try FaderPortConsole(
             link: .mock, profile: profile, displayRate: .unlimited, outputPolicy: .observe,
-            mechanismPolicy: .disabled, demoLinks: false, workspace: workspace)
+            mechanismPolicy: .disabled, demoLinks: false, workspace: workspace
+        )
         let review = try FaderPortCaptureReview(capture)
         guard review.problems.isEmpty else {
             throw FaderPortCaptureError.invalidHeader("cannot replay a damaged timeline")

@@ -10,7 +10,8 @@ private func console(
 ) throws -> XTouchOneConsole {
     try XTouchOneConsole(
         link: link, profile: XTouchOneMIDIProfile(mode: mode, channel: 1), displayRate: .unlimited,
-        outputPolicy: output, mechanismPolicy: mechanism, demoLinks: demo)
+        outputPolicy: output, mechanismPolicy: mechanism, demoLinks: demo
+    )
 }
 
 private let route = try! XTouchOneRoute(inputID: "11", outputID: "22", transportOrigin: .physicalUSB)
@@ -18,16 +19,18 @@ private let route = try! XTouchOneRoute(inputID: "11", outputID: "22", transport
 struct PanelTests {
     @Test func theLayoutFollowsTheOverlayTemplateAddresses() {
         let keys = XTouchOnePanelLayout.keys
-        #expect(keys.map(\.address).sorted() == Array(0...34) && Set(keys.map(\.id)).count == 35)
+        #expect(keys.map(\.address).sorted() == Array(0 ... 34) && Set(keys.map(\.id)).count == 35)
         #expect(
-            XTouchOnePanelGroup.allCases.map { XTouchOnePanelLayout.keys(in: $0).count } == [6, 6, 7, 5, 4, 5, 1, 1])
+            XTouchOnePanelGroup.allCases.map { XTouchOnePanelLayout.keys(in: $0).count } == [6, 6, 7, 5, 4, 5, 1, 1]
+        )
         let labels = Dictionary(uniqueKeysWithValues: keys.map { ($0.address, $0.label) })
         #expect(labels[0] == "ENCODER PUSH" && labels[1] == "BPM/TIME" && labels[6] == "REC" && labels[7] == "F1")
         #expect(labels[13] == "MARKER" && labels[19] == "SOLO" && labels[20] == "REW" && labels[24] == "RECORD")
         #expect(labels[25] == "BANK <" && labels[28] == "CH >" && labels[29] == "SCRUB")
         #expect(
             labels[30] == "UP" && labels[31] == "LEFT" && labels[32] == "ZOOM" && labels[33] == "RIGHT"
-                && labels[34] == "DOWN")
+                && labels[34] == "DOWN"
+        )
         #expect(XTouchOnePanelLayout.key(at: 35) == nil)
     }
 
@@ -43,7 +46,8 @@ struct PanelTests {
         #expect(XTouchOneSegmentFont.mask(for: "?") == 0 && XTouchOneSegmentFont.mask(for: "p") == 0x73)
         guard
             case .segmentDisplay(let long, _, _) = XTouchOneSegmentFont.display(
-                assignment: "ABC", counter: "123456789012")
+                assignment: "ABC", counter: "123456789012"
+            )
         else { return }
         #expect(long.count == 12 && long[1] == 0x7C && long[2] == 0x4F)
     }
@@ -66,7 +70,8 @@ struct PanelTests {
         #expect(console.shown.encoderRing == (mode == .midi || mode == .controlChange ? 1 : 5))
         #expect(console.shown.segments?.suffix(2) == [0x40, 0x06] && console.shown.faderTargets.isEmpty)
         #expect(
-            console.log.filter { $0.kind == .input }.count == 6 && console.log.filter { $0.kind == .output }.count == 5)
+            console.log.filter { $0.kind == .input }.count == 6 && console.log.filter { $0.kind == .output }.count == 5
+        )
 
         try console.operate(.button(3, pressed: true), at: 8)
         try console.pump(at: 9)
@@ -174,7 +179,7 @@ struct PanelTests {
         }
         try console.pump(at: 1, write: write)
         let zero = try #require(transmitted.last)
-        #expect(Array(zero[6..<18]) == [0, 0x3F, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x3F])
+        #expect(Array(zero[6 ..< 18]) == [0, 0x3F, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x3F])
 
         try console.receive([0xB0, 88, 65], at: 2)
         try console.pump(at: 2, write: write)
@@ -241,10 +246,11 @@ struct PanelTests {
             try console.recallFader(to: 1, at: 3) { _ in
                 calls += 1
                 return .accepted
-            } == .refused(.observeOnly))
+            } == .refused(.observeOnly)
+        )
         #expect(calls == 0 && console.shown.buttonLEDs.isEmpty)
         #expect(console.log.contains { $0.text == "display button.2 refused: observeOnly" })
-        for index in 0..<300 { console.note("n\(index)", at: 4) }
+        for index in 0 ..< 300 { console.note("n\(index)", at: 4) }
         #expect(console.log.count == XTouchOneConsole.logLimit && console.log.last?.text == "n299")
     }
 }

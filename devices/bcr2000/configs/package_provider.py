@@ -209,9 +209,7 @@ def package(output, configuration="release", skip_build=False, hardware_map=None
         surface_sdk.name,
         ((path.relative_to(shared), path.relative_to(shared / "clients/python")) for path in sdk_sources),
     )
-    metadata = sdk_metadata(
-        output, SURFACE_SDK, monorepo_revision(ROOT)
-    )
+    metadata = sdk_metadata(output, SURFACE_SDK, monorepo_revision(ROOT))
     (output / METADATA_NAME).write_text(json.dumps(metadata, indent=2, sort_keys=True) + "\n")
     # Test doubles are a separate, unmistakably test-only asset, never a runtime SDK member.
     testing_sdk = output / f"TEST-ONLY-surface-control-testing-{SURFACE_SDK}.zip"

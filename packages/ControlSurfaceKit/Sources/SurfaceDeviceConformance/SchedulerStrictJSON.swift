@@ -17,19 +17,23 @@ struct SchedulerStrictJSON: Sendable {
         guard parser.index == parser.bytes.count else { throw SchedulerCandidateError.invalid("trailing JSON") }
         return payload
     }
+
     private var current: UInt8? { index < bytes.count ? bytes[index] : nil }
-    private func digit(_ byte: UInt8?) -> Bool { byte.map { (48...57).contains($0) } ?? false }
+    private func digit(_ byte: UInt8?) -> Bool { byte.map { (48 ... 57).contains($0) } ?? false }
     private func hex(_ byte: UInt8) -> Bool {
-        (48...57).contains(byte) || (65...70).contains(byte) || (97...102).contains(byte)
+        (48 ... 57).contains(byte) || (65 ... 70).contains(byte) || (97 ... 102).contains(byte)
     }
+
     private mutating func whitespace() {
         while let byte = current, [9, 10, 13, 32].contains(byte) { index += 1 }
     }
+
     private mutating func take(_ byte: UInt8) throws {
         whitespace()
         guard current == byte else { throw SchedulerCandidateError.invalid("JSON punctuation") }
         index += 1
     }
+
     private mutating func string() throws -> String {
         whitespace()
         guard current == 34 else { throw SchedulerCandidateError.invalid("JSON string") }
@@ -39,15 +43,16 @@ struct SchedulerStrictJSON: Sendable {
             index += 1
             if byte == 34 {
                 // Foundation preserves the existing escaped-key/Unicode rules.
-                return try scalarDecoder.decode(String.self, from: Data(bytes[start..<index]))
+                return try scalarDecoder.decode(String.self, from: Data(bytes[start ..< index]))
             }
             guard byte >= 32 else { throw SchedulerCandidateError.invalid("JSON string control") }
             if byte == 92 {
                 guard let escape = current else { throw SchedulerCandidateError.invalid("JSON escape") }
                 index += 1
                 if escape == 117 {
-                    for _ in 0..<4 {
-                        guard let byte = current, hex(byte) else { throw SchedulerCandidateError.invalid("JSON unicode escape") }
+                    for _ in 0 ..< 4 {
+                        guard let byte = current,
+                              hex(byte) else { throw SchedulerCandidateError.invalid("JSON unicode escape") }
                         index += 1
                     }
                 } else if ![34, 47, 92, 98, 102, 110, 114, 116].contains(escape) {
@@ -57,12 +62,14 @@ struct SchedulerStrictJSON: Sendable {
         }
         throw SchedulerCandidateError.invalid("unterminated string")
     }
+
     private mutating func literal(_ expected: [UInt8]) throws {
         for byte in expected {
             guard current == byte else { throw SchedulerCandidateError.invalid("JSON literal") }
             index += 1
         }
     }
+
     private mutating func number() throws -> Double {
         let start = index
         if current == 45 { index += 1 }
@@ -70,7 +77,8 @@ struct SchedulerStrictJSON: Sendable {
             index += 1
             guard !digit(current) else { throw SchedulerCandidateError.invalid("JSON number") }
         } else {
-            guard let byte = current, (49...57).contains(byte) else { throw SchedulerCandidateError.invalid("JSON number") }
+            guard let byte = current,
+                  (49 ... 57).contains(byte) else { throw SchedulerCandidateError.invalid("JSON number") }
             repeat { index += 1 } while digit(current)
         }
         if current == 46 {
@@ -87,12 +95,13 @@ struct SchedulerStrictJSON: Sendable {
         // Match Foundation's legacy Double token acceptance (including extreme
         // zero exponents and rejected nonzero underflow), not Double(String)'s
         // broader conversion-to-zero behavior. No recursive value decoding.
-        let value = try scalarDecoder.decode(Double.self, from: Data(bytes[start..<index]))
+        let value = try scalarDecoder.decode(Double.self, from: Data(bytes[start ..< index]))
         guard value.isFinite else {
             throw SchedulerCandidateError.invalid("nonfinite JSON number")
         }
         return value
     }
+
     private mutating func value(depth: Int) throws -> ScenarioPayload {
         guard depth <= 128 else { throw SchedulerCandidateError.invalid("JSON depth") }
         whitespace()
@@ -122,7 +131,7 @@ struct SchedulerStrictJSON: Sendable {
         case 116: try literal([116, 114, 117, 101]); return .scalar(.flag(true))
         case 102: try literal([102, 97, 108, 115, 101]); return .scalar(.flag(false))
         case 110: try literal([110, 117, 108, 108]); return .scalar(.null)
-        case 45, 48...57: return .scalar(.number(try number()))
+        case 45, 48 ... 57: return .scalar(.number(try number()))
         default: throw SchedulerCandidateError.invalid("JSON value")
         }
     }

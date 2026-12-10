@@ -68,7 +68,8 @@ public struct FaderPortConsole: Sendable {
         session = try FaderPortSession(
             source: link == .mock ? .simulation : .hardware, profile: profile,
             displayRate: displayRate, outputPolicy: outputPolicy,
-            mechanismPolicy: mechanismPolicy, faderRateHz: faderRateHz)
+            mechanismPolicy: mechanismPolicy, faderRateHz: faderRateHz
+        )
         session.grantDisplay(to: .local)
         shown = FaderPortSimulatedDevice(mode: profile.mode, channel: profile.channel)
         if link == .mock { try session.attach(Self.mockRoute) }
@@ -217,9 +218,9 @@ public struct FaderPortConsole: Sendable {
         guard session.isConnected, session.outputPolicy == .write else { return }
         for (control, binding) in workspace.configuration.bindings.sorted(by: { $0.key < $1.key }) {
             guard case .agent(let slot) = binding, control.hasPrefix("button."),
-                let address = UInt8(control.dropFirst(7)), let button = FaderPortButton(rawValue: address),
-                button.hasLED,
-                let semantic = update.indicators[AgentPlugin.indicatorID(for: slot)]?.semantic
+                  let address = UInt8(control.dropFirst(7)), let button = FaderPortButton(rawValue: address),
+                  button.hasLED,
+                  let semantic = update.indicators[AgentPlugin.indicatorID(for: slot)]?.semantic
             else { continue }
             let state: FaderPortButtonLED = semantic == .active ? .on : semantic == .attention ? .flash : .off
             try request(.buttonLED(button, state), at: at)
@@ -229,7 +230,7 @@ public struct FaderPortConsole: Sendable {
     private mutating func demonstrate(_ event: DeviceInputEvent, at: Double) throws {
         if case (let id, .press, _) = (event.elementID, event.kind, event.value), id.hasPrefix("button.") {
             guard let address = UInt8(id.dropFirst(7)), let button = FaderPortButton(rawValue: address),
-                button.hasLED
+                  button.hasLED
             else { return }
             if lit.remove(address) == nil {
                 lit.insert(address)
@@ -335,7 +336,9 @@ public struct FaderPortConsole: Sendable {
         log.append(
             Entry(
                 id: nextEntry, at: at, generation: session.generation, kind: kind, bytes: bytes, text: text,
-                result: result, connection: connection))
+                result: result, connection: connection
+            )
+        )
         if log.count > Self.logLimit { log.removeFirst(log.count - Self.logLimit) }
     }
 

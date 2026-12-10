@@ -82,7 +82,10 @@ final class FeedbackSchedulingTests: XCTestCase {
         let entries = queue.orderedEntries, tokens = queue.tokens, refill = queue.lastRefill, retry = queue.retryAfter
         for bad in [Double.nan, .infinity, -.infinity] {
             XCTAssertThrowsError(try queue.drain(at: bad)) { XCTAssertEqual($0 as? FeedbackQueueError, .nonfiniteTime) }
-            XCTAssertThrowsError(try queue.noteFailure(at: bad)) { XCTAssertEqual($0 as? FeedbackQueueError, .nonfiniteTime) }
+            XCTAssertThrowsError(try queue.noteFailure(at: bad)) { XCTAssertEqual(
+                $0 as? FeedbackQueueError,
+                .nonfiniteTime
+            ) }
         }
         XCTAssertThrowsError(try queue.noteFailure(at: .greatestFiniteMagnitude)) {
             XCTAssertEqual($0 as? FeedbackQueueError, .cooldownOverflow)
@@ -99,9 +102,12 @@ final class FeedbackSchedulingTests: XCTestCase {
             .bucket(perSecond: 1, burst: 0, failureCooldown: 0),
             .bucket(perSecond: 1, burst: 1_000_001, failureCooldown: 0),
             .bucket(perSecond: 1, burst: 1, failureCooldown: -1),
-            .bucket(perSecond: 1, burst: 1, failureCooldown: .infinity),
+            .bucket(perSecond: 1, burst: 1, failureCooldown: .infinity)
         ]
-        for rate in bad { XCTAssertThrowsError(try Queue(rate: rate)) { XCTAssertEqual($0 as? FeedbackQueueError, .invalidRate) } }
+        for rate in bad { XCTAssertThrowsError(try Queue(rate: rate)) { XCTAssertEqual(
+            $0 as? FeedbackQueueError,
+            .invalidRate
+        ) } }
     }
 
     func testQueueCopiesOwnIndependentPayloadOrderAndBucket() throws {
@@ -115,7 +121,10 @@ final class FeedbackSchedulingTests: XCTestCase {
     }
 
     func testEveryRequestPreservesEachInvocationAfterIdenticalReceipt() {
-        var state = FeedbackRequestState<String, String>(repeatedRequestPolicy: .proposeEveryRequest, withdrawnIntentPolicy: .discard)
+        var state = FeedbackRequestState<String, String>(
+            repeatedRequestPolicy: .proposeEveryRequest,
+            withdrawnIntentPolicy: .discard
+        )
         XCTAssertEqual(state.request("same", for: "a"), "same")
         state.recordAccepted("same", for: "a")
         XCTAssertEqual(state.request("same", for: "a"), "same")
@@ -123,11 +132,17 @@ final class FeedbackSchedulingTests: XCTestCase {
     }
 
     func testProposalAndReceiptPhasesAreIndependent() {
-        var generated = FeedbackRequestState<String, String>(repeatedRequestPolicy: .suppressAfterProposal, withdrawnIntentPolicy: .discard)
+        var generated = FeedbackRequestState<String, String>(
+            repeatedRequestPolicy: .suppressAfterProposal,
+            withdrawnIntentPolicy: .discard
+        )
         XCTAssertEqual(generated.request("same", for: "a"), "same")
         XCTAssertNil(generated.request("same", for: "a"))
         XCTAssertTrue(generated.accepted.isEmpty)
-        var receipt = FeedbackRequestState<String, String>(repeatedRequestPolicy: .suppressAfterAcceptedReceipt, withdrawnIntentPolicy: .retainLatest)
+        var receipt = FeedbackRequestState<String, String>(
+            repeatedRequestPolicy: .suppressAfterAcceptedReceipt,
+            withdrawnIntentPolicy: .retainLatest
+        )
         XCTAssertEqual(receipt.request("same", for: "a"), "same")
         XCTAssertEqual(receipt.request("same", for: "a"), "same")
         XCTAssertTrue(receipt.proposed.isEmpty)
@@ -140,7 +155,10 @@ final class FeedbackSchedulingTests: XCTestCase {
 
     func testWithheldLatestValueAndWithdrawalPoliciesDoNotProposeOrAcknowledge() {
         for policy in [WithdrawnIntentPolicy.discard, .retainLatest] {
-            var state = FeedbackRequestState<String, String>(repeatedRequestPolicy: .suppressAfterProposal, withdrawnIntentPolicy: policy)
+            var state = FeedbackRequestState<String, String>(
+                repeatedRequestPolicy: .suppressAfterProposal,
+                withdrawnIntentPolicy: policy
+            )
             _ = state.request("old", for: "a"); state.recordAccepted("old", for: "a")
             state.withhold("first", for: "a"); state.withhold("b", for: "b"); state.withhold("latest", for: "a")
             XCTAssertEqual(state.withheldKeys, ["a", "b"])
@@ -155,7 +173,10 @@ final class FeedbackSchedulingTests: XCTestCase {
 
     func testScopeInvalidationAndCopyIndependence() {
         struct Intent: Equatable, Sendable { let scope: Int; let value: Int }
-        var state = FeedbackRequestState<String, Intent>(repeatedRequestPolicy: .suppressAfterAcceptedReceipt, withdrawnIntentPolicy: .retainLatest)
+        var state = FeedbackRequestState<String, Intent>(
+            repeatedRequestPolicy: .suppressAfterAcceptedReceipt,
+            withdrawnIntentPolicy: .retainLatest
+        )
         let old = Intent(scope: 1, value: 3), new = Intent(scope: 2, value: 3)
         state.recordAccepted(old, for: "a"); state.withhold(old, for: "b")
         XCTAssertEqual(state.request(new, for: "a"), new)

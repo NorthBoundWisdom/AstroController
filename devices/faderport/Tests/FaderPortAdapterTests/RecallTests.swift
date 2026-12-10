@@ -11,7 +11,8 @@ private func makeSession(
 ) throws -> FaderPortSession {
     var session = try FaderPortSession(
         source: .simulation, profile: FaderPortMIDIProfile(mode: .native, channel: 1),
-        displayRate: .unlimited, outputPolicy: output, mechanismPolicy: mechanism, faderRateHz: faderRateHz)
+        displayRate: .unlimited, outputPolicy: output, mechanismPolicy: mechanism, faderRateHz: faderRateHz
+    )
     try session.attach(route)
     return session
 }
@@ -25,7 +26,8 @@ struct RecallTests {
     @Test func recallIsRefusedUnlessEveryConditionHolds() throws {
         var defaults = try FaderPortSession(
             source: .simulation, profile: FaderPortMIDIProfile(mode: .native, channel: 1),
-            displayRate: .unlimited)
+            displayRate: .unlimited
+        )
         #expect(defaults.mechanismPolicy == .disabled && defaults.outputPolicy == .observe)
         #expect(try defaults.recallFader(to: 1000) == .refused(.notConnected))
 

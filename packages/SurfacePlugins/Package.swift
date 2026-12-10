@@ -1,5 +1,6 @@
 // swift-tools-version: 6.0
 import PackageDescription
+
 let package = Package(
     name: "SurfacePlugins",
     platforms: [.macOS(.v14)],
@@ -19,29 +20,66 @@ let package = Package(
                .library(name: "ChassisRemoteBinding", targets: ["ChassisRemoteBinding"]),
                .library(name: "OutputRemoteBinding", targets: ["OutputRemoteBinding"])],
     targets: [
-              .testTarget(name: "SurfaceDeviceScenarioTests", dependencies: ["SurfaceControlContracts", "SurfacePluginContracts", "SimulationContracts", "AgentPlugin", "RobotPlugin", "ChassisPlugin", "ParameterOutputPlugin"], resources: [.copy("Fixtures")]),
-              .target(name: "SurfaceControlContracts", dependencies: ["SurfacePluginContracts", "RemoteToolContracts"]),
-              .executableTarget(name: "SurfaceControlSchema", dependencies: ["SurfaceControlContracts", "SurfacePluginContracts"]),
-              .testTarget(name: "SurfaceControlContractsTests", dependencies: ["SurfaceControlContracts"]),
-              .target(name: "RemoteToolContracts", dependencies: ["SurfacePluginContracts"]),
-              .target(name: "AgentRemoteBinding", dependencies: ["SurfacePluginContracts", "RemoteToolContracts", "AgentPlugin"]),
-              .target(name: "RobotRemoteBinding", dependencies: ["SurfacePluginContracts", "RemoteToolContracts", "SimulationContracts", "RobotPlugin"]),
-              .target(name: "ChassisRemoteBinding", dependencies: ["SurfacePluginContracts", "RemoteToolContracts", "SimulationContracts", "ChassisPlugin"]),
-              .target(name: "OutputRemoteBinding", dependencies: ["SurfacePluginContracts", "RemoteToolContracts", "ParameterOutputPlugin"]),
-.target(name: "SurfacePluginContracts"),
-              .testTarget(name: "RemoteBindingTests", dependencies: ["AgentRemoteBinding", "RobotRemoteBinding", "ChassisRemoteBinding", "OutputRemoteBinding"]),
-              .target(name: "SimulationContracts", dependencies: ["SurfacePluginContracts"]),
-              .target(name: "ParameterOutputPlugin", dependencies: ["SurfacePluginContracts"]),
-              .target(name: "ExampleParameterSets", dependencies: ["SurfacePluginContracts"]),
-              .testTarget(name: "ParameterOutputPluginTests", dependencies: ["ParameterOutputPlugin", "ExampleParameterSets", "SurfacePluginConformance"]),
-              .target(name: "ChassisPlugin", dependencies: ["SurfacePluginContracts", "SimulationContracts"]),
-              .testTarget(name: "ChassisPluginTests", dependencies: ["ChassisPlugin", "RobotPlugin", "SurfacePluginConformance"]),
-              .target(name: "RobotPlugin", dependencies: ["SurfacePluginContracts", "SimulationContracts"]),
-              .testTarget(name: "RobotPluginTests", dependencies: ["RobotPlugin", "SurfacePluginConformance"]),
-              .target(name: "AgentPlugin", dependencies: ["SurfacePluginContracts"]),
-              .testTarget(name: "AgentPluginTests", dependencies: ["AgentPlugin", "SurfacePluginConformance"]),
-              .target(name: "SurfacePluginConformance", dependencies: ["SurfacePluginContracts"]),
-              .testTarget(name: "SurfacePluginContractsTests", dependencies: ["SurfacePluginContracts"]),
-              .testTarget(name: "SurfacePluginConformanceTests", dependencies: ["SurfacePluginConformance"])],
+        .testTarget(
+            name: "SurfaceDeviceScenarioTests",
+            dependencies: [
+                "SurfaceControlContracts",
+                "SurfacePluginContracts",
+                "SimulationContracts",
+                "AgentPlugin",
+                "RobotPlugin",
+                "ChassisPlugin",
+                "ParameterOutputPlugin"
+            ],
+            resources: [.copy("Fixtures")]
+        ),
+        .target(name: "SurfaceControlContracts", dependencies: ["SurfacePluginContracts", "RemoteToolContracts"]),
+        .executableTarget(
+            name: "SurfaceControlSchema",
+            dependencies: ["SurfaceControlContracts", "SurfacePluginContracts"]
+        ),
+        .testTarget(name: "SurfaceControlContractsTests", dependencies: ["SurfaceControlContracts"]),
+        .target(name: "RemoteToolContracts", dependencies: ["SurfacePluginContracts"]),
+        .target(
+            name: "AgentRemoteBinding",
+            dependencies: ["SurfacePluginContracts", "RemoteToolContracts", "AgentPlugin"]
+        ),
+        .target(
+            name: "RobotRemoteBinding",
+            dependencies: ["SurfacePluginContracts", "RemoteToolContracts", "SimulationContracts", "RobotPlugin"]
+        ),
+        .target(
+            name: "ChassisRemoteBinding",
+            dependencies: ["SurfacePluginContracts", "RemoteToolContracts", "SimulationContracts", "ChassisPlugin"]
+        ),
+        .target(
+            name: "OutputRemoteBinding",
+            dependencies: ["SurfacePluginContracts", "RemoteToolContracts", "ParameterOutputPlugin"]
+        ),
+        .target(name: "SurfacePluginContracts"),
+        .testTarget(
+            name: "RemoteBindingTests",
+            dependencies: ["AgentRemoteBinding", "RobotRemoteBinding", "ChassisRemoteBinding", "OutputRemoteBinding"]
+        ),
+        .target(name: "SimulationContracts", dependencies: ["SurfacePluginContracts"]),
+        .target(name: "ParameterOutputPlugin", dependencies: ["SurfacePluginContracts"]),
+        .target(name: "ExampleParameterSets", dependencies: ["SurfacePluginContracts"]),
+        .testTarget(
+            name: "ParameterOutputPluginTests",
+            dependencies: ["ParameterOutputPlugin", "ExampleParameterSets", "SurfacePluginConformance"]
+        ),
+        .target(name: "ChassisPlugin", dependencies: ["SurfacePluginContracts", "SimulationContracts"]),
+        .testTarget(
+            name: "ChassisPluginTests",
+            dependencies: ["ChassisPlugin", "RobotPlugin", "SurfacePluginConformance"]
+        ),
+        .target(name: "RobotPlugin", dependencies: ["SurfacePluginContracts", "SimulationContracts"]),
+        .testTarget(name: "RobotPluginTests", dependencies: ["RobotPlugin", "SurfacePluginConformance"]),
+        .target(name: "AgentPlugin", dependencies: ["SurfacePluginContracts"]),
+        .testTarget(name: "AgentPluginTests", dependencies: ["AgentPlugin", "SurfacePluginConformance"]),
+        .target(name: "SurfacePluginConformance", dependencies: ["SurfacePluginContracts"]),
+        .testTarget(name: "SurfacePluginContractsTests", dependencies: ["SurfacePluginContracts"]),
+        .testTarget(name: "SurfacePluginConformanceTests", dependencies: ["SurfacePluginConformance"])
+    ],
     swiftLanguageModes: [.v6]
 )

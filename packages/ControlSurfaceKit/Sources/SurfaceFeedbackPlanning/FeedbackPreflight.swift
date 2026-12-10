@@ -21,7 +21,12 @@ public struct FeedbackProof<Plan: Equatable & Sendable, NativeSnapshot: Equatabl
     public let authorization: PlanAuthorization
     public let safety: NativeSafetyResult
 
-    public init(plan: Plan, nativeSnapshot: NativeSnapshot, authorization: PlanAuthorization, safety: NativeSafetyResult) {
+    public init(
+        plan: Plan,
+        nativeSnapshot: NativeSnapshot,
+        authorization: PlanAuthorization,
+        safety: NativeSafetyResult
+    ) {
         self.plan = plan
         self.nativeSnapshot = nativeSnapshot
         self.authorization = authorization
@@ -50,7 +55,10 @@ public enum FeedbackAuthorizationCheck: Equatable, Sendable {
         case .granted(let directions):
             let missing = requirements.subtracting(directions)
             let surplus = directions.subtracting(requirements)
-            guard missing.isEmpty, surplus.isEmpty else { return .rejected(.wrongDirections(missing: missing, surplus: surplus)) }
+            guard missing.isEmpty, surplus.isEmpty else { return .rejected(.wrongDirections(
+                missing: missing,
+                surplus: surplus
+            )) }
             return .sufficient
         }
     }
@@ -70,7 +78,10 @@ public enum FeedbackPreflight: Equatable, Sendable {
         guard proof.plan == plan else { return .rejected(.planMismatch) }
         guard plan.scope == currentScope else { return .rejected(.staleScope) }
         guard proof.nativeSnapshot == currentNativeSnapshot else { return .rejected(.staleNativeProof) }
-        switch FeedbackAuthorizationCheck.evaluate(requirements: plan.requiredDirections, authorization: proof.authorization) {
+        switch FeedbackAuthorizationCheck.evaluate(
+            requirements: plan.requiredDirections,
+            authorization: proof.authorization
+        ) {
         case .rejected(let rejection): return .rejected(rejection)
         case .sufficient: break
         }

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Run the full local/CI check set once; no retries and no hardware."""
-from pathlib import Path
+
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 started = time.monotonic()

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Two full original platform scenarios, one explicit journal-step checkpoint, real negative controls."""
+
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import subprocess
 import time
+from pathlib import Path
 
 
 def main():
@@ -14,15 +15,26 @@ def main():
         parser.add_argument("--" + name, type=Path, required=True)
     args = parser.parse_args()
     args.evidence.mkdir(parents=True, exist_ok=True)
-    assert hashlib.sha256(args.fixture.read_bytes()).hexdigest() == "546fbc2a6f1d20f9e116a91558f4dd67891bfaba797b9778e85d975fe4cd3384"
+    assert (
+        hashlib.sha256(args.fixture.read_bytes()).hexdigest()
+        == "546fbc2a6f1d20f9e116a91558f4dd67891bfaba797b9778e85d975fe4cd3384"
+    )
     cases = ["none", "retry_lost_action", "drop_authority_error", "wrong_render", "truncate_journal"]
     ledger = []
     for fault in cases:
         output = args.evidence / fault
         output.mkdir(exist_ok=True)
         artifact_path = output / "result.json"
-        command = [str(args.runner.resolve()), str(args.fixture.resolve()), str(artifact_path.resolve()), fault,
-                   str(args.bridge.resolve()), str(args.helper.resolve()), str(args.sdk_root.resolve()), str(output.resolve())]
+        command = [
+            str(args.runner.resolve()),
+            str(args.fixture.resolve()),
+            str(artifact_path.resolve()),
+            fault,
+            str(args.bridge.resolve()),
+            str(args.helper.resolve()),
+            str(args.sdk_root.resolve()),
+            str(output.resolve()),
+        ]
         started = time.monotonic()
         result = subprocess.run(command, capture_output=True, text=True, timeout=20)
         elapsed = time.monotonic() - started
@@ -48,10 +60,15 @@ def main():
             snapshot = frame["response"].get("snapshot")
             if snapshot:
                 assert snapshot["source"] == "mock" and snapshot["assignment_count"] == 0
-                assert all(snapshot[key] == 0 for key in ["hardware_send_attempts", "monitor_output_calls", "forbidden_callbacks"])
+                assert all(
+                    snapshot[key] == 0
+                    for key in ["hardware_send_attempts", "monitor_output_calls", "forbidden_callbacks"]
+                )
         assert port[-1]["response"]["result"]["live_instances"] == 0
         if fault == "none":
-            assert result.returncode == 0 and all(row["status"] == "pass" and not row["failures"] for row in rows.values())
+            assert result.returncode == 0 and all(
+                row["status"] == "pass" and not row["failures"] for row in rows.values()
+            )
             facts = rows["T24"]["transportFacts"]
             assert facts["client_errors"] == ["transport_unknown"] and facts["upstream_request_ids"] == [1]
             assert facts["lost_responses"] == 1 and facts["automatic_retry_attempts"] == 0
@@ -75,13 +92,30 @@ def main():
                 assert len(rows["T24"]["actionJournal"]) == 2
                 assert rows["T24"]["transportFacts"]["upstream_request_ids"] == [1, 2]
                 assert "remote_input:automatic_action_replay_count" in rows["T24"]["failures"]
-        ledger.append(dict(fault=fault, command=command, exit_code=result.returncode, elapsed_seconds=elapsed,
-                           statuses={key: row["status"] for key, row in rows.items()},
-                           failures={key: row["failures"] for key, row in rows.items()}, authority_commands=len(port)))
-    summary = dict(stage="platform-checkpoints-not-final-j5", complete_original_scenarios=["T24", "T27"],
-                   complete_scenarios_pass=2, explicit_partial_checkpoints=["T25:overflow_journal"],
-                   executed_original_operations=4, original_assertions=6, nonmotor_undo_aux="pass",
-                   negative_controls_real_failures=4, skipped_or_na_rows=0, full_17_35_acceptance=False, runs=ledger)
+        ledger.append(
+            dict(
+                fault=fault,
+                command=command,
+                exit_code=result.returncode,
+                elapsed_seconds=elapsed,
+                statuses={key: row["status"] for key, row in rows.items()},
+                failures={key: row["failures"] for key, row in rows.items()},
+                authority_commands=len(port),
+            )
+        )
+    summary = dict(
+        stage="platform-checkpoints-not-final-j5",
+        complete_original_scenarios=["T24", "T27"],
+        complete_scenarios_pass=2,
+        explicit_partial_checkpoints=["T25:overflow_journal"],
+        executed_original_operations=4,
+        original_assertions=6,
+        nonmotor_undo_aux="pass",
+        negative_controls_real_failures=4,
+        skipped_or_na_rows=0,
+        full_17_35_acceptance=False,
+        runs=ledger,
+    )
     (args.evidence / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps({key: value for key, value in summary.items() if key != "runs"}, sort_keys=True))
 

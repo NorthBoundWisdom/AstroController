@@ -14,16 +14,17 @@ public enum XTouchOneWorkspaceProfile {
     public static let profile = ConsoleWorkspaceProfile(
         deviceName: "X-TOUCH ONE",
         valueControls: ["fader", "encoder.turn", "jog"],
-        triggerControls: (0...34).map { "button.\($0)" } + ["foot-switch"],
+        triggerControls: (0 ... 34).map { "button.\($0)" } + ["foot-switch"],
         faderMaximum: 127,
         standardParameters: zip(["level", "encoder", "jog"] as [ParameterID], ["推子", "编码器", "拨轮"]).map { id, name in
             try! ParameterDefinition(
-                id: id, nameKey: name, group: "主控", minimum: 0, maximum: 127, defaultValue: 0, step: 1)
+                id: id, nameKey: name, group: "主控", minimum: 0, maximum: 127, defaultValue: 0, step: 1
+            )
         },
         standardBindings: [
             "fader": .parameter("level"),
             "encoder.turn": .parameter("encoder"),
-            "jog": .parameter("jog"),
+            "jog": .parameter("jog")
         ]
     )
 }
@@ -43,6 +44,7 @@ extension ConsoleWorkspace {
         savedValues: [ParameterID: Double] = [:]
     ) throws {
         try self.init(
-            profile: XTouchOneWorkspaceProfile.profile, configuration: configuration, savedValues: savedValues)
+            profile: XTouchOneWorkspaceProfile.profile, configuration: configuration, savedValues: savedValues
+        )
     }
 }

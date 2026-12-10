@@ -9,11 +9,10 @@ import os
 import runpy
 import shutil
 import subprocess
+import sys
 import tempfile
 import zipfile
 from pathlib import Path
-
-import sys
 
 try:
     from .delivery_index import publish

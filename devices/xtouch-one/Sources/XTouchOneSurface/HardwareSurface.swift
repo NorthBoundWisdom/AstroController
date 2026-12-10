@@ -15,30 +15,34 @@ extension XTouchOneMIDIProfile {
         func button(_ id: String, _ feedback: [ControlFeedbackKind] = []) -> ControlDescriptor {
             .init(id: id, inputKind: .button, encoding: .boolean, feedbackKinds: feedback, acceptsInput: false)
         }
-        var controls = (0...34).map { button("button.\($0)", [.indicator]) }
+        var controls = (0 ... 34).map { button("button.\($0)", [.indicator]) }
         controls += [
             button("foot-switch"), button("fader.touch"),
             .init(id: "fader", inputKind: .absolute, encoding: .scalar, range: span, acceptsInput: false),
             relative
                 ? .init(
                     id: "encoder.turn", inputKind: .relative, encoding: .signedDelta, range: detent,
-                    feedbackRange: span, feedbackKinds: [.value], acceptsInput: false)
+                    feedbackRange: span, feedbackKinds: [.value], acceptsInput: false
+                )
                 : .init(
                     id: "encoder.turn", inputKind: .absolute, encoding: .scalar, range: span,
-                    feedbackKinds: [.value], acceptsInput: false),
+                    feedbackKinds: [.value], acceptsInput: false
+                ),
             .init(id: "jog", inputKind: .relative, encoding: .signedDelta, range: detent, acceptsInput: false),
             // Display only: the device never reports a meter value.
             .init(
                 id: "meter", inputKind: .absolute, encoding: .scalar, range: span, feedbackKinds: [.value],
-                acceptsInput: false),
+                acceptsInput: false
+            )
         ]
         return .init(
             id: "xtouch.one.midi.hardware", version: "1.4", controls: controls,
             capabilities: [
                 "hardware", "controls.stable_ids", "controls.input_declared", "input.absolute", "input.relative",
                 "input.button", "feedback.value", "feedback.indicator", "feedback.unsequenced",
-                "input.independent_sequence", "events.writer_id", "x.xtouch-one.\(mode.rawValue).ch\(channel)",
-            ])
+                "input.independent_sequence", "events.writer_id", "x.xtouch-one.\(mode.rawValue).ch\(channel)"
+            ]
+        )
     }
 }
 
@@ -60,12 +64,14 @@ public struct XTouchOneHardwareSurface: Sendable {
         guard hardwareWriterID != remoteWriterID else { throw ControlContractError("invalid_argument") }
         controls = try SurfaceControlSession(
             instanceID: instanceID, epoch: epoch, profile: profile.hardwareControlProfile,
-            eventCapacity: eventCapacity)
+            eventCapacity: eventCapacity
+        )
         try controls.validateWriterID(hardwareWriterID)
         try controls.validateWriterID(remoteWriterID)
         device = try XTouchOneSession(
             source: .hardware, profile: profile, displayRate: displayRate,
-            outputPolicy: outputPolicy)
+            outputPolicy: outputPolicy
+        )
         self.hardwareWriterID = hardwareWriterID
         self.remoteWriterID = remoteWriterID
     }
@@ -76,7 +82,8 @@ public struct XTouchOneHardwareSurface: Sendable {
         if next.device.isConnected { try next.device.detach() }
         if let route { try next.device.attach(route) }
         try next.controls.transitionHardware(
-            epoch: epoch, linkState: route == nil ? .disconnected : .connected, at: time)
+            epoch: epoch, linkState: route == nil ? .disconnected : .connected, at: time
+        )
         self = next
     }
 
@@ -85,7 +92,8 @@ public struct XTouchOneHardwareSurface: Sendable {
         var next = self
         try next.controls.transitionHardware(
             epoch: epoch, linkState: device.isConnected ? .connected : .disconnected,
-            profile: profile.hardwareControlProfile, at: time)
+            profile: profile.hardwareControlProfile, at: time
+        )
         try next.device.selectProfile(profile)
         self = next
     }
@@ -114,9 +122,11 @@ public struct XTouchOneHardwareSurface: Sendable {
         default: throw ControlContractError("invalid_value")
         }
         let input = ControlHardwareInput(
-            expected: controls.expected, controlID: id, encoding: encoding.rawValue, value: value)
+            expected: controls.expected, controlID: id, encoding: encoding.rawValue, value: value
+        )
         let recorded = try next.controls.recordHardwareInput(
-            input, disposition: .accepted, at: time, writerID: hardwareWriterID)
+            input, disposition: .accepted, at: time, writerID: hardwareWriterID
+        )
         self = next
         return recorded
     }
@@ -139,14 +149,15 @@ public struct XTouchOneHardwareSurface: Sendable {
             let states: [String: XTouchOneButtonLED] = ["off": .off, "on": .on, "blink": .flash]
             guard
                 let button = update.control_id.split(separator: ".").last.flatMap({ UInt8($0) }).flatMap(
-                    XTouchOneButton.init),
+                    XTouchOneButton.init
+                ),
                 button.elementID == update.control_id, let state = update.value.stringValue.flatMap({ states[$0] })
             else {
                 throw ControlContractError("unsupported_feedback")
             }
             display = .buttonLED(button, state)
         } else {
-            guard let number = update.value.exactIntValue, (0...127).contains(number) else {
+            guard let number = update.value.exactIntValue, (0 ... 127).contains(number) else {
                 throw ControlContractError("invalid_value")
             }
             switch update.control_id {
@@ -181,7 +192,8 @@ public struct XTouchOneHardwareSurface: Sendable {
             throw ControlContractError("invalid_transition")
         }
         let event = try next.controls.recordFeedback(
-            update, origin: .remote, at: time, writerID: writerID ?? remoteWriterID)
+            update, origin: .remote, at: time, writerID: writerID ?? remoteWriterID
+        )
         self = next
         return event
     }

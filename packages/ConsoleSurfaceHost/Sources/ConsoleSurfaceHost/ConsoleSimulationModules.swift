@@ -30,15 +30,18 @@ public struct ConsoleSimulationModules {
             switch module {
             case .agent:
                 binding = AgentRemoteBinding(
-                    instanceID: "agent.default", plugin: try AgentPlugin(approvalPolicy: .interfaceOnly))
+                    instanceID: "agent.default", plugin: try AgentPlugin(approvalPolicy: .interfaceOnly)
+                )
             case .robot:
                 binding = RobotRemoteBinding(
                     instanceID: RobotRemoteBinding.defaultInstanceID,
-                    plugin: try RobotPlugin(instanceID: lifetime + ".robot"))
+                    plugin: try RobotPlugin(instanceID: lifetime + ".robot")
+                )
             case .chassis:
                 binding = ChassisRemoteBinding(
                     instanceID: ChassisRemoteBinding.defaultInstanceID,
-                    plugin: try ChassisPlugin(instanceID: lifetime + ".chassis"))
+                    plugin: try ChassisPlugin(instanceID: lifetime + ".chassis")
+                )
             case .output:
                 binding = OutputRemoteBinding(
                     instanceID: OutputRemoteBinding.defaultInstanceID,
@@ -46,8 +49,11 @@ public struct ConsoleSimulationModules {
                         limits: [
                             .init(
                                 id: "output.value", minimum: 0, maximum: 1,
-                                maximumChange: 0.1, maximumVelocity: 0.25)
-                        ], precision: .float32))
+                                maximumChange: 0.1, maximumVelocity: 0.25
+                            )
+                        ], precision: .float32
+                    )
+                )
             }
             try registry.install(binding)
             _ = try registry.handle(instanceID: binding.instanceID, input: .start, at: 0)
@@ -63,6 +69,7 @@ public struct ConsoleSimulationModules {
         for id in instanceIDs { _ = try registry.handle(instanceID: id, input: .advance, at: time) }
         return try registry.call(
             name, arguments: arguments,
-            context: .init(time: time, controlToken: UUID().uuidString, permitsOutputEnable: false))
+            context: .init(time: time, controlToken: UUID().uuidString, permitsOutputEnable: false)
+        )
     }
 }

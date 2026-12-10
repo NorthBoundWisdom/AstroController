@@ -144,7 +144,13 @@ extension XTouchOneSession {
         }
         if let refusal = faderProtection.refusal(at: instant, rateHz: faderRateHz) { return .refused(refusal) }
         let bytes = [0xB0 | (profile.channel - 1), Address.fader, position]
-        let plan = try makePlan(bytes, target: Element.fader, origin: .local, delivery: .direct, classification: .mechanism)
+        let plan = try makePlan(
+            bytes,
+            target: Element.fader,
+            origin: .local,
+            delivery: .direct,
+            classification: .mechanism
+        )
         faderProtection.issue(reference: plan.reference, target: target, observed: observedFaderPosition)
         return .send(issue(plan))
     }
@@ -161,7 +167,8 @@ extension XTouchOneSession {
         let facts = gateFacts(for: plan.origin)
         let proof = FeedbackProof(
             plan: plan, nativeSnapshot: facts, authorization: authorization(for: plan),
-            safety: safety(of: plan))
+            safety: safety(of: plan)
+        )
         return FeedbackPreflight.evaluate(plan: plan, proof: proof, currentScope: scope, currentNativeSnapshot: facts)
     }
 
@@ -176,7 +183,8 @@ extension XTouchOneSession {
         let evidence = try result.transmissionOutcome.map {
             try TransmissionEvidence(
                 effectID: String(plan.reference), targetID: plan.targetID, context: plan.scope.context,
-                endpoint: plan.endpointEvidence, source: plan.source, at: instant, outcome: $0)
+                endpoint: plan.endpointEvidence, source: plan.source, at: instant, outcome: $0
+            )
         }
         let current = FeedbackReceiptEligibility.matchesCurrentScope(fact, currentScope: scope)
         if current, case .rejected = result { try queue.noteFailure(at: instant) }
@@ -185,12 +193,18 @@ extension XTouchOneSession {
             // The motor may have moved. Only a new device report says where the fader is.
             let active = current && faderProtection.isActive(plan.reference)
             if current {
-                faderProtection.complete(reference: plan.reference, target: Int(plan.payload[2]), result: result, at: instant)
+                faderProtection.complete(
+                    reference: plan.reference,
+                    target: Int(plan.payload[2]),
+                    result: result,
+                    at: instant
+                )
                 if active, result.hasTransportAttempt { observations[.faderPosition] = nil }
             }
             return XTouchOneReceipt(
                 fact: fact, creditedToCurrentScope: active && result.successfulSend,
-                evidence: evidence)
+                evidence: evidence
+            )
         }
 
         let latest = latestIssued[plan.targetID] == plan.reference
@@ -209,7 +223,7 @@ extension XTouchOneSession {
         guard outputPolicy == .write else { return .observeOnly }
         let authorization: PlanAuthorization =
             grants.contains(origin)
-            ? .granted(directions: [.display]) : .denied(reason: "display-not-granted")
+                ? .granted(directions: [.display]) : .denied(reason: "display-not-granted")
         let check = FeedbackAuthorizationCheck.evaluate(requirements: [.display], authorization: authorization)
         return check == .sufficient ? nil : .notGranted
     }
@@ -230,7 +244,8 @@ extension XTouchOneSession {
     private func gateFacts(for origin: XTouchOneOrigin) -> NativeGateFacts {
         NativeGateFacts(
             generation: generation, route: route, outputPolicy: outputPolicy,
-            granted: grants.contains(origin), faderContact: observations[.faderContact]?.value)
+            granted: grants.contains(origin), faderContact: observations[.faderContact]?.value
+        )
     }
 
     private func safety(of plan: XTouchOneDisplayPlan) -> NativeSafetyResult {
@@ -242,14 +257,15 @@ extension XTouchOneSession {
             guard profile.isDisplayPayload(plan.payload) else { return .rejected(reason: "not-a-display-message") }
         case .mechanism:
             guard plan.payload.count == 3, plan.payload[0] == 0xB0 | (profile.channel - 1),
-                plan.payload[1] == Address.fader, plan.payload[2] < 0x80
+                  plan.payload[1] == Address.fader, plan.payload[2] < 0x80
             else {
                 return .rejected(reason: "not-a-fader-target")
             }
             guard faderRecallReady else {
                 return .rejected(reason: "fader-not-released")
             }
-            guard faderProtection.isActive(plan.reference) else { return .rejected(reason: "recall-cancelled-by-touch") }
+            guard faderProtection.isActive(plan.reference)
+            else { return .rejected(reason: "recall-cancelled-by-touch") }
             if let reason = faderProtection.suppression(for: Int(plan.payload[2]), observed: observedFaderPosition) {
                 return .rejected(reason: reason.rawValue)
             }
@@ -270,7 +286,8 @@ extension XTouchOneSession {
             reference: nextReference, payload: bytes, origin: origin, scope: scope, source: source,
             endpointEvidence: endpoint, capturedEvidence: route, targetID: target,
             affectedElements: [target], classification: classification, sideEffects: [],
-            deliveryMode: delivery)
+            deliveryMode: delivery
+        )
     }
 
     private mutating func issue(_ plan: XTouchOneDisplayPlan) -> XTouchOneSend {

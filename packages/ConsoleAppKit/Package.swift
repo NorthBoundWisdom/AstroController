@@ -6,20 +6,20 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .library(name: "ConsoleWorkspace", targets: ["ConsoleWorkspace"]),
-        .library(name: "ConsoleAppKit", targets: ["ConsoleAppKit"]),
+        .library(name: "ConsoleAppKit", targets: ["ConsoleAppKit"])
     ],
     dependencies: [
         .package(path: "../SurfacePlugins"),
         .package(path: "../ControlSurfaceKit"),
         .package(path: "../ConsoleCoreMIDI"),
-        .package(path: "../ConsoleCapture"),
+        .package(path: "../ConsoleCapture")
     ],
     targets: [
         .target(
             name: "ConsoleWorkspace",
             dependencies: [
                 .product(name: "SurfacePluginContracts", package: "SurfacePlugins"),
-                .product(name: "SurfaceDeviceContracts", package: "ControlSurfaceKit"),
+                .product(name: "SurfaceDeviceContracts", package: "ControlSurfaceKit")
             ]
         ),
         .target(
@@ -31,7 +31,7 @@ let package = Package(
                 .product(name: "SurfacePluginContracts", package: "SurfacePlugins"),
                 .product(name: "AgentPlugin", package: "SurfacePlugins"),
                 .product(name: "ExampleParameterSets", package: "SurfacePlugins"),
-                .product(name: "RobotPlugin", package: "SurfacePlugins"),
+                .product(name: "RobotPlugin", package: "SurfacePlugins")
             ]
         ),
         .testTarget(
@@ -39,9 +39,9 @@ let package = Package(
             dependencies: [
                 "ConsoleWorkspace",
                 .product(name: "SurfacePluginContracts", package: "SurfacePlugins"),
-                .product(name: "SurfaceDeviceContracts", package: "ControlSurfaceKit"),
+                .product(name: "SurfaceDeviceContracts", package: "ControlSurfaceKit")
             ]
-        ),
+        )
     ],
     swiftLanguageModes: [.v6]
 )

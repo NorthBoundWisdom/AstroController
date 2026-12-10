@@ -4,13 +4,15 @@
 Uses only Python stdlib and the installed Swift toolchain. AST diagnostics are
 fail-closed. This is a mechanical guardrail, not a semantic purity proof.
 """
+
 from __future__ import annotations
+
 import argparse
 import json
-from pathlib import Path
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DAG = {
@@ -18,7 +20,12 @@ DAG = {
     "SurfaceBindingContext": {"SurfaceDeviceContracts"},
     "SurfaceConnectionState": {"SurfaceBindingContext"},
     "SurfaceFeedbackPlanning": {"SurfaceDeviceContracts", "SurfaceBindingContext", "SurfaceConnectionState"},
-    "SurfaceDeviceConformance": {"SurfaceDeviceContracts", "SurfaceBindingContext", "SurfaceConnectionState", "SurfaceFeedbackPlanning"},
+    "SurfaceDeviceConformance": {
+        "SurfaceDeviceContracts",
+        "SurfaceBindingContext",
+        "SurfaceConnectionState",
+        "SurfaceFeedbackPlanning",
+    },
 }
 CONFORMANCE = "SurfaceDeviceConformance"
 # The public package structure is intentional. Tests may add targets, production
@@ -67,7 +74,12 @@ def check_manifest(manifest):
 def parse_files(paths):
     if not paths:
         return {}
-    command = ["swiftc", "-frontend", "-dump-parse", *[argument for path in paths for argument in ("-primary-file", str(path))]]
+    command = [
+        "swiftc",
+        "-frontend",
+        "-dump-parse",
+        *[argument for path in paths for argument in ("-primary-file", str(path))],
+    ]
     result = subprocess.run(command, capture_output=True, text=True)
     output = result.stdout + result.stderr
     if result.returncode or re.search(r"\berror:", output):
@@ -87,7 +99,7 @@ def strip_comments(source):
     tokens = re.compile(r'(?s)(""".*?"""|"(?:\\.|[^"\\])*"|//[^\n]*|/\*|\*/)')
     depth, end, result = 0, 0, []
     for match in tokens.finditer(source):
-        chunk = source[end:match.start()]
+        chunk = source[end : match.start()]
         result.append(re.sub(r"[^\n]", " ", chunk) if depth else chunk)
         token = match.group()
         if token == "/*":
@@ -108,14 +120,32 @@ def strip_comments(source):
 
 RULES = [
     ("device knowledge", r"\b(?:BCR\w*|XTouch\w*|X_Touch\w*|X-Touch|Behringer|Mackie|CompactHardware\w*)\b"),
-    ("protocol address/encoding", r"\b(?:0[xX][0-9a-fA-F_]+|MIDI\w*|midi\w*|NRPN\w*|SysEx\w*|sysex\w*|ProgramChange|controlChange|noteOn|noteOff)\b"),
+    (
+        "protocol address/encoding",
+        r"\b(?:0[xX][0-9a-fA-F_]+|MIDI\w*|midi\w*|NRPN\w*|SysEx\w*|sysex\w*|ProgramChange|controlChange|noteOn|noteOff)\b",
+    ),
     ("protocol address field", r"\b(?:statusByte|dataByte|midiChannel|controllerNumber|noteNumber|ccNumber)\b"),
-    ("clock/process access", r"\b(?:Date|NSDate|CFAbsoluteTimeGetCurrent|CACurrentMediaTime|ProcessInfo|mach_absolute_time|clock_gettime|gettimeofday|ContinuousClock|SuspendingClock|DispatchTime|DispatchWallTime)\b"),
-    ("scheduling or asynchronous runtime", r"\b(?:Timer|DispatchQueue|RunLoop|Task|Thread|pthread\w*|sleep|usleep|nanosleep|async|await|OperationQueue)\b"),
-    ("I/O or environment", r"\b(?:URLSession|URLRequest|FileManager|FileHandle|InputStream|OutputStream|Process|UserDefaults|NotificationCenter|getenv|fopen|socket|print|readLine)\b"),
-    ("duplicate parameter/business authority", r"\b(?:ParameterDefinition|ParameterQuantizer|ParameterStore|ParameterEngine|SurfaceControlSession|ControlContractSession|AgentPlugin|RobotPlugin|ChassisPlugin|ParameterOutputPlugin|quantize|quantise)\b"),
+    (
+        "clock/process access",
+        r"\b(?:Date|NSDate|CFAbsoluteTimeGetCurrent|CACurrentMediaTime|ProcessInfo|mach_absolute_time|clock_gettime|gettimeofday|ContinuousClock|SuspendingClock|DispatchTime|DispatchWallTime)\b",
+    ),
+    (
+        "scheduling or asynchronous runtime",
+        r"\b(?:Timer|DispatchQueue|RunLoop|Task|Thread|pthread\w*|sleep|usleep|nanosleep|async|await|OperationQueue)\b",
+    ),
+    (
+        "I/O or environment",
+        r"\b(?:URLSession|URLRequest|FileManager|FileHandle|InputStream|OutputStream|Process|UserDefaults|NotificationCenter|getenv|fopen|socket|print|readLine)\b",
+    ),
+    (
+        "duplicate parameter/business authority",
+        r"\b(?:ParameterDefinition|ParameterQuantizer|ParameterStore|ParameterEngine|SurfaceControlSession|ControlContractSession|AgentPlugin|RobotPlugin|ChassisPlugin|ParameterOutputPlugin|quantize|quantise)\b",
+    ),
     ("conditional compilation hides unverified code", r"(?m)^\s*#(?:if|elseif|else|endif)\b"),
-    ("mutable reference storage", r"\b(?:NSMutable\w*|NSCache|NSMapTable|NSHashTable|NSLock|NSRecursiveLock|NSCondition)\b"),
+    (
+        "mutable reference storage",
+        r"\b(?:NSMutable\w*|NSCache|NSMapTable|NSHashTable|NSLock|NSRecursiveLock|NSCondition)\b",
+    ),
     ("unchecked concurrency or global isolation", r"@(?:unchecked|MainActor)|nonisolated\s*\(\s*unsafe\s*\)"),
 ]
 
@@ -140,7 +170,9 @@ def check_source(source, ast, target, path):
 
 
 def check(root=ROOT):
-    result = subprocess.run(["swift", "package", "--package-path", str(root), "dump-package"], capture_output=True, text=True)
+    result = subprocess.run(
+        ["swift", "package", "--package-path", str(root), "dump-package"], capture_output=True, text=True
+    )
     if result.returncode:
         raise ValueError("SwiftPM rejected manifest: " + result.stderr[:2000])
     manifest = json.loads(result.stdout)

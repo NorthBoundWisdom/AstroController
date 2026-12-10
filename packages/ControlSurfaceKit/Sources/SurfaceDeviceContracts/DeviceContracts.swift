@@ -78,7 +78,8 @@ public struct EndpointProvenance: Equatable, Sendable {
     public let transportOrigin: EndpointTransportOrigin
 
     public init(endpointID: String?, deviceID: String?, connectionGeneration: UInt64,
-                transportOrigin: EndpointTransportOrigin) throws {
+                transportOrigin: EndpointTransportOrigin) throws
+    {
         if let endpointID { try requireID(endpointID, field: "endpointID") }
         if let deviceID { try requireID(deviceID, field: "deviceID") }
         self.endpointID = endpointID
@@ -118,7 +119,8 @@ public struct DeviceInputEvent: Equatable, Sendable {
     public let at: Double
 
     public init(elementID: String, kind: InputKind, value: DeviceValue, context: DeviceContext,
-                endpoint: EndpointProvenance, source: DeviceSource, at: Double) throws {
+                endpoint: EndpointProvenance, source: DeviceSource, at: Double) throws
+    {
         try requireID(elementID, field: "elementID")
         try requireFinite(at)
         guard value.isFinite else { throw DeviceContractError.nonFiniteValue }
@@ -153,7 +155,8 @@ public struct DeviceObservation: Equatable, Sendable {
 
     public init(targetID: String, value: DeviceValue?, state: ObservationState,
                 evidence: ObservationEvidence?, context: DeviceContext, endpoint: EndpointProvenance,
-                source: DeviceSource, at: Double) throws {
+                source: DeviceSource, at: Double) throws
+    {
         try requireID(targetID, field: "targetID")
         try requireFinite(at)
         guard value?.isFinite != false else { throw DeviceContractError.nonFiniteValue }
@@ -217,7 +220,8 @@ public struct EffectDescriptor: Equatable, Sendable {
     public init(id: String, targetID: String, affectedElements: Set<String>, value: DeviceValue,
                 classification: EffectClassification, sideEffects: Set<EffectDirection>,
                 context: DeviceContext, endpoint: EndpointProvenance, source: DeviceSource,
-                timing: EffectTiming, at: Double) throws {
+                timing: EffectTiming, at: Double) throws
+    {
         try requireID(id, field: "effect.id")
         try requireID(targetID, field: "effect.targetID")
         for element in affectedElements { try requireID(element, field: "affectedElements") }
@@ -254,7 +258,8 @@ public struct TransmissionEvidence: Equatable, Sendable {
     public let outcome: TransmissionOutcome
 
     public init(effectID: String, targetID: String, context: DeviceContext, endpoint: EndpointProvenance,
-                source: DeviceSource, at: Double, outcome: TransmissionOutcome) throws {
+                source: DeviceSource, at: Double, outcome: TransmissionOutcome) throws
+    {
         try requireID(effectID, field: "effectID")
         try requireID(targetID, field: "targetID")
         try requireFinite(at)

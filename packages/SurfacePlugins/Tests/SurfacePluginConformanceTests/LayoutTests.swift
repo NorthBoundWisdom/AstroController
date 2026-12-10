@@ -8,20 +8,22 @@ private struct SamplePlugin: ControlPlugin {
         .init(actions: [.init(id: "sample.primary", nameKey: "sample.primary", indexCount: 3)],
               indicators: [.init(id: "sample.state", nameKey: "sample.state")])
     }
+
     var started = false
     var state = IndicatorState(semantic: .idle)
     var lastTime: Double?
     func snapshot() -> PluginSnapshot { .init(isStarted: started, indicators: ["sample.state": state]) }
     mutating func handle(_ input: PluginInput, at time: PluginTime) throws -> PluginUpdate {
-        guard time.isFinite, lastTime.map({time >= $0}) ?? true else { throw PluginError(code: .invalidTime) }
+        guard time.isFinite, lastTime.map({ time >= $0 }) ?? true else { throw PluginError(code: .invalidTime) }
         switch input {
         case .start: started = true
         case .stop: started = false
         case .advance: break
         case let .invoke(ref, _):
             guard started else { throw PluginError(code: .stopped) }
-            guard ref.pluginID == manifest.id, ref.actionID == "sample.primary" else { throw PluginError(code: .unknownAction) }
-            guard let i = ref.index, (1...3).contains(i) else { throw PluginError(code: .indexOutOfRange) }
+            guard ref.pluginID == manifest.id,
+                  ref.actionID == "sample.primary" else { throw PluginError(code: .unknownAction) }
+            guard let i = ref.index, (1 ... 3).contains(i) else { throw PluginError(code: .indexOutOfRange) }
             state = .init(semantic: state.semantic == .active ? .attention : .active)
         case .parameterChanged: throw PluginError(code: .invalidParameter)
         }
@@ -29,6 +31,7 @@ private struct SamplePlugin: ControlPlugin {
         return .init(indicators: snapshot().indicators)
     }
 }
+
 /// Both layouts are intentionally confined to tests, including their presentation encodings.
 private struct RingHost {
     var plugin = SamplePlugin()
@@ -38,6 +41,7 @@ private struct RingHost {
         ring = update.indicators["sample.state"]?.semantic == .active ? 127 : 0
     }
 }
+
 private struct LayerHost {
     enum Light { case off, on, blink }
     var plugin = SamplePlugin()
@@ -49,13 +53,22 @@ private struct LayerHost {
         for i in layers.indices { layers[i][0] = light }
     }
 }
+
 final class LayoutTests: XCTestCase {
-    private var primary: PluginInput { .invoke(.init(pluginID: "sample", actionID: "sample.primary", index: 1), origin: .hardware) }
+    private var primary: PluginInput { .invoke(
+        .init(pluginID: "sample", actionID: "sample.primary", index: 1),
+        origin: .hardware
+    ) }
     func testConformance() throws {
-        try PluginConformance.check(make: { SamplePlugin() }, sequence: [.init(.start, at: 0), .init(primary, at: 1), .init(primary, at: 2), .init(.stop, at: 3)],
+        try PluginConformance.check(
+            make: { SamplePlugin() },
+            sequence: [.init(.start, at: 0), .init(primary, at: 1), .init(primary, at: 2), .init(.stop, at: 3)],
             unknownAction: .invoke(.init(pluginID: "sample", actionID: "sample.unknown"), origin: .interface),
-            outOfRange: .invoke(.init(pluginID: "sample", actionID: "sample.primary", index: 4), origin: .interface), writeAfterStop: primary)
+            outOfRange: .invoke(.init(pluginID: "sample", actionID: "sample.primary", index: 4), origin: .interface),
+            writeAfterStop: primary
+        )
     }
+
     func testLayoutsShareStateWithoutSharingPresentation() throws {
         var ring = RingHost(), layers = LayerHost()
         for (i, input) in [PluginInput.start, primary, primary].enumerated() {
@@ -65,6 +78,7 @@ final class LayoutTests: XCTestCase {
         }
         XCTAssertEqual(layers.layers[1][0], .blink)
     }
+
     func testBadDeclarationsFail() throws {
         struct Invalid: ControlPlugin {
             let manifest = PluginManifest(id: "sample", version: "1", source: .mock)

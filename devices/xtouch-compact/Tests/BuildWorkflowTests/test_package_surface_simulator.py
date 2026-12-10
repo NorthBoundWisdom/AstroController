@@ -208,7 +208,10 @@ class DeliveryContentTests(unittest.TestCase):
         )
         for path, digest in files.items():
             self.assertEqual(
-                hashlib.sha256((package_surface_simulator.MONOREPO_ROOT / "packages/ControlSurfaceKit" / path).read_bytes()).hexdigest(), digest
+                hashlib.sha256(
+                    (package_surface_simulator.MONOREPO_ROOT / "packages/ControlSurfaceKit" / path).read_bytes()
+                ).hexdigest(),
+                digest,
             )
         for version in ("v1", "v1.1", "v1.2", "v1.3"):
             path = f"fixtures/surface-control-software-{version}.json"
@@ -492,7 +495,10 @@ class CurrentDeliveryContentTests(unittest.TestCase):
         )
         for path, digest in files.items():
             self.assertEqual(
-                hashlib.sha256((package_surface_simulator.MONOREPO_ROOT / "packages/ControlSurfaceKit" / path).read_bytes()).hexdigest(), digest
+                hashlib.sha256(
+                    (package_surface_simulator.MONOREPO_ROOT / "packages/ControlSurfaceKit" / path).read_bytes()
+                ).hexdigest(),
+                digest,
             )
         for version in ("v1", "v1.1", "v1.2", "v1.3"):
             path = f"fixtures/surface-control-software-{version}.json"

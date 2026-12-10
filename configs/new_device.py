@@ -462,43 +462,46 @@ if __name__ == "__main__":
     sys.exit(main())
 """
 
-    freecm_json = json.dumps(
-        {
-            "version": 2,
-            "commands": {
-                "config": [
-                    {
-                        "id": "local-swift",
-                        "label": "Local Swift",
-                        "description": f"Validate the {display_name} Swift package",
-                        "command": "swift",
-                        "args": ["package", "describe"],
-                        "default": True,
-                        "defaults": {"build": "debug", "test": "unit"},
-                    }
-                ],
-                "build": [
-                    {
-                        "id": "debug",
-                        "label": "Debug",
-                        "command": "python3",
-                        "args": ["-B", "configs/workflow.py", "build"],
-                        "configurations": ["local-swift"],
-                    }
-                ],
-                "test": [
-                    {
-                        "id": "unit",
-                        "label": "Swift Tests",
-                        "command": "python3",
-                        "args": ["-B", "configs/workflow.py", "test"],
-                        "configurations": ["local-swift"],
-                    }
-                ],
+    freecm_json = (
+        json.dumps(
+            {
+                "version": 2,
+                "commands": {
+                    "config": [
+                        {
+                            "id": "local-swift",
+                            "label": "Local Swift",
+                            "description": f"Validate the {display_name} Swift package",
+                            "command": "swift",
+                            "args": ["package", "describe"],
+                            "default": True,
+                            "defaults": {"build": "debug", "test": "unit"},
+                        }
+                    ],
+                    "build": [
+                        {
+                            "id": "debug",
+                            "label": "Debug",
+                            "command": "python3",
+                            "args": ["-B", "configs/workflow.py", "build"],
+                            "configurations": ["local-swift"],
+                        }
+                    ],
+                    "test": [
+                        {
+                            "id": "unit",
+                            "label": "Swift Tests",
+                            "command": "python3",
+                            "args": ["-B", "configs/workflow.py", "test"],
+                            "configurations": ["local-swift"],
+                        }
+                    ],
+                },
             },
-        },
-        indent=2,
-    ) + "\n"
+            indent=2,
+        )
+        + "\n"
+    )
 
     readme = f"""# {display_name}
 

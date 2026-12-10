@@ -15,12 +15,13 @@ MONOREPO_CONFIGS = Path(__file__).resolve().parents[4] / "configs"
 if str(MONOREPO_CONFIGS) not in sys.path:
     sys.path.insert(0, str(MONOREPO_CONFIGS))
 
-from configs import check_swift_toolchain, macos_workflow, setup_local_project, source_root_workflow
 from _vendor.freecm.errors import RepoCommandManifestError
 from _vendor.freecm.repo_commands import (
     validate_repo_command_manifest,
     validate_repo_command_manifest_text,
 )
+
+from configs import check_swift_toolchain, macos_workflow, setup_local_project, source_root_workflow
 from configs.build_environment import (
     ensure_local_build_environment,
     load_build_environment,

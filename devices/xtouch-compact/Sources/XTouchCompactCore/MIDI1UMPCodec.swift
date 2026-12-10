@@ -33,6 +33,7 @@ public enum MIDI1UMPCodec {
             (status, channel, data1, data2) = (0xE, c, UInt8(v & 0x7F), UInt8((v >> 7) & 0x7F))
         }
         return MIDIUniversalPackets.channelVoiceWord(
-            statusNibble: status, channel: channel, data1: data1, data2: data2, group: group)
+            statusNibble: status, channel: channel, data1: data1, data2: data2, group: group
+        )
     }
 }

@@ -27,7 +27,7 @@ public enum FaderPortPanelLayout {
                     ("Solo", "Solo Clear", .amber, .solo),
                     ("Mute", "Mute Clear", .red, .mute),
                     ("Arm", "Arm All", .red, .arm),
-                    ("SHIFT", nil, .amber, .shift),
+                    ("SHIFT", nil, .amber, .shift)
                 ]
             ),
             (
@@ -36,20 +36,20 @@ public enum FaderPortPanelLayout {
                     ("Bypass", "Bypass All", .rgb, .bypass),
                     ("Touch", "Latch", .rgb, .touch),
                     ("Write", "Trim", .rgb, .write),
-                    ("Read", "Off", .rgb, .read),
+                    ("Read", "Off", .rgb, .read)
                 ]
             ),
             (
                 .navArrows,
                 [
                     ("Prev", "Undo", .blue, .prev),
-                    ("Next", "Redo", .blue, .next),
+                    ("Next", "Redo", .blue, .next)
                 ]
             ),
             (
                 .encoder,
                 [
-                    ("Push", nil, .blue, .encoderPush),
+                    ("Push", nil, .blue, .encoderPush)
                 ]
             ),
             (
@@ -58,7 +58,7 @@ public enum FaderPortPanelLayout {
                     ("Link", "Lock", .rgb, .link),
                     ("Pan", "Flip", .rgb, .pan),
                     ("Channel", "Lock", .rgb, .channel),
-                    ("Scroll", "Zoom", .rgb, .scroll),
+                    ("Scroll", "Zoom", .rgb, .scroll)
                 ]
             ),
             (
@@ -67,7 +67,7 @@ public enum FaderPortPanelLayout {
                     ("Master", "F1", .amber, .master),
                     ("Click", "F2", .green, .click),
                     ("Section", "F3", .blue, .section),
-                    ("Marker", "F4", .blue, .marker),
+                    ("Marker", "F4", .blue, .marker)
                 ]
             ),
             (
@@ -75,7 +75,7 @@ public enum FaderPortPanelLayout {
                 [
                     ("Loop", nil, .blue, .loop),
                     ("Rew", nil, .green, .rewind),
-                    ("Fwd", nil, .green, .fastForward),
+                    ("Fwd", nil, .green, .fastForward)
                 ]
             ),
             (
@@ -83,15 +83,16 @@ public enum FaderPortPanelLayout {
                 [
                     ("Stop", nil, .amber, .stop),
                     ("Play", nil, .green, .play),
-                    ("Rec", nil, .red, .record),
+                    ("Rec", nil, .red, .record)
                 ]
-            ),
+            )
         ]
         return rows.flatMap { group, entries in
             entries.map { label, secondary, light, button in
                 FaderPortPanelKey(
                     id: "\(group.rawValue).\(label)", label: label, secondaryLabel: secondary,
-                    group: group, light: light, address: button.rawValue)
+                    group: group, light: light, address: button.rawValue
+                )
             }
         }
     }()

@@ -16,7 +16,8 @@ struct PanelTests {
         let profile = try FaderPortMIDIProfile(mode: .native, channel: 1)
         var console = try FaderPortConsole(
             link: .mock, profile: profile, displayRate: .unlimited,
-            outputPolicy: .write, mechanismPolicy: .localRecall, demoLinks: true)
+            outputPolicy: .write, mechanismPolicy: .localRecall, demoLinks: true
+        )
 
         try console.operate(.button(FaderPortButton.link.rawValue, pressed: true), at: 1)
         try console.pump(at: 1)
@@ -41,8 +42,9 @@ struct PanelTests {
             records: [
                 .init(seq: 1, at: 0, generation: 1, content: .connected),
                 .init(seq: 2, at: 0.1, generation: 1, content: .input(FaderPortMIDIProfile.encodePitchBend(9876))),
-                .init(seq: 3, at: 0.2, generation: 1, content: .input([0xB0, 0x10, 0x01])),
-            ])
+                .init(seq: 3, at: 0.2, generation: 1, content: .input([0xB0, 0x10, 0x01]))
+            ]
+        )
         let replay = try FaderPortCaptureReplay(capture)
         #expect(replay.replayedMessages == 2)
         #expect(replay.reportedPosition == 9876)

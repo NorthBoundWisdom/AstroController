@@ -7,8 +7,9 @@ import PackageDescription
 let contracts: [Target.Dependency] = ["SurfaceControlContracts", "SurfacePluginContracts"].map {
     .product(name: $0, package: "SurfacePlugins")
 }
+
 let kit: [Target.Dependency] = [
-    "SurfaceDeviceContracts", "SurfaceBindingContext", "SurfaceConnectionState", "SurfaceFeedbackPlanning",
+    "SurfaceDeviceContracts", "SurfaceBindingContext", "SurfaceConnectionState", "SurfaceFeedbackPlanning"
 ].map { .product(name: $0, package: "ControlSurfaceKit") }
 
 let package = Package(
@@ -26,7 +27,7 @@ let package = Package(
         // The panel app. Its sources compile to a stub outside macOS.
         .executable(name: "XTouchOneApp", targets: ["XTouchOneApp"]),
         .library(name: "XTouchOnePanel", targets: ["XTouchOnePanel"]),
-        .library(name: "XTouchOneSimulator", targets: ["XTouchOneSimulator"]),
+        .library(name: "XTouchOneSimulator", targets: ["XTouchOneSimulator"])
     ],
     dependencies: [
         .package(path: "../../packages/ControlSurfaceKit"),
@@ -34,7 +35,7 @@ let package = Package(
         .package(path: "../../packages/ConsoleCoreMIDI"),
         .package(path: "../../packages/ConsoleCapture"),
         .package(path: "../../packages/ConsoleAppKit"),
-        .package(path: "../../packages/ConsoleSurfaceHost"),
+        .package(path: "../../packages/ConsoleSurfaceHost")
     ],
     targets: [
         .target(name: "XTouchOneAdapter", dependencies: kit),
@@ -42,26 +43,31 @@ let package = Package(
         .target(name: "XTouchOneSimulator", dependencies: ["XTouchOneAdapter"]),
         .target(
             name: "XTouchOneCapture",
-            dependencies: ["XTouchOneAdapter", .product(name: "ConsoleCapture", package: "ConsoleCapture")]),
+            dependencies: ["XTouchOneAdapter", .product(name: "ConsoleCapture", package: "ConsoleCapture")]
+        ),
         .target(
             name: "XTouchOneSurface",
-            dependencies: ["XTouchOneAdapter", "XTouchOnePanel", "XTouchOneCapture"] + kit + contracts),
+            dependencies: ["XTouchOneAdapter", "XTouchOnePanel", "XTouchOneCapture"] + kit + contracts
+        ),
         .testTarget(
             name: "XTouchOneSurfaceTests",
-            dependencies: ["XTouchOneAdapter", "XTouchOneSurface", "XTouchOneSimulator"] + kit + contracts),
+            dependencies: ["XTouchOneAdapter", "XTouchOneSurface", "XTouchOneSimulator"] + kit + contracts
+        ),
         .target(
             name: "XTouchOnePanel",
             dependencies: [
                 "XTouchOneAdapter", "XTouchOneSimulator", "XTouchOneCapture",
                 .product(name: "ConsoleWorkspace", package: "ConsoleAppKit"),
-                .product(name: "AgentPlugin", package: "SurfacePlugins"),
-            ] + kit + contracts),
+                .product(name: "AgentPlugin", package: "SurfacePlugins")
+            ] + kit + contracts
+        ),
         .testTarget(
             name: "XTouchOnePanelTests",
             dependencies: [
                 "XTouchOneAdapter", "XTouchOnePanel", "XTouchOneCapture",
-                .product(name: "ConsoleWorkspace", package: "ConsoleAppKit"),
-            ] + kit + contracts),
+                .product(name: "ConsoleWorkspace", package: "ConsoleAppKit")
+            ] + kit + contracts
+        ),
         .executableTarget(
             name: "XTouchOneApp",
             dependencies: [
@@ -70,33 +76,42 @@ let package = Package(
                 .product(name: "ConsoleCapture", package: "ConsoleCapture"),
                 .product(name: "ConsoleWorkspace", package: "ConsoleAppKit"),
                 .product(name: "ConsoleAppKit", package: "ConsoleAppKit"),
-                .product(name: "AgentPlugin", package: "SurfacePlugins"),
-            ] + kit + contracts),
+                .product(name: "AgentPlugin", package: "SurfacePlugins")
+            ] + kit + contracts
+        ),
         .executableTarget(
             name: "xtouch-one-monitor",
             dependencies: [
                 "XTouchOneAdapter", "XTouchOneCapture", "XTouchOnePanel",
                 .product(name: "ConsoleCoreMIDI", package: "ConsoleCoreMIDI"),
                 .product(name: "ConsoleCapture", package: "ConsoleCapture"),
-                .product(name: "ConsoleSurfaceHost", package: "ConsoleSurfaceHost"),
-            ] + kit),
+                .product(name: "ConsoleSurfaceHost", package: "ConsoleSurfaceHost")
+            ] + kit
+        ),
         .executableTarget(
             name: "xtouch-one-review",
             dependencies: [
                 "XTouchOneCapture",
-                .product(name: "ConsoleSurfaceHost", package: "ConsoleSurfaceHost"),
-            ]),
+                .product(name: "ConsoleSurfaceHost", package: "ConsoleSurfaceHost")
+            ]
+        ),
         .executableTarget(
             name: "xtouch-one-surface",
             dependencies: [
                 "XTouchOneAdapter", "XTouchOneSurface", "XTouchOnePanel",
                 .product(name: "ConsoleCoreMIDI", package: "ConsoleCoreMIDI"),
                 .product(name: "ConsoleWorkspace", package: "ConsoleAppKit"),
-                .product(name: "ConsoleSurfaceHost", package: "ConsoleSurfaceHost"),
-            ] + kit + contracts),
+                .product(name: "ConsoleSurfaceHost", package: "ConsoleSurfaceHost")
+            ] + kit + contracts
+        ),
         .testTarget(
-            name: "XTouchOneCaptureTests", dependencies: ["XTouchOneAdapter", "XTouchOneCapture", "XTouchOneSimulator"]),
-        .testTarget(name: "XTouchOneSimulatorTests", dependencies: ["XTouchOneAdapter", "XTouchOneSimulator"] + kit),
+            name: "XTouchOneCaptureTests", dependencies: [
+                "XTouchOneAdapter",
+                "XTouchOneCapture",
+                "XTouchOneSimulator"
+            ]
+        ),
+        .testTarget(name: "XTouchOneSimulatorTests", dependencies: ["XTouchOneAdapter", "XTouchOneSimulator"] + kit)
     ],
     swiftLanguageModes: [.v6]
 )

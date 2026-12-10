@@ -7,8 +7,9 @@ import PackageDescription
 let contracts: [Target.Dependency] = ["SurfaceControlContracts", "SurfacePluginContracts"].map {
     .product(name: $0, package: "SurfacePlugins")
 }
+
 let kit: [Target.Dependency] = [
-    "SurfaceDeviceContracts", "SurfaceBindingContext", "SurfaceConnectionState", "SurfaceFeedbackPlanning",
+    "SurfaceDeviceContracts", "SurfaceBindingContext", "SurfaceConnectionState", "SurfaceFeedbackPlanning"
 ].map { .product(name: $0, package: "ControlSurfaceKit") }
 
 let package = Package(
@@ -26,7 +27,7 @@ let package = Package(
         // The panel app. Its sources compile to a stub outside macOS.
         .executable(name: "FaderPortApp", targets: ["FaderPortApp"]),
         .library(name: "FaderPortPanel", targets: ["FaderPortPanel"]),
-        .library(name: "FaderPortSimulator", targets: ["FaderPortSimulator"]),
+        .library(name: "FaderPortSimulator", targets: ["FaderPortSimulator"])
     ],
     dependencies: [
         .package(path: "../../packages/ControlSurfaceKit"),
@@ -34,7 +35,7 @@ let package = Package(
         .package(path: "../../packages/ConsoleCoreMIDI"),
         .package(path: "../../packages/ConsoleCapture"),
         .package(path: "../../packages/ConsoleAppKit"),
-        .package(path: "../../packages/ConsoleSurfaceHost"),
+        .package(path: "../../packages/ConsoleSurfaceHost")
     ],
     targets: [
         .target(name: "FaderPortAdapter", dependencies: kit),
@@ -42,26 +43,31 @@ let package = Package(
         .target(name: "FaderPortSimulator", dependencies: ["FaderPortAdapter"]),
         .target(
             name: "FaderPortCapture",
-            dependencies: ["FaderPortAdapter", .product(name: "ConsoleCapture", package: "ConsoleCapture")]),
+            dependencies: ["FaderPortAdapter", .product(name: "ConsoleCapture", package: "ConsoleCapture")]
+        ),
         .target(
             name: "FaderPortSurface",
-            dependencies: ["FaderPortAdapter", "FaderPortPanel", "FaderPortCapture"] + kit + contracts),
+            dependencies: ["FaderPortAdapter", "FaderPortPanel", "FaderPortCapture"] + kit + contracts
+        ),
         .testTarget(
             name: "FaderPortSurfaceTests",
-            dependencies: ["FaderPortAdapter", "FaderPortSurface", "FaderPortSimulator"] + kit + contracts),
+            dependencies: ["FaderPortAdapter", "FaderPortSurface", "FaderPortSimulator"] + kit + contracts
+        ),
         .target(
             name: "FaderPortPanel",
             dependencies: [
                 "FaderPortAdapter", "FaderPortSimulator", "FaderPortCapture",
                 .product(name: "ConsoleWorkspace", package: "ConsoleAppKit"),
-                .product(name: "AgentPlugin", package: "SurfacePlugins"),
-            ] + kit + contracts),
+                .product(name: "AgentPlugin", package: "SurfacePlugins")
+            ] + kit + contracts
+        ),
         .testTarget(
             name: "FaderPortPanelTests",
             dependencies: [
                 "FaderPortAdapter", "FaderPortPanel", "FaderPortCapture",
-                .product(name: "ConsoleWorkspace", package: "ConsoleAppKit"),
-            ] + kit + contracts),
+                .product(name: "ConsoleWorkspace", package: "ConsoleAppKit")
+            ] + kit + contracts
+        ),
         .executableTarget(
             name: "FaderPortApp",
             dependencies: [
@@ -70,33 +76,42 @@ let package = Package(
                 .product(name: "ConsoleCapture", package: "ConsoleCapture"),
                 .product(name: "ConsoleWorkspace", package: "ConsoleAppKit"),
                 .product(name: "ConsoleAppKit", package: "ConsoleAppKit"),
-                .product(name: "AgentPlugin", package: "SurfacePlugins"),
-            ] + kit + contracts),
+                .product(name: "AgentPlugin", package: "SurfacePlugins")
+            ] + kit + contracts
+        ),
         .executableTarget(
             name: "faderport-monitor",
             dependencies: [
                 "FaderPortAdapter", "FaderPortCapture", "FaderPortPanel",
                 .product(name: "ConsoleCoreMIDI", package: "ConsoleCoreMIDI"),
                 .product(name: "ConsoleCapture", package: "ConsoleCapture"),
-                .product(name: "ConsoleSurfaceHost", package: "ConsoleSurfaceHost"),
-            ] + kit),
+                .product(name: "ConsoleSurfaceHost", package: "ConsoleSurfaceHost")
+            ] + kit
+        ),
         .executableTarget(
             name: "faderport-review",
             dependencies: [
                 "FaderPortCapture",
-                .product(name: "ConsoleSurfaceHost", package: "ConsoleSurfaceHost"),
-            ]),
+                .product(name: "ConsoleSurfaceHost", package: "ConsoleSurfaceHost")
+            ]
+        ),
         .executableTarget(
             name: "faderport-surface",
             dependencies: [
                 "FaderPortAdapter", "FaderPortSurface", "FaderPortPanel",
                 .product(name: "ConsoleCoreMIDI", package: "ConsoleCoreMIDI"),
                 .product(name: "ConsoleWorkspace", package: "ConsoleAppKit"),
-                .product(name: "ConsoleSurfaceHost", package: "ConsoleSurfaceHost"),
-            ] + kit + contracts),
+                .product(name: "ConsoleSurfaceHost", package: "ConsoleSurfaceHost")
+            ] + kit + contracts
+        ),
         .testTarget(
-            name: "FaderPortCaptureTests", dependencies: ["FaderPortAdapter", "FaderPortCapture", "FaderPortSimulator"]),
-        .testTarget(name: "FaderPortSimulatorTests", dependencies: ["FaderPortAdapter", "FaderPortSimulator"] + kit),
+            name: "FaderPortCaptureTests", dependencies: [
+                "FaderPortAdapter",
+                "FaderPortCapture",
+                "FaderPortSimulator"
+            ]
+        ),
+        .testTarget(name: "FaderPortSimulatorTests", dependencies: ["FaderPortAdapter", "FaderPortSimulator"] + kit)
     ],
     swiftLanguageModes: [.v6]
 )

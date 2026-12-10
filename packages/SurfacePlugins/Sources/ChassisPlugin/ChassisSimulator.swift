@@ -13,11 +13,13 @@ public struct AckermannModel: Codable, Sendable {
     public let maximum_steering_rate_rad_s: Double
     public init(id: String, wheelbase_m: Double, track_m: Double, wheel_radius_m: Double,
                 maximum_speed_m_s: Double, maximum_acceleration_m_s2: Double,
-                maximum_steering_rad: Double, maximum_steering_rate_rad_s: Double) {
+                maximum_steering_rad: Double, maximum_steering_rate_rad_s: Double)
+    {
         self.id = id; self.wheelbase_m = wheelbase_m; self.track_m = track_m; self.wheel_radius_m = wheel_radius_m
         self.maximum_speed_m_s = maximum_speed_m_s; self.maximum_acceleration_m_s2 = maximum_acceleration_m_s2
         self.maximum_steering_rad = maximum_steering_rad; self.maximum_steering_rate_rad_s = maximum_steering_rate_rad_s
     }
+
     public static var reference: AckermannModel {
         AckermannModel(id: "reference-ackermann-v1", wheelbase_m: 1, track_m: 0.6, wheel_radius_m: 0.1,
                        maximum_speed_m_s: 1, maximum_acceleration_m_s2: 1,
@@ -35,7 +37,7 @@ public struct AckermannModel: Codable, Sendable {
             maximum_steering_rate_rad_s
         ]
         try SimulationValidation.require(values.allSatisfy { $0.isFinite && $0 > 0 } && maximum_steering_rad < .pi / 2,
-                                       "invalid_argument", "simulation.invalid_ackermann_model")
+                                         "invalid_argument", "simulation.invalid_ackermann_model")
     }
 }
 
@@ -96,7 +98,8 @@ public struct ChassisSimulator: Sendable {
     private var dropped: UInt64 = 0
 
     public init(deviceID: String = "chassis.reference", model: AckermannModel = .reference, instanceID: String) throws {
-        try model.validate(); self.deviceID = deviceID; self.model = model; control = DeviceControl(namespace: instanceID)
+        try model.validate(); self.deviceID = deviceID; self
+            .model = model; control = DeviceControl(namespace: instanceID)
     }
 
     public mutating func initialize(_ pose: [Double], generation: String) throws {
@@ -115,13 +118,19 @@ public struct ChassisSimulator: Sendable {
         commandExpiry = nil; phase = "disabled"; trace.removeAll(); dropped = 0; record()
     }
 
-    public mutating func acquire(generation: String, owner: String, ttl: Double, controlToken: String) throws -> DeviceControlGrant {
+    public mutating func acquire(generation: String, owner: String, ttl: Double,
+                                 controlToken: String) throws -> DeviceControlGrant
+    {
         try control.acquire(expectedGeneration: generation, owner: owner, ttl: ttl, controlToken: controlToken)
     }
 
     public mutating func enable(_ proof: DeviceCommandProof) throws {
         try control.validate(proof)
-        try SimulationValidation.require(snapshot().stopped, "busy", "simulation.the_chassis_is_still_stopping_or_steering")
+        try SimulationValidation.require(
+            snapshot().stopped,
+            "busy",
+            "simulation.the_chassis_is_still_stopping_or_steering"
+        )
         try control.enable(proof); phase = "idle"
     }
 
@@ -134,7 +143,11 @@ public struct ChassisSimulator: Sendable {
     public mutating func drive(_ proof: DeviceCommandProof, speed: Double, steering: Double, validFor: Double) throws {
         try control.validate(proof)
         try SimulationValidation.require(control.enabled, "disabled", "simulation.enable_the_chassis_before_motion")
-        try SimulationValidation.require(phase != "stopping", "busy", "simulation.a_requested_stop_must_finish_before_a_new_drive")
+        try SimulationValidation.require(
+            phase != "stopping",
+            "busy",
+            "simulation.a_requested_stop_must_finish_before_a_new_drive"
+        )
         try SimulationValidation.require(
             speed.isFinite && steering.isFinite && abs(speed) <= model.maximum_speed_m_s && abs(steering) <= model
                 .maximum_steering_rad,

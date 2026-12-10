@@ -1,8 +1,8 @@
 import Foundation
 #if canImport(Darwin)
-import Darwin
+    import Darwin
 #else
-import Glibc
+    import Glibc
 #endif
 
 public enum PortError: Error { case invalid(String), ended }
@@ -36,13 +36,18 @@ final class LineProcess {
             if let end = pending.firstIndex(of: 10) {
                 guard end <= 65536, receivedFrames < 2048 else { throw PortError.invalid("response_size") }
                 let line = Data(pending[..<end]); pending.removeSubrange(...end); receivedFrames += 1
-                guard let object = try JSONSerialization.jsonObject(with: line) as? [String: Any] else { throw PortError.invalid("response") }
+                guard let object = try JSONSerialization.jsonObject(with: line) as? [String: Any]
+                else { throw PortError.invalid("response") }
                 return object
             }
             guard pending.count <= 65536 else { throw PortError.invalid("response_size") }
             let capacity = min(4096, 65537 - pending.count)
             var bytes = [UInt8](repeating: 0, count: capacity)
-            let count = bytes.withUnsafeMutableBytes { read(output.fileHandleForReading.fileDescriptor, $0.baseAddress, capacity) }
+            let count = bytes.withUnsafeMutableBytes { read(
+                output.fileHandleForReading.fileDescriptor,
+                $0.baseAddress,
+                capacity
+            ) }
             if count < 0 {
                 if errno == EINTR { continue }
                 throw PortError.invalid("read")
@@ -71,14 +76,24 @@ public final class AuthorityPort {
     private var log: [[String: Any]] = []
     public init(executable: String) throws { transport = try LineProcess(executable: executable, arguments: []) }
 
-    public func call(_ op: String, instance: String, at: Double, arguments: [String: Any] = [:]) throws -> [String: Any] {
+    public func call(_ op: String, instance: String, at: Double,
+                     arguments: [String: Any] = [:]) throws -> [String: Any]
+    {
         guard at.isFinite, nextID < 2048 else { throw PortError.invalid("request_bound") }
         nextID += 1
-        let request: [String: Any] = ["version": 1, "id": nextID, "op": op, "instance": instance, "at": at, "arguments": arguments]
+        let request: [String: Any] = [
+            "version": 1,
+            "id": nextID,
+            "op": op,
+            "instance": instance,
+            "at": at,
+            "arguments": arguments
+        ]
         try transport.send(request)
         let response = try transport.receive()
         guard response["version"] as? Int == 1, response["id"] as? Int == nextID,
-              response["instance"] as? String == instance, let ok = response["ok"] as? Bool else { throw PortError.invalid("response_pin") }
+              response["instance"] as? String == instance,
+              let ok = response["ok"] as? Bool else { throw PortError.invalid("response_pin") }
         log.append(["request": request, "response": response])
         if ok && op == "create" { instances.insert(instance) }
         if ok && op == "destroy" { instances.remove(instance) }
@@ -93,7 +108,9 @@ public final class AuthorityPort {
 
     public func canonicalSnapshot(instance: String, at: Double) throws -> [String: Any] {
         let response = try call("snapshot", instance: instance, at: at)
-        guard response["ok"] as? Bool == true, let snapshot = response["snapshot"] as? [String: Any] else { throw PortError.invalid("canonical_snapshot") }
+        guard response["ok"] as? Bool == true,
+              let snapshot = response["snapshot"] as? [String: Any]
+        else { throw PortError.invalid("canonical_snapshot") }
         return snapshot
     }
 
@@ -102,7 +119,8 @@ public final class AuthorityPort {
         let result = try call("finish", instance: "suite", at: at)
         guard result["ok"] as? Bool == true else { throw PortError.invalid("finish") }
         let (code, stderr) = try transport.close()
-        try JSONSerialization.data(withJSONObject: log, options: [.prettyPrinted, .sortedKeys]).write(to: evidence.appendingPathComponent("authority-port-ledger.json"))
+        try JSONSerialization.data(withJSONObject: log, options: [.prettyPrinted, .sortedKeys])
+            .write(to: evidence.appendingPathComponent("authority-port-ledger.json"))
         try Data(stderr.utf8).write(to: evidence.appendingPathComponent("authority-port.stderr.log"))
         guard code == 0 else { throw PortError.invalid("authority_exit") }
     }

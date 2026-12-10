@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Run only the declared J3 checkpoint; not a30-row conformance report."""
+
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import subprocess
 import time
+from pathlib import Path
 
 
 def main():
@@ -19,8 +20,9 @@ def main():
     sha = hashlib.sha256(args.fixture.read_bytes()).hexdigest()
     assert sha == "546fbc2a6f1d20f9e116a91558f4dd67891bfaba797b9778e85d975fe4cd3384"
     selected = ["T12", "T28", "T30"]
-    expected_steps = {row["id"]: [step["operation"] for step in row["steps"]]
-                      for row in fixture["scenarios"] if row["id"] in selected}
+    expected_steps = {
+        row["id"]: [step["operation"] for step in row["steps"]] for row in fixture["scenarios"] if row["id"] in selected
+    }
     records = []
     for fault in ["none", "wrong_route", "wrong_binding"]:
         artifact_path = args.evidence / (fault + ".json")
@@ -64,14 +66,31 @@ def main():
                 assert "flush:old_authorization_valid" in target["failedAssertions"]
             else:
                 assert target["failedAssertions"].count("receive_unconfigured:enable_binding_count") == 2
-        records.append(dict(fault=fault, command=command, exit_code=result.returncode, elapsed_seconds=elapsed,
-                            scenario_statuses={row["id"]: row["status"] for row in artifact["rows"]},
-                            failed_assertions={row["id"]: row["failedAssertions"] for row in artifact["rows"]}))
-    summary = dict(artifact="j3-checkpoint-evidence-not-final-j5", checkpoint_scenarios=3,
-                   checkpoint_steps=7, original_assertions_checked=9,
-                   positive_pass=3, positive_fail=0, skips=0, not_applicable=0,
-                   negative_controls_real_failures=2, fixture_sha256=sha, runs=records,
-                   full_30_row_report=False, other_scenarios_not_tested_not_classified=True)
+        records.append(
+            dict(
+                fault=fault,
+                command=command,
+                exit_code=result.returncode,
+                elapsed_seconds=elapsed,
+                scenario_statuses={row["id"]: row["status"] for row in artifact["rows"]},
+                failed_assertions={row["id"]: row["failedAssertions"] for row in artifact["rows"]},
+            )
+        )
+    summary = dict(
+        artifact="j3-checkpoint-evidence-not-final-j5",
+        checkpoint_scenarios=3,
+        checkpoint_steps=7,
+        original_assertions_checked=9,
+        positive_pass=3,
+        positive_fail=0,
+        skips=0,
+        not_applicable=0,
+        negative_controls_real_failures=2,
+        fixture_sha256=sha,
+        runs=records,
+        full_30_row_report=False,
+        other_scenarios_not_tested_not_classified=True,
+    )
     (args.evidence / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps({key: summary[key] for key in summary if key != "runs"}, sort_keys=True))
 

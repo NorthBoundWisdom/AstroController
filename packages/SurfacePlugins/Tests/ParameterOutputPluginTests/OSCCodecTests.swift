@@ -57,5 +57,4 @@ final class OSCCodecTests: XCTestCase {
         encoded.replaceSubrange(16 ..< 20, with: [0x7f, 0xff, 0xff, 0xff])
         XCTAssertThrowsError(try OSCCodec.decode(encoded))
     }
-
 }

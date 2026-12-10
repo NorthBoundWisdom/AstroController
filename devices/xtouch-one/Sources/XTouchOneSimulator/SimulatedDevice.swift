@@ -35,7 +35,7 @@ public struct XTouchOneSimulatedDevice: Equatable, Sendable {
     private var encoderValue: UInt8 = 0
 
     public init(mode: XTouchOneMIDIMode, channel: UInt8) {
-        precondition((1...16).contains(channel))
+        precondition((1 ... 16).contains(channel))
         self.mode = mode
         self.channel = channel
     }
@@ -101,7 +101,7 @@ public struct XTouchOneSimulatedDevice: Equatable, Sendable {
         guard message.count > 7, Array(message.prefix(5)) == [0xF0, 0x00, 0x20, 0x32, 0x41], message.last == 0xF7 else {
             return false
         }
-        let body = Array(message[6..<(message.count - 1)])
+        let body = Array(message[6 ..< (message.count - 1)])
         guard body.allSatisfy({ $0 < 0x80 }) else { return false }
         switch (message[5], body.count) {
         case (0x4C, 16):
@@ -110,10 +110,11 @@ public struct XTouchOneSimulatedDevice: Equatable, Sendable {
             }
             let text = body[2...].map { Character(UnicodeScalar($0)) }
             lcd = XTouchOneSimulatedLCD(
-                upper: String(text[0..<7]), lower: String(text[7..<14]), color: color,
-                invertUpper: body[1] & 0x10 != 0, invertLower: body[1] & 0x20 != 0)
+                upper: String(text[0 ..< 7]), lower: String(text[7 ..< 14]), color: color,
+                invertUpper: body[1] & 0x10 != 0, invertLower: body[1] & 0x20 != 0
+            )
         case (0x37, 14):
-            segments = Array(body[0..<12])
+            segments = Array(body[0 ..< 12])
             segmentDots = Array(body[12...])
         default:
             return false

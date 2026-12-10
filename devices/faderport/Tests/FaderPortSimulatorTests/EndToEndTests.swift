@@ -11,7 +11,8 @@ struct EndToEndTests {
             let route = try FaderPortRoute(inputID: "in", outputID: "out", transportOrigin: .localVirtual)
             var session = try FaderPortSession(
                 source: .simulation, profile: profile, displayRate: .unlimited,
-                outputPolicy: .write, mechanismPolicy: .localRecall)
+                outputPolicy: .write, mechanismPolicy: .localRecall
+            )
             try session.attach(route)
             session.grantDisplay(to: .local)
             var device = FaderPortSimulatedDevice(mode: mode, channel: 1)

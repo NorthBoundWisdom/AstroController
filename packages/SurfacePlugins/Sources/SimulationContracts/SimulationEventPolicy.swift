@@ -17,10 +17,13 @@ public struct SimulationEventState: Equatable, Sendable {
         enabled = metadata.enabled; fault = metadata.fault; owner = metadata.control_owner
         expires = metadata.control_expires_at_s; self.motionActive = motionActive; self.actual = actual
     }
+
     fileprivate func criticalChange(from old: Self) -> Bool {
-        generation != old.generation || phase != old.phase || initialized != old.initialized || enabled != old.enabled ||
-        fault != old.fault || owner != old.owner || expires != old.expires || motionActive != old.motionActive
+        generation != old.generation || phase != old.phase || initialized != old.initialized || enabled != old
+            .enabled ||
+            fault != old.fault || owner != old.owner || expires != old.expires || motionActive != old.motionActive
     }
+
     fileprivate var fields: [String: JSONValue] { ["phase": .string(phase), "motion_active": .bool(motionActive)] }
 }
 
@@ -34,7 +37,10 @@ public struct SimulationEventPolicy: Sendable {
         guard motionInterval.isFinite, motionInterval >= 0.25 else { throw PluginError(code: .invalidParameter) }
         observed = initial; self.motionInterval = motionInterval
     }
-    public mutating func update(_ state: SimulationEventState, at time: PluginTime, code: String) throws -> PluginEvent? {
+
+    public mutating func update(_ state: SimulationEventState, at time: PluginTime,
+                                code: String) throws -> PluginEvent?
+    {
         guard time.isFinite, lastUpdateTime.map({ time >= $0 }) ?? true else { throw PluginError(code: .invalidTime) }
         let critical = state.criticalChange(from: observed)
         let actualChanged = state != observed

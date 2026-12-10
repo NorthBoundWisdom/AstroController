@@ -5,14 +5,14 @@ let package = Package(
     name: "ConsoleSurfaceHost",
     platforms: [.macOS(.v14)],
     products: [
-        .library(name: "ConsoleSurfaceHost", targets: ["ConsoleSurfaceHost"]),
+        .library(name: "ConsoleSurfaceHost", targets: ["ConsoleSurfaceHost"])
     ],
     dependencies: [
         .package(path: "../SurfacePlugins"),
         .package(path: "../ControlSurfaceKit"),
         .package(path: "../ConsoleCoreMIDI"),
         .package(path: "../ConsoleCapture"),
-        .package(path: "../ConsoleAppKit"),
+        .package(path: "../ConsoleAppKit")
     ],
     targets: [
         .target(
@@ -33,7 +33,7 @@ let package = Package(
                 .product(name: "SurfaceFeedbackPlanning", package: "ControlSurfaceKit"),
                 .product(name: "ConsoleCoreMIDI", package: "ConsoleCoreMIDI"),
                 .product(name: "ConsoleCapture", package: "ConsoleCapture"),
-                .product(name: "ConsoleWorkspace", package: "ConsoleAppKit"),
+                .product(name: "ConsoleWorkspace", package: "ConsoleAppKit")
             ]
         ),
         .testTarget(
@@ -45,9 +45,9 @@ let package = Package(
                 .product(name: "SurfaceDeviceContracts", package: "ControlSurfaceKit"),
                 .product(name: "SurfaceFeedbackPlanning", package: "ControlSurfaceKit"),
                 .product(name: "ConsoleCapture", package: "ConsoleCapture"),
-                .product(name: "ConsoleWorkspace", package: "ConsoleAppKit"),
+                .product(name: "ConsoleWorkspace", package: "ConsoleAppKit")
             ]
-        ),
+        )
     ],
     swiftLanguageModes: [.v6]
 )

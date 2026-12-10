@@ -75,7 +75,8 @@ public struct XTouchOneConsole: Sendable {
         session = try XTouchOneSession(
             source: link == .mock ? .simulation : .hardware, profile: profile,
             displayRate: displayRate, outputPolicy: outputPolicy,
-            mechanismPolicy: mechanismPolicy, faderRateHz: faderRateHz)
+            mechanismPolicy: mechanismPolicy, faderRateHz: faderRateHz
+        )
         session.grantDisplay(to: .local)
         shown = XTouchOneSimulatedDevice(mode: profile.mode, channel: profile.channel)
         if link == .mock { try session.attach(Self.mockRoute) }
@@ -230,8 +231,8 @@ public struct XTouchOneConsole: Sendable {
         guard session.isConnected, session.outputPolicy == .write else { return }
         for (control, binding) in workspace.configuration.bindings.sorted(by: { $0.key < $1.key }) {
             guard case .agent(let slot) = binding, control.hasPrefix("button."),
-                let address = UInt8(control.dropFirst(7)), let button = XTouchOneButton(rawValue: address),
-                let semantic = update.indicators[AgentPlugin.indicatorID(for: slot)]?.semantic
+                  let address = UInt8(control.dropFirst(7)), let button = XTouchOneButton(rawValue: address),
+                  let semantic = update.indicators[AgentPlugin.indicatorID(for: slot)]?.semantic
             else { continue }
             let state: XTouchOneButtonLED = semantic == .active ? .on : semantic == .attention ? .flash : .off
             try request(.buttonLED(button, state), at: at)
@@ -241,8 +242,8 @@ public struct XTouchOneConsole: Sendable {
     /// Apply software parameter feedback to the bound encoder. A fader target is never emitted here.
     public mutating func repaintParameterFeedback(at: Double) throws {
         guard session.isConnected, session.outputPolicy == .write,
-            case .parameter(let id) = workspace.configuration.bindings["encoder.turn"],
-            let definition = workspace.definition(id), let value = workspace.values[id]
+              case .parameter(let id) = workspace.configuration.bindings["encoder.turn"],
+              let definition = workspace.definition(id), let value = workspace.values[id]
         else { return }
         let position = UInt8((try definition.normalized(value) * 127).rounded())
         try request(.encoderRing(position), at: at)
@@ -263,7 +264,8 @@ public struct XTouchOneConsole: Sendable {
             try request(.meter(UInt8(value)), at: at)
             try request(
                 .lcd(upper: "Fader", lower: String(Int(value)), color: .cyan, invertUpper: true, invertLower: false),
-                at: at)
+                at: at
+            )
         case ("jog", .relative, _) where !jogDisplayLinked:
             try request(XTouchOneSegmentFont.display(assignment: "Jo", counter: String(jogTicks)), at: at)
         default: break
@@ -361,7 +363,9 @@ public struct XTouchOneConsole: Sendable {
         log.append(
             Entry(
                 id: nextEntry, at: at, generation: session.generation, kind: kind, bytes: bytes, text: text,
-                result: result, connection: connection))
+                result: result, connection: connection
+            )
+        )
         if log.count > Self.logLimit { log.removeFirst(log.count - Self.logLimit) }
     }
 

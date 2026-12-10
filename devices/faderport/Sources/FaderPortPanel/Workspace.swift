@@ -20,13 +20,15 @@ public enum FaderPortWorkspaceProfile {
         standardParameters: [
             try! ParameterDefinition(
                 id: "level", nameKey: "推子", group: "主控", minimum: 0,
-                maximum: Double(FaderPortMIDIProfile.faderMaximum), defaultValue: 0, step: 1),
+                maximum: Double(FaderPortMIDIProfile.faderMaximum), defaultValue: 0, step: 1
+            ),
             try! ParameterDefinition(
-                id: "encoder", nameKey: "编码器", group: "主控", minimum: 0, maximum: 127, defaultValue: 0, step: 1),
+                id: "encoder", nameKey: "编码器", group: "主控", minimum: 0, maximum: 127, defaultValue: 0, step: 1
+            )
         ],
         standardBindings: [
             "fader": .parameter("level"),
-            "encoder.turn": .parameter("encoder"),
+            "encoder.turn": .parameter("encoder")
         ]
     )
 }
@@ -46,6 +48,7 @@ extension ConsoleWorkspace {
         savedValues: [ParameterID: Double] = [:]
     ) throws {
         try self.init(
-            profile: FaderPortWorkspaceProfile.profile, configuration: configuration, savedValues: savedValues)
+            profile: FaderPortWorkspaceProfile.profile, configuration: configuration, savedValues: savedValues
+        )
     }
 }

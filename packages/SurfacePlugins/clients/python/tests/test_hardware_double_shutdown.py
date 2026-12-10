@@ -1,12 +1,12 @@
 """TEST DOUBLE ONLY lifecycle checks. No physical device, acceptance or qualification evidence."""
 
 import inspect
-from pathlib import Path
 import selectors
 import socket
 import sys
 import threading
 import unittest
+from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -42,8 +42,10 @@ class HardwareDoubleShutdownTests(unittest.TestCase):
 
         host = TestOnlyHardwareHost("test-only-token")
         serve = _LoopbackHTTPServer.serve_forever
-        with (mock.patch("surface_control_testing.selectors.DefaultSelector", return_value=ObservedSelector()),
-              mock.patch.object(_LoopbackHTTPServer, "serve_forever", lambda server: serve(server, poll_interval=60))):
+        with (
+            mock.patch("surface_control_testing.selectors.DefaultSelector", return_value=ObservedSelector()),
+            mock.patch.object(_LoopbackHTTPServer, "serve_forever", lambda server: serve(server, poll_interval=60)),
+        ):
             host.start()
             try:
                 self.assertTrue(selected.wait(2), "Server never entered select")

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Actual SDK RPC, forwarding to the parent production registry, then losing one reply."""
+
 import argparse
 import http.server
 import json
-from pathlib import Path
 import socket
 import socketserver
 import sys
 import threading
+from pathlib import Path
 
 
 def emit(value):
@@ -23,6 +24,7 @@ def main():
     args = parser.parse_args()
     sys.path.insert(0, str(args.sdk_root))
     from surface_control import Client, SurfaceError
+
     requests = []
     lost_responses = 0
     errors = []
@@ -34,11 +36,14 @@ def main():
 
     class Handler(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
+
         def setup(self):
             super().setup()
             self.connection.settimeout(3)
+
         def log_message(self, *_):
             pass
+
         def do_POST(self):
             nonlocal lost_responses
             size = int(self.headers.get("Content-Length", "0"))
@@ -70,8 +75,13 @@ def main():
     server.socket.settimeout(3)
     worker = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
     worker.start()
-    client = Client("http://127.0.0.1:" + str(server.server_port) + "/mcp", "test-only-no-privilege",
-                    "offline.actions", protocol="2026-07-28", timeout=2)
+    client = Client(
+        "http://127.0.0.1:" + str(server.server_port) + "/mcp",
+        "test-only-no-privilege",
+        "offline.actions",
+        protocol="2026-07-28",
+        timeout=2,
+    )
     automatic_retry_attempts = 0
     try:
         client.rpc("tools/call", dict(name="surface_agent_primary", arguments=dict(instance_id="fire1", slot=1)))
@@ -81,11 +91,19 @@ def main():
             automatic_retry_attempts += 1
             client.rpc("tools/call", dict(name="surface_agent_primary", arguments=dict(instance_id="fire1", slot=1)))
     finally:
-        server.shutdown(); server.server_close(); worker.join(timeout=2)
+        server.shutdown()
+        server.server_close()
+        worker.join(timeout=2)
     assert not worker.is_alive()
-    emit(dict(event="complete", client_errors=errors, lost_responses=lost_responses,
-              upstream_request_ids=[request["id"] for request in requests],
-              automatic_retry_attempts=automatic_retry_attempts))
+    emit(
+        dict(
+            event="complete",
+            client_errors=errors,
+            lost_responses=lost_responses,
+            upstream_request_ids=[request["id"] for request in requests],
+            automatic_retry_attempts=automatic_retry_attempts,
+        )
+    )
 
 
 if __name__ == "__main__":

@@ -30,7 +30,8 @@ public struct SchedulerItem: Equatable, Sendable {
     public let scope: ScenarioPayload
     public init(key: String, value: ScenarioPayload, scope: ScenarioPayload) throws {
         guard !key.isEmpty else { throw SchedulerCandidateError.invalid("key") }
-        guard schedulerPayloadFinite(value), schedulerPayloadFinite(scope) else { throw SchedulerCandidateError.invalid("nonfinite item") }
+        guard schedulerPayloadFinite(value),
+              schedulerPayloadFinite(scope) else { throw SchedulerCandidateError.invalid("nonfinite item") }
         self.key = key; self.value = value; self.scope = scope
     }
 }
@@ -39,13 +40,16 @@ public enum SchedulerRate: Equatable, Sendable {
     case unlimited
     case bucket(perSecond: Double, burst: Int, errorCooldown: Double)
 }
+
 public enum SchedulerIngress: Equatable, Sendable {
     case externalRequest
     case derivedCallerRequeue(causeOrdinal: UInt64)
 }
+
 public enum SchedulerProposalCause: String, Equatable, Sendable {
     case direct, drain, release, style, refresh
 }
+
 public struct SchedulerProposal: Equatable, Sendable {
     public let ordinal: UInt64
     public let causeOrdinal: UInt64
@@ -53,7 +57,13 @@ public struct SchedulerProposal: Equatable, Sendable {
     public let item: SchedulerItem
 }
 
-public typealias SchedulerTracePlan = FeedbackPlan<ScenarioPayload, ScenarioPayload, ScenarioPayload, ScenarioPayload, ScenarioPayload>
+public typealias SchedulerTracePlan = FeedbackPlan<
+    ScenarioPayload,
+    ScenarioPayload,
+    ScenarioPayload,
+    ScenarioPayload,
+    ScenarioPayload
+>
 public typealias SchedulerTraceProof = FeedbackProof<SchedulerTracePlan, ScenarioPayload>
 
 public struct SchedulerGateRecord: Equatable, Sendable {
@@ -64,7 +74,8 @@ public struct SchedulerGateRecord: Equatable, Sendable {
     public let currentScope: ScenarioPayload
     public let currentNativeSnapshot: ScenarioPayload
     public init(proposalOrdinal: UInt64, proposedItem: SchedulerItem, dispatchPlan: SchedulerTracePlan,
-                proof: SchedulerTraceProof, currentScope: ScenarioPayload, currentNativeSnapshot: ScenarioPayload) {
+                proof: SchedulerTraceProof, currentScope: ScenarioPayload, currentNativeSnapshot: ScenarioPayload)
+    {
         self.proposalOrdinal = proposalOrdinal; self.proposedItem = proposedItem
         self.dispatchPlan = dispatchPlan; self.proof = proof
         self.currentScope = currentScope; self.currentNativeSnapshot = currentNativeSnapshot
@@ -76,7 +87,12 @@ public struct SchedulerActualReceipt: Equatable, Sendable {
     public let dispatchPlan: SchedulerTracePlan
     public let result: FeedbackAttemptResult
     public let currentScope: ScenarioPayload
-    public init(item: SchedulerItem, dispatchPlan: SchedulerTracePlan, result: FeedbackAttemptResult, currentScope: ScenarioPayload) {
+    public init(
+        item: SchedulerItem,
+        dispatchPlan: SchedulerTracePlan,
+        result: FeedbackAttemptResult,
+        currentScope: ScenarioPayload
+    ) {
         self.item = item; self.dispatchPlan = dispatchPlan; self.result = result; self.currentScope = currentScope
     }
 }
@@ -111,10 +127,12 @@ public struct SchedulerReadyProposal: Equatable, Sendable {
     public let proposal: SchedulerProposal
     public let plan: SchedulerTracePlan
 }
+
 public struct SchedulerGateDecision: Equatable, Sendable {
     public let proposalOrdinal: UInt64
     public let result: FeedbackPreflight
 }
+
 public struct SchedulerReceiptAssociation: Equatable, Sendable {
     public let proposalOrdinal: UInt64?
     public let receipt: SchedulerActualReceipt

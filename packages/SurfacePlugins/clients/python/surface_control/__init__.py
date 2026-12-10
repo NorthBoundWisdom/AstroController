@@ -82,7 +82,11 @@ def _canonical(value):
     if isinstance(value, list):
         return "[" + ",".join(_canonical(item) for item in value) + "]"
     if isinstance(value, dict):
-        return "{" + ",".join(json.dumps(key, ensure_ascii=False) + ":" + _canonical(value[key]) for key in sorted(value)) + "}"
+        return (
+            "{"
+            + ",".join(json.dumps(key, ensure_ascii=False) + ":" + _canonical(value[key]) for key in sorted(value))
+            + "}"
+        )
     raise SurfaceError("invalid_profile")
 
 
@@ -159,43 +163,98 @@ def validate_input_declarations(profile):
 def validate_hardware_profile(profile):
     """Contract 1.4 hardware declarations; no device layout or feedback is inferred."""
     capabilities = profile.get("capabilities", [])
-    registered = {"hardware", "simulation", "controls.stable_ids", "controls.layered", "controls.input_declared",
-                  "input.absolute", "input.relative", "input.button", "input.hold", "feedback.value", "feedback.indicator",
-                  "feedback.unsequenced", "input.independent_sequence", "events.writer_id", "writes.independent_limits", "events.input_retention", "session.owned_virtual_rehearsal"}
+    registered = {
+        "hardware",
+        "simulation",
+        "controls.stable_ids",
+        "controls.layered",
+        "controls.input_declared",
+        "input.absolute",
+        "input.relative",
+        "input.button",
+        "input.hold",
+        "feedback.value",
+        "feedback.indicator",
+        "feedback.unsequenced",
+        "input.independent_sequence",
+        "events.writer_id",
+        "writes.independent_limits",
+        "events.input_retention",
+        "session.owned_virtual_rehearsal",
+    }
     valid_id = lambda text: isinstance(text, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", text) is not None
-    require(valid_id(profile.get("id")) and isinstance(profile.get("version"), str)
-            and 0 < len(profile["version"].encode()) <= 64, "invalid_profile")
-    require(len(set(capabilities)) == len(capabilities) and "hardware" in capabilities
-            and "simulation" not in capabilities and "controls.input_declared" in capabilities
-            and "input.hold" not in capabilities, "invalid_profile")
-    require(all(valid_id(item) and (item in registered or (item.startswith("x.") and len(item.split(".")) >= 3
-                and all(item.split(".")))) for item in capabilities), "invalid_profile")
-    require("events.input_retention" not in capabilities or "input.independent_sequence" in capabilities, "invalid_profile")
+    require(
+        valid_id(profile.get("id"))
+        and isinstance(profile.get("version"), str)
+        and 0 < len(profile["version"].encode()) <= 64,
+        "invalid_profile",
+    )
+    require(
+        len(set(capabilities)) == len(capabilities)
+        and "hardware" in capabilities
+        and "simulation" not in capabilities
+        and "controls.input_declared" in capabilities
+        and "input.hold" not in capabilities,
+        "invalid_profile",
+    )
+    require(
+        all(
+            valid_id(item)
+            and (item in registered or (item.startswith("x.") and len(item.split(".")) >= 3 and all(item.split("."))))
+            for item in capabilities
+        ),
+        "invalid_profile",
+    )
+    require(
+        "events.input_retention" not in capabilities or "input.independent_sequence" in capabilities, "invalid_profile"
+    )
     controls = profile["controls"]
     require(0 < len(controls) <= 4096 and all(isinstance(row, dict) for row in controls), "invalid_profile")
     ids = set()
     for row in controls:
         ident = row.get("id")
-        require(valid_id(ident) and ident not in ids and row.get("accepts_input") is False and row.get("hold") is None, "invalid_profile")
+        require(
+            valid_id(ident) and ident not in ids and row.get("accepts_input") is False and row.get("hold") is None,
+            "invalid_profile",
+        )
         ids.add(ident)
         kind, encoding = row.get("input_kind"), row.get("encoding")
-        require((kind, encoding) in (("absolute", "scalar"), ("relative", "signedDelta"), ("button", "boolean"))
-                and "input." + kind in capabilities, "invalid_profile")
+        require(
+            (kind, encoding) in (("absolute", "scalar"), ("relative", "signedDelta"), ("button", "boolean"))
+            and "input." + kind in capabilities,
+            "invalid_profile",
+        )
+
         def valid_range(span):
-            return (isinstance(span, dict) and finite(span.get("minimum")) and finite(span.get("maximum"))
-                    and span["minimum"] < span["maximum"]
-                    and ("step" not in span or finite(span["step"]) and span["step"] > 0))
+            return (
+                isinstance(span, dict)
+                and finite(span.get("minimum"))
+                and finite(span.get("maximum"))
+                and span["minimum"] < span["maximum"]
+                and ("step" not in span or finite(span["step"]) and span["step"] > 0)
+            )
+
         require((row.get("range") is None if kind == "button" else valid_range(row.get("range"))), "invalid_profile")
         if kind == "relative":
             require(row["range"]["minimum"] < 0 < row["range"]["maximum"], "invalid_profile")
         feedback = row.get("feedback_kinds")
-        require(isinstance(feedback, list) and len(set(feedback)) == len(feedback)
-                and all(item in ("value", "indicator") and "feedback." + item in capabilities for item in feedback), "invalid_profile")
+        require(
+            isinstance(feedback, list)
+            and len(set(feedback)) == len(feedback)
+            and all(item in ("value", "indicator") and "feedback." + item in capabilities for item in feedback),
+            "invalid_profile",
+        )
         if row.get("feedback_range") is not None:
-            require(encoding != "boolean" and "value" in feedback and valid_range(row["feedback_range"]), "invalid_profile")
+            require(
+                encoding != "boolean" and "value" in feedback and valid_range(row["feedback_range"]), "invalid_profile"
+            )
         if row.get("mapping") is not None:
-            require(isinstance(row["mapping"], dict) and row["mapping"].get("kind") in ("parameter", "action")
-                    and valid_id(row["mapping"].get("id")), "invalid_profile")
+            require(
+                isinstance(row["mapping"], dict)
+                and row["mapping"].get("kind") in ("parameter", "action")
+                and valid_id(row["mapping"].get("id")),
+                "invalid_profile",
+            )
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -213,7 +272,16 @@ class Client:
     """
 
     def __init__(
-        self, url, token, instance_id, *, timeout=2, provider_id=None, provider_header=None, protocol=PROTOCOL, accepted_sources=("simulation",)
+        self,
+        url,
+        token,
+        instance_id,
+        *,
+        timeout=2,
+        provider_id=None,
+        provider_header=None,
+        protocol=PROTOCOL,
+        accepted_sources=("simulation",),
     ):
         parsed = urllib.parse.urlsplit(url)
         require(
@@ -244,8 +312,12 @@ class Client:
                 and all(33 <= ord(c) < 127 for c in provider_id),
                 "invalid_provider",
             )
-        require(isinstance(accepted_sources, (tuple, list, set, frozenset)) and accepted_sources
-                and set(accepted_sources) <= {"simulation", "hardware"}, "invalid_source_allowlist")
+        require(
+            isinstance(accepted_sources, (tuple, list, set, frozenset))
+            and accepted_sources
+            and set(accepted_sources) <= {"simulation", "hardware"},
+            "invalid_source_allowlist",
+        )
         self.accepted_sources = tuple(accepted_sources)
         self.source = "simulation"
         self.owned_virtual_rehearsal = False
@@ -372,13 +444,17 @@ class Client:
         require(versions and set(versions) <= set(CONTRACT_VERSIONS), "unsupported_contract")
         value = self.call("surface_control_discover")
         if value.get("source") == "hardware" and "hardware" not in getattr(self, "accepted_sources", ("simulation",)):
-            raise SurfaceError("unsupported_contract", "Hardware source requires explicit accepted_sources=(\"hardware\",) in Client")
+            raise SurfaceError(
+                "unsupported_contract", 'Hardware source requires explicit accepted_sources=("hardware",) in Client'
+            )
         require(
             value.get("schema_version") == 1
             and value.get("contract_version") in versions
             and value.get("source") in getattr(self, "accepted_sources", ("simulation",))
-            and ((value.get("source") == "hardware" and value.get("contract_version") in ("1.4", "1.5"))
-                 or (value.get("source") == "simulation" and value.get("contract_version") != "1.4")),
+            and (
+                (value.get("source") == "hardware" and value.get("contract_version") in ("1.4", "1.5"))
+                or (value.get("source") == "simulation" and value.get("contract_version") != "1.4")
+            ),
             "unsupported_contract",
         )
         expected, profile = value.get("expected"), value.get("profile")
@@ -410,11 +486,27 @@ class Client:
         else:
             require("hardware" not in profile.get("capabilities", []), "invalid_profile")
         if value["contract_version"] not in ("1.3", "1.4", "1.5"):
-            require(not {"input.independent_sequence", "events.writer_id", "writes.independent_limits", "events.input_retention", "session.owned_virtual_rehearsal"}.intersection(profile.get("capabilities", [])), "unsupported_contract")
+            require(
+                not {
+                    "input.independent_sequence",
+                    "events.writer_id",
+                    "writes.independent_limits",
+                    "events.input_retention",
+                    "session.owned_virtual_rehearsal",
+                }.intersection(profile.get("capabilities", [])),
+                "unsupported_contract",
+            )
         retained = "events.input_retention" in profile.get("capabilities", [])
-        require(not retained or (value["contract_version"] == "1.5" and "input.independent_sequence" in profile.get("capabilities", [])), "unsupported_contract")
+        require(
+            not retained
+            or (value["contract_version"] == "1.5" and "input.independent_sequence" in profile.get("capabilities", [])),
+            "unsupported_contract",
+        )
         rehearsal = "session.owned_virtual_rehearsal" in profile.get("capabilities", [])
-        require(not rehearsal or value["contract_version"] == "1.5" and value["source"] == "hardware", "unsupported_contract")
+        require(
+            not rehearsal or value["contract_version"] == "1.5" and value["source"] == "hardware",
+            "unsupported_contract",
+        )
         require(value["contract_version"] != "1.5" or retained or rehearsal, "unsupported_contract")
         latest = cursor(value.get("latest_sequence"))
         require(self.latest_sequence is None or latest >= cursor(self.latest_sequence), "sequence_rollback")
@@ -422,7 +514,12 @@ class Client:
             require(self.expected == expected, "context_changed")
         latest_input = self._read_input_sequence(value, profile=profile)
         self._validate_write_limits(value, profile)
-        require(self.latest_input_sequence is None or latest_input is not None and cursor(latest_input) >= cursor(self.latest_input_sequence), "sequence_rollback")
+        require(
+            self.latest_input_sequence is None
+            or latest_input is not None
+            and cursor(latest_input) >= cursor(self.latest_input_sequence),
+            "sequence_rollback",
+        )
         self.expected, self.latest_sequence = expected, value["latest_sequence"]
         self.latest_input_sequence = latest_input
         self.contract_version, self.profile = value["contract_version"], profile
@@ -444,16 +541,26 @@ class Client:
         require(("write_limits" in value) == supported, "invalid_write_limits")
         if supported:
             limits = value["write_limits"]
-            require(isinstance(limits, dict) and set(limits) == {"window_s", "input_per_window", "feedback_per_window", "renew_per_window", "admin_per_window"}, "invalid_write_limits")
+            require(
+                isinstance(limits, dict)
+                and set(limits)
+                == {"window_s", "input_per_window", "feedback_per_window", "renew_per_window", "admin_per_window"},
+                "invalid_write_limits",
+            )
             require(type(limits["window_s"]) is int and limits["window_s"] == 1, "invalid_write_limits")
-            require(all(type(limits[key]) is int and 1 <= limits[key] <= 10000 for key in limits if key != "window_s"), "invalid_write_limits")
+            require(
+                all(type(limits[key]) is int and 1 <= limits[key] <= 10000 for key in limits if key != "window_s"),
+                "invalid_write_limits",
+            )
 
     def _validate_writer(self, event):
         supported = "events.writer_id" in self.profile.get("capabilities", [])
         require(("writer_id" in event) == supported, "invalid_writer")
         if supported:
             value = event["writer_id"]
-            require(isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", value) is not None, "invalid_writer")
+            require(
+                isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", value) is not None, "invalid_writer"
+            )
 
     def control(self, control_id):
         require(self.profile is not None, "not_initialized")
@@ -474,7 +581,9 @@ class Client:
         value = self.call("surface_control_snapshot", {"instance_id": self.instance_id})
         require(value.get("discovery", {}).get("expected") == self.expected, "context_changed")
         require(
-            value["discovery"].get("source") == getattr(self, "source", "simulation") and finite(value.get("server_time")), "invalid_snapshot"
+            value["discovery"].get("source") == getattr(self, "source", "simulation")
+            and finite(value.get("server_time")),
+            "invalid_snapshot",
         )
         self._validate_link(value)
         latest = cursor(value.get("latest_sequence"))
@@ -482,7 +591,11 @@ class Client:
         self._observe_time(value["server_time"])
         require(isinstance(value.get("inputs"), dict) and isinstance(value.get("feedback"), dict), "invalid_snapshot")
         if getattr(self, "source", "simulation") == "hardware":
-            require(value["discovery"].get("contract_version") in ("1.4", "1.5") and value["discovery"].get("profile") == self.profile, "invalid_snapshot")
+            require(
+                value["discovery"].get("contract_version") in ("1.4", "1.5")
+                and value["discovery"].get("profile") == self.profile,
+                "invalid_snapshot",
+            )
             for ident, item in value["inputs"].items():
                 require(admits(self.control(ident), item), "invalid_snapshot")
         holds = value.get("holds", {})
@@ -490,7 +603,12 @@ class Client:
         latest_input = self._read_input_sequence(value)
         discovery_input = self._read_input_sequence(value["discovery"])
         require(latest_input == discovery_input, "invalid_input_sequence")
-        require(self.latest_input_sequence is None or latest_input is not None and cursor(latest_input) >= cursor(self.latest_input_sequence), "sequence_rollback")
+        require(
+            self.latest_input_sequence is None
+            or latest_input is not None
+            and cursor(latest_input) >= cursor(self.latest_input_sequence),
+            "sequence_rollback",
+        )
         self.latest_sequence = value["latest_sequence"]
         self.latest_input_sequence = latest_input
         return value
@@ -498,8 +616,10 @@ class Client:
     def _validate_link(self, value):
         if getattr(self, "source", "simulation") == "hardware":
             link = value.get("link")
-            require(isinstance(link, dict) and set(link) == {"state"}
-                    and link["state"] in ("connected", "disconnected"), "invalid_link")
+            require(
+                isinstance(link, dict) and set(link) == {"state"} and link["state"] in ("connected", "disconnected"),
+                "invalid_link",
+            )
             require(not value.get("holds"), "invalid_link")
             self.link = dict(link)
         else:
@@ -516,13 +636,20 @@ class Client:
 
     def refresh_input_sequence(self):
         """Read one snapshot and return independent input CAS; never submit or replay an input."""
-        require(self.profile is not None and "input.independent_sequence" in self.profile.get("capabilities", []), "unsupported_input_sequence")
+        require(
+            self.profile is not None and "input.independent_sequence" in self.profile.get("capabilities", []),
+            "unsupported_input_sequence",
+        )
         return self.snapshot()["latest_input_sequence"]
 
     def mutate(self, suffix, fields, extra=None, *, sequenced=True, input_cas=False):
         require(self.expected is not None and self.latest_sequence is not None, "not_initialized")
         if getattr(self, "source", "simulation") == "hardware" and suffix != "feedback":
-            raise SurfaceError({"input": "permission_denied", "renew": "unsupported_hold", "reset": "unsupported_tool"}.get(suffix, "unsupported_tool"))
+            raise SurfaceError(
+                {"input": "permission_denied", "renew": "unsupported_hold", "reset": "unsupported_tool"}.get(
+                    suffix, "unsupported_tool"
+                )
+            )
         before = cursor(self.latest_sequence)
         before_input = cursor(self.latest_input_sequence) if self.latest_input_sequence is not None else None
         arguments = {"expected": self.expected, **fields, **(extra or {})}
@@ -548,7 +675,10 @@ class Client:
                 "invalid_response",
             )
             if value.get("contract_version") in ("1.1", "1.2", "1.3", "1.5"):
-                require(mapping_revision(value.get("profile")) == value["expected"].get("mapping_revision"), "invalid_identity")
+                require(
+                    mapping_revision(value.get("profile")) == value["expected"].get("mapping_revision"),
+                    "invalid_identity",
+                )
             next_profile = value.get("profile", self.profile)
             next_input = self._read_input_sequence(value, profile=next_profile)
             require(next_input in (None, "0"), "invalid_response")
@@ -560,7 +690,11 @@ class Client:
             require(
                 value.get("expected") == self.expected
                 and value.get("source") == getattr(self, "source", "simulation")
-                and (cursor(value.get("sequence")) == before + 1 if sequenced and not input_cas else cursor(value.get("sequence")) > before)
+                and (
+                    cursor(value.get("sequence")) == before + 1
+                    if sequenced and not input_cas
+                    else cursor(value.get("sequence")) > before
+                )
                 and finite(value.get("time"))
                 and value.get("origin") == "remote"
                 and value.get("kind") == suffix
@@ -585,18 +719,24 @@ class Client:
         return value
 
     def input(self, control_id, encoding, value, hold_s=None, *, cas="auto"):
-
         """Submit one input. `hold_s` (contract 1.1) requests a lease; the host returns `hold_deadline`."""
         require(getattr(self, "source", "simulation") != "hardware", "permission_denied")
         extra = None
         if hold_s is not None:
-            require(finite(hold_s) and hold_s > 0 and self.contract_version in ("1.1", "1.2", "1.3", "1.5"), "unsupported_hold")
+            require(
+                finite(hold_s) and hold_s > 0 and self.contract_version in ("1.1", "1.2", "1.3", "1.5"),
+                "unsupported_hold",
+            )
             extra = {"hold_s": hold_s}
         require(cas in ("auto", "global", "input"), "invalid_argument")
         supported = self.profile is not None and "input.independent_sequence" in self.profile.get("capabilities", [])
         require(cas != "input" or supported, "unsupported_input_sequence")
-        return self.mutate("input", {"control_id": control_id, "encoding": encoding, "value": value}, extra,
-                           input_cas=supported and cas != "global")
+        return self.mutate(
+            "input",
+            {"control_id": control_id, "encoding": encoding, "value": value},
+            extra,
+            input_cas=supported and cas != "global",
+        )
 
     def feedback(self, control_id, kind, value, *, sequenced=None):
         """Default to no CAS when feedback.unsequenced is advertised; still consumes a sequence.
@@ -703,7 +843,10 @@ class EventCursor:
         require(received - started <= self.max_age, "input_stale")
         require(page.get("expected") == expected and finite(page.get("server_time")), "context_changed")
         self.client._validate_link(page)
-        require(getattr(self.client, "source", "simulation") != "hardware" or page["link"]["state"] == "connected", "link_disconnected")
+        require(
+            getattr(self.client, "source", "simulation") != "hardware" or page["link"]["state"] == "connected",
+            "link_disconnected",
+        )
         self.client._observe_time(page["server_time"])
         require(cursor(page.get("latest_sequence")) >= cursor(self.client.latest_sequence), "sequence_rollback")
         events = page.get("events")
@@ -720,32 +863,49 @@ class EventCursor:
             require(
                 event.get("kind") in EVENT_KINDS
                 and event.get("disposition") in {"accepted", "ignored"}
-                and event.get("origin") in ({"hardware"} if getattr(self.client, "source", "simulation") == "hardware" and event.get("kind") == "input" else {"interface", "remote"})
+                and event.get("origin")
+                in (
+                    {"hardware"}
+                    if getattr(self.client, "source", "simulation") == "hardware" and event.get("kind") == "input"
+                    else {"interface", "remote"}
+                )
                 and isinstance(event.get("control_id"), str)
                 and finite(event.get("time"))
                 and (self.last_event_time is None or event["time"] >= self.last_event_time)
                 and event["time"] <= page["server_time"]
                 and (event.get("hold_deadline") is None or finite(event["hold_deadline"]))
-                and (event.get("reason") is None or (isinstance(event["reason"], str) and 0 < len(event["reason"]) <= 128)),
+                and (
+                    event.get("reason") is None
+                    or (isinstance(event["reason"], str) and 0 < len(event["reason"]) <= 128)
+                ),
                 "invalid_event",
             )
             if getattr(self.client, "source", "simulation") == "hardware":
                 row = self.client.control(event["control_id"])
                 if event["kind"] == "input":
-                    require(event.get("encoding") == row["encoding"] and admits(row, event.get("value"))
-                            and event.get("hold_deadline") is None, "invalid_event")
+                    require(
+                        event.get("encoding") == row["encoding"]
+                        and admits(row, event.get("value"))
+                        and event.get("hold_deadline") is None,
+                        "invalid_event",
+                    )
                 else:
                     require(event.get("encoding") in row.get("feedback_kinds", []), "invalid_event")
                     if event["encoding"] == "indicator":
                         require(event.get("value") in ("off", "on", "blink"), "invalid_event")
                     else:
-                        require(admits({**row, "range": row.get("feedback_range", row.get("range"))}, event.get("value")), "invalid_event")
+                        require(
+                            admits({**row, "range": row.get("feedback_range", row.get("range"))}, event.get("value")),
+                            "invalid_event",
+                        )
             if event["disposition"] == "ignored":
                 require(event.get("reason") is not None, "invalid_event")
             event_input = self.client._read_input_sequence(event, key="input_sequence", global_key="sequence")
             self.client._validate_writer(event)
             if self.input_sequence is not None:
-                require(cursor(event_input) == self.input_sequence + (event["kind"] == "input"), "invalid_input_sequence")
+                require(
+                    cursor(event_input) == self.input_sequence + (event["kind"] == "input"), "invalid_input_sequence"
+                )
                 self.input_sequence = cursor(event_input)
             self.last_event_time = event["time"]
             self.sequence += 1
@@ -762,7 +922,10 @@ class EventCursor:
         latest = cursor(page.get("latest_sequence"))
         require(latest >= self.sequence and (events or latest == self.sequence), "event_gap")
         holds = page.get("holds", {})
-        require(isinstance(holds, dict) and all(isinstance(key, str) and finite(item) for key, item in holds.items()), "invalid_events")
+        require(
+            isinstance(holds, dict) and all(isinstance(key, str) and finite(item) for key, item in holds.items()),
+            "invalid_events",
+        )
         self.holds = dict(holds)
         self.holds_server_time = page["server_time"]
         self.holds_request_started_monotonic = started
@@ -770,7 +933,10 @@ class EventCursor:
         page_input = self.client._read_input_sequence(page)
         if self.input_sequence is not None:
             current = cursor(page_input)
-            require(current >= self.input_sequence and current >= cursor(self.client.latest_input_sequence), "sequence_rollback")
+            require(
+                current >= self.input_sequence and current >= cursor(self.client.latest_input_sequence),
+                "sequence_rollback",
+            )
             require(self.sequence != latest or current == self.input_sequence, "invalid_input_sequence")
         self.client.latest_sequence = str(latest)
         self.client.latest_input_sequence = page_input
@@ -788,19 +954,29 @@ class InputEventCursor(EventCursor):
     highwaters and historical pagination positions are separate. A failed page commits none
     of its entries/highwaters and permanently invalidates this cursor.
     """
+
     def __init__(self, client, *, clock=time.monotonic, max_age=2, limit=1024):
-        require(client.profile is not None and client.contract_version == "1.5"
-                and {"events.input_retention", "input.independent_sequence"}.issubset(client.profile.get("capabilities", [])),
-                "unsupported_input_retention")
+        require(
+            client.profile is not None
+            and client.contract_version == "1.5"
+            and {"events.input_retention", "input.independent_sequence"}.issubset(
+                client.profile.get("capabilities", [])
+            ),
+            "unsupported_input_retention",
+        )
         super().__init__(client, clock=clock, max_age=max_age, limit=limit)
         self.input_event_capacity = None
 
     def bootstrap(self, snapshot):
         try:
-            require(isinstance(snapshot, dict) and isinstance(snapshot.get("discovery"), dict)
-                    and snapshot["discovery"].get("profile") == self.client.profile
-                    and snapshot["discovery"].get("contract_version") == "1.5"
-                    and snapshot["discovery"].get("source") == self.client.source, "context_changed")
+            require(
+                isinstance(snapshot, dict)
+                and isinstance(snapshot.get("discovery"), dict)
+                and snapshot["discovery"].get("profile") == self.client.profile
+                and snapshot["discovery"].get("contract_version") == "1.5"
+                and snapshot["discovery"].get("source") == self.client.source,
+                "context_changed",
+            )
             super().bootstrap(snapshot)
         except Exception:
             self.invalidated = True
@@ -809,44 +985,96 @@ class InputEventCursor(EventCursor):
     def _poll(self):
         client, expected = self.client, self.expected
         require(client.expected == expected, "context_changed")
-        require(client.contract_version == "1.5" and "events.input_retention" in client.profile.get("capabilities", []), "unsupported_input_retention")
+        require(
+            client.contract_version == "1.5" and "events.input_retention" in client.profile.get("capabilities", []),
+            "unsupported_input_retention",
+        )
         started = self.tick()
-        page = client.call("surface_control_input_events", {
-            "expected": dict(expected), "after_input_sequence": str(self.input_sequence), "limit": self.limit,
-        })
+        page = client.call(
+            "surface_control_input_events",
+            {
+                "expected": dict(expected),
+                "after_input_sequence": str(self.input_sequence),
+                "limit": self.limit,
+            },
+        )
         received = self.tick()
         require(client.expected == expected, "context_changed")
         require(received - started <= self.max_age, "input_stale")
         keys = {"expected", "server_time", "latest_sequence", "latest_input_sequence", "input_event_capacity", "events"}
         hardware = client.source == "hardware"
-        require(isinstance(page, dict) and keys.issubset(page) and set(page) <= keys | {"holds"} | ({"link"} if hardware else set()), "invalid_events")
+        require(
+            isinstance(page, dict)
+            and keys.issubset(page)
+            and set(page) <= keys | {"holds"} | ({"link"} if hardware else set()),
+            "invalid_events",
+        )
         require(page["expected"] == expected and finite(page["server_time"]), "context_changed")
         if hardware:
             require(page.get("link") == {"state": "connected"}, "link_disconnected")
             require(not page.get("holds"), "invalid_link")
         require(client.server_time is None or page["server_time"] >= client.server_time, "time_rollback")
         latest, latest_input = cursor(page["latest_sequence"]), cursor(page["latest_input_sequence"])
-        require(latest_input <= latest and latest >= cursor(client.latest_sequence)
-                and latest_input >= cursor(client.latest_input_sequence), "sequence_rollback")
+        require(
+            latest_input <= latest
+            and latest >= cursor(client.latest_sequence)
+            and latest_input >= cursor(client.latest_input_sequence),
+            "sequence_rollback",
+        )
         capacity = page["input_event_capacity"]
-        require(type(capacity) is int and 1 <= capacity <= 65536
-                and self.input_event_capacity in (None, capacity), "invalid_events")
+        require(
+            type(capacity) is int and 1 <= capacity <= 65536 and self.input_event_capacity in (None, capacity),
+            "invalid_events",
+        )
         events = page["events"]
         require(isinstance(events, list) and len(events) <= self.limit, "invalid_events")
         input_position, global_position, last_time = self.input_sequence, self.sequence, self.last_event_time
-        require(latest_input >= input_position and len(events) == min(self.limit, latest_input - input_position), "input_event_gap")
+        require(
+            latest_input >= input_position and len(events) == min(self.limit, latest_input - input_position),
+            "input_event_gap",
+        )
         entries = []
-        event_keys = {"expected", "sequence", "input_sequence", "time", "source", "origin", "kind", "control_id", "encoding", "value", "disposition"}
+        event_keys = {
+            "expected",
+            "sequence",
+            "input_sequence",
+            "time",
+            "source",
+            "origin",
+            "kind",
+            "control_id",
+            "encoding",
+            "value",
+            "disposition",
+        }
         for event in events:
-            require(isinstance(event, dict) and event_keys.issubset(event)
-                    and set(event) <= event_keys | {"writer_id", "mapped_value", "reason", "hold_deadline"}, "invalid_event")
-            require(event["expected"] == expected and event["source"] == client.source and event["kind"] == "input", "invalid_event")
+            require(
+                isinstance(event, dict)
+                and event_keys.issubset(event)
+                and set(event) <= event_keys | {"writer_id", "mapped_value", "reason", "hold_deadline"},
+                "invalid_event",
+            )
+            require(
+                event["expected"] == expected and event["source"] == client.source and event["kind"] == "input",
+                "invalid_event",
+            )
             position, global_event = cursor(event["input_sequence"]), cursor(event["sequence"])
-            require(position == input_position + 1 and global_position < global_event <= latest and position <= global_event, "input_event_gap")
-            require(isinstance(event["origin"], str) and event["origin"] in ({"hardware"} if hardware else {"interface", "remote"})
-                    and isinstance(event["disposition"], str) and event["disposition"] in {"accepted", "ignored"}
-                    and finite(event["time"]) and event["time"] <= page["server_time"]
-                    and (last_time is None or event["time"] >= last_time), "invalid_event")
+            require(
+                position == input_position + 1
+                and global_position < global_event <= latest
+                and position <= global_event,
+                "input_event_gap",
+            )
+            require(
+                isinstance(event["origin"], str)
+                and event["origin"] in ({"hardware"} if hardware else {"interface", "remote"})
+                and isinstance(event["disposition"], str)
+                and event["disposition"] in {"accepted", "ignored"}
+                and finite(event["time"])
+                and event["time"] <= page["server_time"]
+                and (last_time is None or event["time"] >= last_time),
+                "invalid_event",
+            )
             row = client.control(event["control_id"])
             require(event["encoding"] == row["encoding"] and admits(row, event["value"]), "invalid_event")
             reason = event.get("reason")
@@ -854,14 +1082,29 @@ class InputEventCursor(EventCursor):
             require(event["disposition"] != "ignored" or reason is not None, "invalid_event")
             if "mapped_value" in event:
                 mapped = event["mapped_value"]
-                require(finite(mapped) or type(mapped) is bool or isinstance(mapped, str) and bool(mapped), "invalid_event")
+                require(
+                    finite(mapped) or type(mapped) is bool or isinstance(mapped, str) and bool(mapped), "invalid_event"
+                )
             deadline = event.get("hold_deadline")
-            require(deadline is None or not hardware and event["disposition"] == "accepted"
-                    and "hold" in row and finite(deadline) and deadline > event["time"], "invalid_event")
+            require(
+                deadline is None
+                or not hardware
+                and event["disposition"] == "accepted"
+                and "hold" in row
+                and finite(deadline)
+                and deadline > event["time"],
+                "invalid_event",
+            )
             client._validate_writer(event)
             age = page["server_time"] - event["time"]
-            entries.append({"event": event, "age_s": age, "received_monotonic": received,
-                            "expires_monotonic": started + self.max_age - age})
+            entries.append(
+                {
+                    "event": event,
+                    "age_s": age,
+                    "received_monotonic": received,
+                    "expires_monotonic": started + self.max_age - age,
+                }
+            )
             input_position, global_position, last_time = position, global_event, event["time"]
         holds = page.get("holds", {})
         require(isinstance(holds, dict), "invalid_events")
@@ -970,7 +1213,11 @@ class BinaryRoleCursor:
         samples = []
         for position, entry in enumerate(entries):
             event = entry["event"]
-            if event["kind"] != "input" or event["disposition"] != "accepted" or event["control_id"] not in self.controls:
+            if (
+                event["kind"] != "input"
+                or event["disposition"] != "accepted"
+                or event["control_id"] not in self.controls
+            ):
                 continue
             name, row = self.controls[event["control_id"]]
             require(event.get("encoding") == row["encoding"], "invalid_input")

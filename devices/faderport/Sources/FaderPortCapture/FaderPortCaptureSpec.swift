@@ -39,6 +39,7 @@ extension ConsoleCaptureHeader where Spec == FaderPortCaptureSpec {
     ) {
         self.init(
             mode: mode.rawValue, channel: channel, source: source, inputID: inputID,
-            inputName: inputName, firmware: firmware, note: note)
+            inputName: inputName, firmware: firmware, note: note
+        )
     }
 }

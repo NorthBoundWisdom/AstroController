@@ -15,7 +15,11 @@ public struct ContextBinding: Equatable, Sendable {
     public let targetReferenceID: String
 
     public init(elementID: String, facetID: String, inputKind: InputKind, targetReferenceID: String) throws {
-        for (field, value) in [("elementID", elementID), ("facetID", facetID), ("targetReferenceID", targetReferenceID)] {
+        for (field, value) in [
+            ("elementID", elementID),
+            ("facetID", facetID),
+            ("targetReferenceID", targetReferenceID)
+        ] {
             guard !value.isEmpty else { throw BindingContextError.emptyIdentifier(field) }
         }
         self.elementID = elementID
@@ -39,7 +43,11 @@ public struct ControlBinding: Equatable, Sendable {
     public let targetReferenceID: String
 
     public init(elementID: String, facetID: String, targetReferenceID: String) throws {
-        for (field, value) in [("elementID", elementID), ("facetID", facetID), ("targetReferenceID", targetReferenceID)] {
+        for (field, value) in [
+            ("elementID", elementID),
+            ("facetID", facetID),
+            ("targetReferenceID", targetReferenceID)
+        ] {
             guard !value.isEmpty else { throw BindingContextError.emptyIdentifier(field) }
         }
         self.elementID = elementID
@@ -80,7 +88,10 @@ public struct BindingContext: Equatable, Sendable {
         self.entries = entries
         self.controlEntries = controlEntries
         self.targets = firstMatchTargets(entries.map {
-            (BindingKey(elementID: $0.elementID, facetID: $0.facetID, kind: $0.inputKind.rawValue), $0.targetReferenceID)
+            (
+                BindingKey(elementID: $0.elementID, facetID: $0.facetID, kind: $0.inputKind.rawValue),
+                $0.targetReferenceID
+            )
         })
         self.controlTargets = firstMatchTargets(controlEntries.map {
             (ControlBindingKey(elementID: $0.elementID, facetID: $0.facetID), $0.targetReferenceID)
@@ -103,6 +114,7 @@ public struct BindingContextTransition: Equatable, Sendable {
     public var bindingsChanged: Bool {
         previous.entries != current.entries || previous.controlEntries != current.controlEntries
     }
+
     public var changed: Bool { contextChanged || bindingsChanged }
 }
 

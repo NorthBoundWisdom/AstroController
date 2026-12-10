@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Independent full Draft 2020-12 checks in the existing development/CI environment."""
+
 import json
 from pathlib import Path
+
 from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).resolve().parents[1]

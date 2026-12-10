@@ -15,7 +15,9 @@ private struct XTouchOneRecorderSession: ConsoleMonitorRecorderSession {
         try session.attach(
             XTouchOneRoute(
                 inputID: inputID, outputID: "not-opened",
-                transportOrigin: isVirtual ? .localVirtual : .physicalUSB))
+                transportOrigin: isVirtual ? .localVirtual : .physicalUSB
+            )
+        )
     }
 
     mutating func detach() throws { try session.detach() }
@@ -46,14 +48,16 @@ private struct XTouchOneMonitorConsole: ConsoleMonitorConsoleBackend {
         console.log.map {
             ConsoleSessionLogEntry(
                 id: $0.id, at: $0.at, generation: $0.generation, kind: $0.kind.rawValue,
-                bytes: $0.bytes, detail: $0.text, result: $0.result)
+                bytes: $0.bytes, detail: $0.text, result: $0.result
+            )
         }
     }
 
     mutating func attach(inputID: String, outputID: String, deviceID: String, at time: Double) throws {
         try console.attach(
             XTouchOneRoute(inputID: inputID, outputID: outputID, deviceID: deviceID, transportOrigin: .physicalUSB),
-            at: time)
+            at: time
+        )
     }
 
     mutating func detach(at time: Double) throws { try console.detach(at: time) }
@@ -106,26 +110,26 @@ private enum XTouchOneMonitorSpec: ConsoleMonitorDeviceSpec {
     static let deviceMatcher = MIDIDeviceMatcher(manufacturer: "Behringer", models: ["X-Touch One"])
     static let showExtraFlags: Set<String> = ["--invert-upper", "--invert-lower"]
     static let usage = """
-        usage:
-          xtouch-one-monitor list [--json]
-          xtouch-one-monitor probe  --input <unique-id> [--seconds <n>]
-          xtouch-one-monitor record --input <unique-id> --mode <Midi|MidiRel|CChg|CChgRel> [--channel 1-16]
-                                    --source <hardware|simulation> --out <capture.jsonl>
-                                    [--seconds <n>] [--firmware <text>] [--note <text>]
-          xtouch-one-monitor show   --mode <Midi|MidiRel|CChg|CChgRel> [--channel 1-16] --source <hardware|simulation>
-                                    [--input <unique-id> --output <unique-id>] [--write]
-                                    [--invert-upper] [--invert-lower]
-                                    led <0-34> <off|flash|on> | ring <0-127> | meter <0-127>
-                                    | lcd <upper> <lower> [black|red|green|yellow|blue|magenta|cyan|white]
-                                    | segments <24-hex-digits> [<dots-low-hex> <dots-high-hex>]
-          xtouch-one-monitor session --source simulation --mode <Midi|MidiRel|CChg|CChgRel> [--channel 1-16]
-          xtouch-one-monitor session --source hardware   --mode <Midi|MidiRel|CChg|CChgRel> [--channel 1-16]
-                                     --input <unique-id> [--output <unique-id> --write [--allow-recall]]
+    usage:
+      xtouch-one-monitor list [--json]
+      xtouch-one-monitor probe  --input <unique-id> [--seconds <n>]
+      xtouch-one-monitor record --input <unique-id> --mode <Midi|MidiRel|CChg|CChgRel> [--channel 1-16]
+                                --source <hardware|simulation> --out <capture.jsonl>
+                                [--seconds <n>] [--firmware <text>] [--note <text>]
+      xtouch-one-monitor show   --mode <Midi|MidiRel|CChg|CChgRel> [--channel 1-16] --source <hardware|simulation>
+                                [--input <unique-id> --output <unique-id>] [--write]
+                                [--invert-upper] [--invert-lower]
+                                led <0-34> <off|flash|on> | ring <0-127> | meter <0-127>
+                                | lcd <upper> <lower> [black|red|green|yellow|blue|magenta|cyan|white]
+                                | segments <24-hex-digits> [<dots-low-hex> <dots-high-hex>]
+      xtouch-one-monitor session --source simulation --mode <Midi|MidiRel|CChg|CChgRel> [--channel 1-16]
+      xtouch-one-monitor session --source hardware   --mode <Midi|MidiRel|CChg|CChgRel> [--channel 1-16]
+                                 --input <unique-id> [--output <unique-id> --write [--allow-recall]]
 
-        list, probe and record never send. probe observes for 10 seconds by default.
-        show requires both endpoints with --write and sends one display message.
-        session accepts newline-delimited JSON on standard input and responds on standard output.
-        """
+    list, probe and record never send. probe observes for 10 seconds by default.
+    show requires both endpoints with --write and sends one display message.
+    session accepts newline-delimited JSON on standard input and responds on standard output.
+    """
 
     static func profileMode(_ profile: XTouchOneMIDIProfile) -> String { profile.mode.rawValue }
     static func profileChannel(_ profile: XTouchOneMIDIProfile) -> UInt8 { profile.channel }
@@ -142,7 +146,9 @@ private enum XTouchOneMonitorSpec: ConsoleMonitorDeviceSpec {
                 link: mock ? .mock : .hardware, profile: profile,
                 displayRate: mock ? .unlimited : XTouchOneConsole.hardwareDisplayRate,
                 outputPolicy: writeOutput ? .write : .observe,
-                mechanismPolicy: allowRecall ? .localRecall : .disabled, demoLinks: false))
+                mechanismPolicy: allowRecall ? .localRecall : .disabled, demoLinks: false
+            )
+        )
     }
 
     static func parseDisplay(_ words: [String], invertUpper: Bool, invertLower: Bool) throws -> XTouchOneDisplay {
@@ -166,13 +172,14 @@ private enum XTouchOneMonitorSpec: ConsoleMonitorDeviceSpec {
         case "lcd" where words.count == 3 || words.count == 4:
             let colors: [String: XTouchOneLCDColor] = [
                 "black": .black, "red": .red, "green": .green, "yellow": .yellow,
-                "blue": .blue, "magenta": .magenta, "cyan": .cyan, "white": .white,
+                "blue": .blue, "magenta": .magenta, "cyan": .cyan, "white": .white
             ]
             guard let color = colors[words.count == 4 ? words[3] : "white"] else {
                 throw ConsoleControlError.invalidArguments("invalid display arguments")
             }
             return .lcd(
-                upper: words[1], lower: words[2], color: color, invertUpper: invertUpper, invertLower: invertLower)
+                upper: words[1], lower: words[2], color: color, invertUpper: invertUpper, invertLower: invertLower
+            )
         case "segments" where words.count == 2 || words.count == 4:
             let digits = Array(words[1].utf8)
             guard digits.count == 24 else {
@@ -180,12 +187,12 @@ private enum XTouchOneMonitorSpec: ConsoleMonitorDeviceSpec {
             }
             func mask(_ digits: ArraySlice<UInt8>, maximum: UInt8) throws -> UInt8 {
                 guard digits.count == 2, digits.first != UInt8(ascii: "+"), digits.first != UInt8(ascii: "-"),
-                    let value = UInt8(String(decoding: digits, as: UTF8.self), radix: 16), value <= maximum
+                      let value = UInt8(String(decoding: digits, as: UTF8.self), radix: 16), value <= maximum
                 else { throw ConsoleControlError.invalidArguments("invalid display arguments") }
                 return value
             }
             let segments = try stride(from: 0, to: digits.count, by: 2).map {
-                try mask(digits[$0..<($0 + 2)], maximum: 0x7F)
+                try mask(digits[$0 ..< ($0 + 2)], maximum: 0x7F)
             }
             let dotsLow = words.count == 4 ? try mask(Array(words[2].utf8)[...], maximum: 0x7F) : 0
             let dotsHigh = words.count == 4 ? try mask(Array(words[3].utf8)[...], maximum: 0x1F) : 0
@@ -230,33 +237,36 @@ private enum XTouchOneMonitorSpec: ConsoleMonitorDeviceSpec {
     static func isDeviceMIDIError(_ error: any Error) -> Bool { error is XTouchOneMIDIError }
 
     #if canImport(CoreMIDI)
-    static func sendSingleDisplay(
-        source: DeviceSource, profile: XTouchOneMIDIProfile,
-        inputID: Int32, outputID: Int32, outputIsVirtual: Bool, display: XTouchOneDisplay
-    ) throws -> (resultText: String, accepted: Bool) {
-        var session = try XTouchOneSession(
-            source: source, profile: profile, displayRate: .unlimited, outputPolicy: .write)
-        try session.attach(
-            XTouchOneRoute(
-                inputID: String(inputID), outputID: String(outputID),
-                transportOrigin: outputIsVirtual ? .localVirtual : .physicalUSB))
-        session.grantDisplay(to: .local)
-        guard case .send(let send) = try session.writeDisplay(display, origin: .local) else {
-            throw ConsoleControlError.displayUnavailable
+        static func sendSingleDisplay(
+            source: DeviceSource, profile: XTouchOneMIDIProfile,
+            inputID: Int32, outputID: Int32, outputIsVirtual: Bool, display: XTouchOneDisplay
+        ) throws -> (resultText: String, accepted: Bool) {
+            var session = try XTouchOneSession(
+                source: source, profile: profile, displayRate: .unlimited, outputPolicy: .write
+            )
+            try session.attach(
+                XTouchOneRoute(
+                    inputID: String(inputID), outputID: String(outputID),
+                    transportOrigin: outputIsVirtual ? .localVirtual : .physicalUSB
+                )
+            )
+            session.grantDisplay(to: .local)
+            guard case .send(let send) = try session.writeDisplay(display, origin: .local) else {
+                throw ConsoleControlError.displayUnavailable
+            }
+            guard session.preflight(send) == .permitted else {
+                throw ConsoleControlError.invalidRequest("refused by the final gate: \(session.preflight(send))")
+            }
+            let result: FeedbackAttemptResult
+            do {
+                try ConsoleMIDIOutput(destinationUniqueID: outputID, clientName: programName).write(send.bytes)
+                result = .accepted
+            } catch {
+                result = .rejected(reason: "\(error)")
+            }
+            let receipt = try session.complete(send, result: result, at: ProcessInfo.processInfo.systemUptime)
+            return ("\(receipt.fact.result)", receipt.fact.successfulSend)
         }
-        guard session.preflight(send) == .permitted else {
-            throw ConsoleControlError.invalidRequest("refused by the final gate: \(session.preflight(send))")
-        }
-        let result: FeedbackAttemptResult
-        do {
-            try ConsoleMIDIOutput(destinationUniqueID: outputID, clientName: programName).write(send.bytes)
-            result = .accepted
-        } catch {
-            result = .rejected(reason: "\(error)")
-        }
-        let receipt = try session.complete(send, result: result, at: ProcessInfo.processInfo.systemUptime)
-        return ("\(receipt.fact.result)", receipt.fact.successfulSend)
-    }
     #endif
 }
 

@@ -41,12 +41,38 @@ final class ControlBindingTests: XCTestCase {
     }
 
     func testControlAndRoleLookupsHaveIndependentFirstMatchesAndNoFallback() throws {
-        let roleFirst = try ContextBinding(elementID: "control", facetID: "facet", inputKind: .relative, targetReferenceID: "role-first")
-        let roleLater = try ContextBinding(elementID: "control", facetID: "facet", inputKind: .relative, targetReferenceID: "role-later")
-        let controlFirst = try ControlBinding(elementID: "control", facetID: "facet", targetReferenceID: "control-first")
-        let controlLater = try ControlBinding(elementID: "control", facetID: "facet", targetReferenceID: "control-later")
-        let original = BindingContext(context: try context(), entries: [roleFirst, roleLater], controlEntries: [controlFirst, controlLater])
-        let reordered = BindingContext(context: original.context, entries: original.entries, controlEntries: [controlLater, controlFirst])
+        let roleFirst = try ContextBinding(
+            elementID: "control",
+            facetID: "facet",
+            inputKind: .relative,
+            targetReferenceID: "role-first"
+        )
+        let roleLater = try ContextBinding(
+            elementID: "control",
+            facetID: "facet",
+            inputKind: .relative,
+            targetReferenceID: "role-later"
+        )
+        let controlFirst = try ControlBinding(
+            elementID: "control",
+            facetID: "facet",
+            targetReferenceID: "control-first"
+        )
+        let controlLater = try ControlBinding(
+            elementID: "control",
+            facetID: "facet",
+            targetReferenceID: "control-later"
+        )
+        let original = BindingContext(
+            context: try context(),
+            entries: [roleFirst, roleLater],
+            controlEntries: [controlFirst, controlLater]
+        )
+        let reordered = BindingContext(
+            context: original.context,
+            entries: original.entries,
+            controlEntries: [controlLater, controlFirst]
+        )
         XCTAssertEqual(original.targetForControl(elementID: "control", facetID: "facet"), "control-first")
         XCTAssertEqual(reordered.targetForControl(elementID: "control", facetID: "facet"), "control-later")
         XCTAssertEqual(original.target(elementID: "control", facetID: "facet", inputKind: .relative), "role-first")
@@ -79,8 +105,16 @@ final class ControlBindingTests: XCTestCase {
 
     func testControlBindingRejectsEachEmptyIdentifier() throws {
         for fields in [("", "facet", "target"), ("control", "", "target"), ("control", "facet", "")] {
-            XCTAssertThrowsError(try ControlBinding(elementID: fields.0, facetID: fields.1, targetReferenceID: fields.2)) {
-                XCTAssertEqual($0 as? BindingContextError, .emptyIdentifier(fields.0.isEmpty ? "elementID" : fields.1.isEmpty ? "facetID" : "targetReferenceID"))
+            XCTAssertThrowsError(try ControlBinding(
+                elementID: fields.0,
+                facetID: fields.1,
+                targetReferenceID: fields.2
+            )) {
+                XCTAssertEqual(
+                    $0 as? BindingContextError,
+                    .emptyIdentifier(fields.0.isEmpty ? "elementID" : fields.1
+                        .isEmpty ? "facetID" : "targetReferenceID")
+                )
             }
         }
     }

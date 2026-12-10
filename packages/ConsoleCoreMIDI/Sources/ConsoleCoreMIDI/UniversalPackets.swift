@@ -23,7 +23,8 @@ public enum MIDIUniversalPackets {
             statusNibble: UInt8((word >> 20) & 0xF),
             channel: UInt8((word >> 16) & 0xF),
             data1: UInt8((word >> 8) & 0x7F),
-            data2: UInt8(word & 0x7F))
+            data2: UInt8(word & 0x7F)
+        )
     }
 
     /// Encodes a MIDI 1.0 channel-voice Universal MIDI Packet word (message type 0x2).
@@ -51,25 +52,25 @@ public enum MIDIUniversalPackets {
         guard let status = message.first else { return nil }
         if status == 0xF0 {
             guard message.count >= 2, message.last == 0xF7 else { return nil }
-            let payload = Array(message[1..<(message.count - 1)])
+            let payload = Array(message[1 ..< (message.count - 1)])
             guard payload.allSatisfy({ $0 < 0x80 }) else { return nil }
             let chunks =
                 payload.isEmpty
-                ? [[]]
-                : stride(from: 0, to: payload.count, by: 6).map {
-                    Array(payload[$0..<min($0 + 6, payload.count)])
-                }
+                    ? [[]]
+                    : stride(from: 0, to: payload.count, by: 6).map {
+                        Array(payload[$0 ..< min($0 + 6, payload.count)])
+                    }
             return chunks.enumerated().flatMap { index, chunk -> [UInt32] in
                 let form: UInt32 = chunks.count == 1 ? 0 : index == 0 ? 1 : index == chunks.count - 1 ? 3 : 2
                 let bytes = chunk.map(UInt32.init) + Array(repeating: 0, count: 6 - chunk.count)
                 return [
                     0x3000_0000 | form << 20 | UInt32(chunk.count) << 16 | bytes[0] << 8 | bytes[1],
-                    bytes[2] << 24 | bytes[3] << 16 | bytes[4] << 8 | bytes[5],
+                    bytes[2] << 24 | bytes[3] << 16 | bytes[4] << 8 | bytes[5]
                 ]
             }
         }
-        guard (0x80...0xEF).contains(status), message.dropFirst().allSatisfy({ $0 < 0x80 }) else { return nil }
-        let length = (0xC0...0xDF).contains(status) ? 2 : 3
+        guard (0x80 ... 0xEF).contains(status), message.dropFirst().allSatisfy({ $0 < 0x80 }) else { return nil }
+        let length = (0xC0 ... 0xDF).contains(status) ? 2 : 3
         guard message.count == length else { return nil }
         return [0x2000_0000 | UInt32(status) << 16 | UInt32(message[1]) << 8 | (length == 3 ? UInt32(message[2]) : 0)]
     }
@@ -105,7 +106,7 @@ public enum MIDIUniversalPackets {
                         continue
                     }
                     let data = [UInt8(word >> 8 & 0x7F), UInt8(word & 0x7F)]
-                    messages.append([status] + ((0xC0...0xDF).contains(status) ? [data[0]] : data))
+                    messages.append([status] + ((0xC0 ... 0xDF).contains(status) ? [data[0]] : data))
                 case 0x3:
                     second = word
                 case 0x0, 0x1, 0x6, 0x7:

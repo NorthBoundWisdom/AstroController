@@ -20,7 +20,8 @@ public enum ConsoleReviewCLI {
             return Evaluation(
                 stdout: "",
                 stderr: "usage: \(programName) [--require-complete] <capture.jsonl>\n",
-                exitCode: 2)
+                exitCode: 2
+            )
         }
         do {
             let file = try FileHandle(forReadingFrom: URL(fileURLWithPath: paths[0]))
