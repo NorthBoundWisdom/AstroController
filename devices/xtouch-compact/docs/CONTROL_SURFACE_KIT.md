@@ -1,12 +1,14 @@
 # ControlSurfaceKit adoption
 
-Current managed commit is `8c8b58e48b3c2a8239ce882821ee3edeefb99ec7`.
-Production uses the Kit for J3 binding, context and connection and for J4
-feedback planning, preflight and receipt-scope eligibility. The host still owns
-scheduling and applies device safety policy before sending feedback.
-`configs/control_surface_kit.lock.json` and its stdlib/Git manager own acquisition;
-Swift never compiles the development checkout. SurfacePlugins remains pinned to
-`5ffbac79699505a76298172e8e6f28f7de3df88b` and remains the sole shared business-contract/quantization authority.
+In the `AstroController` monorepo, `devices/xtouch-compact` consumes the in-tree `ControlSurfaceKit`,
+`SurfacePlugins`, `ConsoleCoreMIDI`, and `ConsoleAppKit` packages under `../../packages/`, enforced by
+root `configs/check_boundaries.py` and `configs/check_host_layers.py`.
+
+Production uses `ControlSurfaceKit` for binding/context/connection, feedback planning/preflight/receipts,
+and `FeedbackRequestState` across buttons, rings, styles, and faders (`CompactState`). All device safety
+policies (A/B layer mismatch gates, 9-fader touch protection, hysteresis/reversal, manual motor recall,
+Program Change safety, and endpoint selection) remain in native `xtouch-compact` adapters. `SurfacePlugins`
+remains the sole shared business-contract and quantization authority.
 
 Production owners are now:
 

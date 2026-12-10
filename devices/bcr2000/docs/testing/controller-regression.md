@@ -1,13 +1,12 @@
 # Shared controller regression executor (H-10)
 
-The only scenario data is the locked SurfacePlugins `fixtures/controller-regression-v1.json`, SHA-256 `546fbc2a6f1d20f9e116a91558f4dd67891bfaba797b9778e85d975fe4cd3384`. `ControllerRegressionExecutorTests.swift` interprets its 30 scenarios and 78 ordered steps using real host APIs and fake devices. It never invokes another test by name. It changes no product source, control policy, original test or golden fixture.
+The only scenario data is the shared `ControlSurfaceKit` `fixtures/controller-regression-v1.json`, SHA-256 `546fbc2a6f1d20f9e116a91558f4dd67891bfaba797b9778e85d975fe4cd3384`. `ControllerRegressionExecutorTests.swift` interprets its 30 scenarios and 78 ordered steps using real host APIs and fake devices. It never invokes another test by name. It changes no product source, control policy, original test or golden fixture.
 
-The default paths are the clean managed dependency under `build/seed/SurfacePlugins`; results go to `build/h/h10/final`. During coordinated development, `BCR_H10_FIXTURE_PATH`, `BCR_H10_SCHEMA_ROOT` and `BCR_H10_REPORT_ROOT` select explicit data/checker/output paths. The exact fixture hash is checked before execution. An absent/mismatched fixture fails the test; it does not skip or learn a new oracle.
+The default paths resolve directly to the in-tree `../../packages/ControlSurfaceKit` package; results go to `build/h/h10/final`. During coordinated development, `BCR_H10_FIXTURE_PATH`, `BCR_H10_SCHEMA_ROOT` and `BCR_H10_REPORT_ROOT` select explicit data/checker/output paths. The exact fixture hash is checked before execution. An absent/mismatched fixture fails the test; it does not skip or learn a new oracle.
 
 ```sh
-python3 configs/surface_plugins_dependency.py ensure
-swift test --build-path build/swiftpm --filter ControllerRegressionExecutorTests
-python3 -B build/seed/SurfacePlugins/scripts/validate_controller_regression.py \
+swift test --scratch-path build/swiftpm --filter ControllerRegressionExecutorTests
+python3 -B ../../packages/ControlSurfaceKit/scripts/validate_controller_regression.py \
   --report build/h/h10/final/controller-regression-results.json
 ```
 

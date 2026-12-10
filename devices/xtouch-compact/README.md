@@ -14,7 +14,7 @@ from a local AI agent over MCP.
 | Area | State |
 | --- | --- |
 | Software in Mock mode | Runs end to end: panel, parameters, organization, agents, MCP, monitor, capture and offline review. Covered by deterministic tests on macOS and Linux. |
-| Controller kernel | J3 binding/context/connection uses managed ControlSurfaceKit. J4 feedback plans, authorization/preflight and receipt-scope eligibility use the managed kernel in production; device safety remains in native adapters. Scheduling is not switched. [Adoption boundary](docs/CONTROL_SURFACE_KIT.md). |
+| Controller kernel & shared layers | `CompactState` uses in-tree `ControlSurfaceKit` for binding/context/connection, feedback plans/preflight/receipts, and button/ring/style/fader `FeedbackRequestState`. `MIDI1UMPCodec` uses `ConsoleCoreMIDI` and `Theme.swift` uses `ConsoleAppKit`; all A/B layer and 9-motor touch safety gates remain in native adapters. [Adoption boundary](docs/CONTROL_SURFACE_KIT.md). |
 | Physical bring-up | **Partial.** Inputs, LEDs, rings, layer selection and a limited set of motor checks were sampled on one unit on 2026-11-12/13. Full control coverage is not signed off. |
 | Latest safety changes (U1–U18) | Software-tested only. **Not yet rechecked on hardware (未在实机复核).** |
 | MCP and configuration | Two GUI protocol versions, read-only client tools, guarded parameter/Agent tools, named configuration library and bounded macros are available. Remote permission switches default off. |
@@ -84,20 +84,21 @@ indexed in [experiment records](docs/EXPERIMENT_RECORDS.md).
 
 ## Getting started
 
+This device lives in the `AstroController` monorepo at `devices/xtouch-compact/` and references
+shared packages directly via relative paths under `../../packages/` (no lock files or fetch scripts):
+
 ```sh
-git clone https://github.com/NorthBoundWisdom/XTouchCompactDev.git
-cd XTouchCompactDev
-python3 configs/setup_local_project.py
-swift run XTouchCompactApp
+# From the monorepo root:
+python3 -B configs/workflow.py check xtouch-compact
+python3 -B configs/workflow.py app xtouch-compact
+
+# Or inside devices/xtouch-compact/:
+python3 -B configs/setup_local_project.py
+swift run --scratch-path build/swiftpm XTouchCompactApp
 ```
 
-Setup fetches the shared SurfacePlugins package at the exact commit pinned in
-`configs/surface_plugins.lock.json` into `build/dependencies/`. Direct `swift` commands verify that
-checkout and refuse a missing, dirty or wrongly pinned one; see
-[shared dependency setup](docs/SURFACE_PLUGINS.md).
-
 The app opens in **Mock** mode. Drag the faders, turn the encoders and click the buttons; they
-follow the same path as real hardware input.
+follow the same path as real hardware input. See [shared dependency notes](docs/SURFACE_PLUGINS.md).
 
 To build an app bundle and local packages:
 

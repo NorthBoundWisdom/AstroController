@@ -6,15 +6,15 @@ profiles, typed inputs, feedback, and an independent bounded journal through
 generated with `swift run surface-control-schema`; hosts package the same descriptors.
 
 Device-neutral controller regression scenarios and validators belong to
-[ControlSurfaceKit](https://github.com/NorthBoundWisdom/ControlSurfaceKit).
+[ControlSurfaceKit](../ControlSurfaceKit/README.md).
 See the [migration and ownership note](docs/controller-regression.md). The two
 libraries have no dependency on each other; hosts compose them independently.
 
 Repository layout beyond Swift targets (never referenced by any Swift target):
 
-- `clients/python/surface_control/`: the single shared Python SDK (1.3.0, standard library only)
-  for contracts 1.0/1.1/1.2/1.3, with `clients/python/tests/`. Hosts copy it from their managed
-  dependency into their SDK zip; they do not keep their own copy.
+- `clients/python/surface_control/`: the single shared Python SDK (standard library only)
+  for contracts 1.0–1.5, with `clients/python/tests/`. Hosts copy it from the in-tree shared
+  package into their SDK zip; they do not keep their own copy.
 - `clients/python/surface_conformance/`: the standard-library [live fixture checker](docs/surface-control-conformance.md),
   packaged beside the SDK; it reports pass/fail/skip and never retries a write.
 - `clients/python/surface_panel_demo/`: an optional [display-only status panel example](docs/status-panel-demo.md),
@@ -23,13 +23,11 @@ Repository layout beyond Swift targets (never referenced by any Swift target):
 - `docs/surface-control-tools.json`, `docs/surface-control-scenario.schema.json`, and `fixtures/`:
   the single source for published schemas and host scenario fixtures.
 
-Importing the SDK straight from a host's managed dependency cache (for example a host test that
-adds `build/dependencies/SurfacePlugins/clients/python` to `sys.path`) must not write bytecode:
-set `PYTHONDONTWRITEBYTECODE=1`, run `python3 -B`, or set `sys.dont_write_bytecode = True` before
-the import. A `__pycache__` directory makes the cache dirty and the host's dependency check fails.
-Importing from a delivered SDK zip writes nothing.
+When importing the Python SDK directly from `packages/SurfacePlugins/clients/python`, avoid writing
+bytecode into the working tree: set `PYTHONDONTWRITEBYTECODE=1`, run `python3 -B`, or set
+`sys.dont_write_bytecode = True`. Importing from a delivered SDK zip writes nothing.
 
-Python checks: `python3 -m unittest discover -s clients/python/tests`.
+Python checks: `python3 -B -m unittest discover -s clients/python/tests`.
 
 The test-only loopback host wakes its selector through a local socket when closing, while retaining
 its default 0.5-second service poll. Shutdown tests cover the default, a 60-second poll woken by an
@@ -40,37 +38,19 @@ there is no umbrella product. Production plugins depend on SurfacePluginContract
 Foundation-only SimulationContracts utility. Plugins never import one another.
 SurfacePluginConformance is opt-in test support and has no testing-framework dependency.
 
-Host builds commit a `configs/surface_plugins.lock.json` containing the repository URL and
-one complete 40-character commit revision. A host-owned Python stdlib + Git manager materializes
-that committed revision into `build/dependencies/SurfacePlugins`. Its Package.swift selects only
-needed products from that managed path, after read-only ownership/revision/dirty verification:
+In the AstroController monorepo, devices and mid-layer packages reference this package directly via
+relative SwiftPM paths (no cross-repo lock files or fetch scripts):
 
 ```swift
-.package(path: "build/dependencies/SurfacePlugins")
-// In the chosen host target's dependencies:
+.package(path: "../../packages/SurfacePlugins")
+// In the chosen target's dependencies:
 .product(name: "SurfacePluginContracts", package: "SurfacePlugins")
 ```
 
-The remote repository exists, but this implementation has not been pushed and `0.1.0` has not
-been published. Before publishing, obtain committed objects from the local Git checkout:
-
-```sh
-export SURFACE_PLUGINS_SOURCE=../SurfacePlugins
-python3 configs/surface_plugins_dependency.py ensure
-swift test --build-path build/swiftpm
-```
-
-These manager commands run inside a host repository. After a deliberate lock update, use its
-`update` command for an existing clean manager-owned cache. `SURFACE_PLUGINS_SOURCE` is only a
-Git fetch source: uncommitted worktree edits are never compiled. Legacy `SURFACE_PLUGINS_PATH`
-is accepted only as the same fetch-source override, not a direct dependency path. Different
-SOURCE/PATH overrides are an error. Keep local source overrides in the shell or ignored host
-build.local.json; never commit absolute paths. The hosts share manager implementation and lock
-format while each builds independently from its own managed cache. No branch/tag resolution or
-second host checkout is required. Publication remains a separate user decision.
-
-Inside this package, product independence can be checked with
-`swift build --target SurfacePluginContracts` (no plugin gets compiled).
+Run checks from the monorepo root with `python3 -B configs/workflow.py check surface-plugins` (or
+locally with `swift test --scratch-path build/swiftpm` and `python3 -B configs/check_boundaries.py`).
+Product independence can be checked with `swift build --target SurfacePluginContracts` (no plugin
+gets compiled).
 
 The host owns parameter values and validates its write policy. ParameterDefinition validates
 both constructors and JSON decoding; defaultValue is required and finite but may lie outside the range for old configurations.

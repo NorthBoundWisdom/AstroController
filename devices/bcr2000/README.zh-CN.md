@@ -10,7 +10,7 @@
 
 [English](README.md)
 
-[![CI](https://github.com/NorthBoundWisdom/BCR2000Dev/actions/workflows/ci.yml/badge.svg)](https://github.com/NorthBoundWisdom/BCR2000Dev/actions/workflows/ci.yml)
+[![CI](https://github.com/NorthBoundWisdom/AstroController/actions/workflows/ci.yml/badge.svg)](https://github.com/NorthBoundWisdom/AstroController/actions/workflows/ci.yml)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-1f2328?logo=apple)
 ![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
 ![SwiftUI + CoreMIDI](https://img.shields.io/badge/SwiftUI-CoreMIDI-0A84FF)
@@ -76,24 +76,26 @@ BCR_CAPTURE_README=1 python3 tools/mcp_integration.py --language zh-Hans --conne
 
 ## 快速开始
 
-需要 macOS 14+、Swift 6 工具链、Python 3 与 Git。
+需要 macOS 14+、Swift 6 工具链、Python 3 与 Git。本设备位于 `AstroController` 单仓 `devices/bcr2000/`，直接通过相对路径引用同仓 `../../packages/` 下的共享包（`SurfacePlugins`、`ControlSurfaceKit`、`ConsoleCoreMIDI`、`ConsoleAppKit`），无需跨仓锁文件或拉锁脚本：
 
 ```bash
-python3 configs/setup_local_project.py   # 获取并编译锁定的共享依赖，生成本机配置，启用提交钩子
-python3 configs/macos_workflow.py run    # 构建并在当前终端运行，Ctrl+C 停止
+# 从单仓根目录运行测试或启动应用
+python3 -B configs/workflow.py check bcr2000
+python3 -B configs/workflow.py app bcr2000
+
+# 或在 devices/bcr2000/ 内运行
+python3 -B configs/setup_local_project.py   # 校验本机配置与提交钩子
+python3 -B configs/macos_workflow.py run    # 构建并在当前终端运行，Ctrl+C 停止
 ```
 
 或者构建后像普通应用一样打开：
 
 ```bash
-python3 configs/macos_workflow.py build
+python3 -B configs/macos_workflow.py build
 open build/app/BCRAgentConsole.app
 ```
 
-共享业务包 `SurfacePlugins` 由 `configs/surface_plugins.lock.json` 固定到完整 commit，该提交已推送到
-HTTPS 远端。Setup 只用标准库和 Git 把它获取到 `build/seed/SurfacePlugins` 并编译；直接运行 `swift`
-命令前先执行 `python3 configs/surface_plugins_dependency.py ensure`。构建不需要 FreeCM。
-本地获取源（`SURFACE_PLUGINS_SOURCE`）、升级锁与校验规则见 [共享插件接入](docs/architecture/shared-plugins.md)。
+构建不需要 FreeCM。模块归属与边界检查见 [共享插件接入](docs/architecture/shared-plugins.md)。
 
 首次启动处于 **Mock 设备** 模式并载入中性的“默认配置”：`P1-1…P1-8` 是 8 个通用参数（0–100 %），
 `B1` 行是 Agent 1–8，`B2-8` 复位参数组，全部都可以在检查器里修改。

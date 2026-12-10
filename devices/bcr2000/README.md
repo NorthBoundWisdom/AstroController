@@ -10,7 +10,7 @@ Turn a knob to change a parameter, then send its value back to the LED ring. The
 
 [中文](README.zh-CN.md)
 
-[![CI](https://github.com/NorthBoundWisdom/BCR2000Dev/actions/workflows/ci.yml/badge.svg)](https://github.com/NorthBoundWisdom/BCR2000Dev/actions/workflows/ci.yml)
+[![CI](https://github.com/NorthBoundWisdom/AstroController/actions/workflows/ci.yml/badge.svg)](https://github.com/NorthBoundWisdom/AstroController/actions/workflows/ci.yml)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-1f2328?logo=apple)
 ![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
 ![SwiftUI + CoreMIDI](https://img.shields.io/badge/SwiftUI-CoreMIDI-0A84FF)
@@ -76,24 +76,26 @@ Accessibility and Screen Recording permissions are required. Run the two capture
 
 ## Quick start
 
-Requires macOS 14+, a Swift 6 toolchain, Python 3, and Git.
+Requires macOS 14+, a Swift 6 toolchain, Python 3, and Git. This device lives in the `AstroController` monorepo at `devices/bcr2000/` and references shared packages directly under `../../packages/` (`SurfacePlugins`, `ControlSurfaceKit`, `ConsoleCoreMIDI`, `ConsoleAppKit`) with no cross-repo lock files:
 
 ```bash
-python3 configs/setup_local_project.py   # Fetch and compile the locked shared dependency, create local config, enable commit hooks
-python3 configs/macos_workflow.py run    # Build and run in this terminal; stop with Ctrl+C
+# From the monorepo root:
+python3 -B configs/workflow.py check bcr2000
+python3 -B configs/workflow.py app bcr2000
+
+# Or inside devices/bcr2000/:
+python3 -B configs/setup_local_project.py   # Validate local config and enable commit hooks
+python3 -B configs/macos_workflow.py run    # Build and run in this terminal; stop with Ctrl+C
 ```
 
 Or build and open it like a regular app:
 
 ```bash
-python3 configs/macos_workflow.py build
+python3 -B configs/macos_workflow.py build
 open build/app/BCRAgentConsole.app
 ```
 
-The shared business package `SurfacePlugins` is pinned to a full commit in `configs/surface_plugins.lock.json`; that commit is available on the
-HTTPS remote. Setup uses only the standard library and Git to fetch it into `build/seed/SurfacePlugins` and compile it. Before running `swift`
-commands directly, run `python3 configs/surface_plugins_dependency.py ensure`. FreeCM is not required to build.
-See [shared plugin integration](docs/architecture/shared-plugins.md) for local acquisition sources (`SURFACE_PLUGINS_SOURCE`), lock upgrades, and validation rules.
+FreeCM is not required to build. See [shared plugin integration](docs/architecture/shared-plugins.md) for module ownership and boundary checks.
 
 On first launch, the app uses **Mock Device** mode and a neutral default configuration: `P1-1…P1-8` control eight generic parameters (0–100%),
 the `B1` row controls Agents 1–8, and `B2-8` resets the parameter group. All assignments can be edited in the inspector.

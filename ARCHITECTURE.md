@@ -1,6 +1,6 @@
 # AstroController 最终架构
 
-更新：2026-11-15。
+更新：2026-12-11。
 
 **本文描述整套控制器工程最终要成为的样子，不是现状，也不是某一轮的目标。** 我们朝这个方向持续重构和开发；
 每一步做到哪里，看 [TODO.md](TODO.md)。本文与 [AGENTS.md](AGENTS.md) 的规则冲突时，以 `AGENTS.md` 为准。
@@ -335,16 +335,16 @@ AstroController 是一个**控制台平台**：把任意一台控制台——虚
 判断一段逻辑该放哪边，只问一句：**第三台设备会不会原样需要它。** 会，放公共层；不会，留在设备适配。
 两台设备“看起来很像”不是合并的理由，两边都通过同一组符合性场景才是。
 
-### 9.2 已有的两台设备
+### 9.2 已有的设备
 
-| | BCR2000 | X-Touch Compact |
-|---|---|---|
-| 输入 | 32 个编码器（含顶部四组）、按键、旋钮按下 | 9 个推子（带触摸）、16 个编码器、按键、踏板 |
-| 显示 | 灯环、按键灯、四位数码管 | 灯环、按键灯 |
-| 机构运动 | 无 | 九个电机，运动后不回报位置 |
-| 层 | 顶部编码器组，设备不上报当前组 | A/B 两层，输入地址随层变化，换层带动电机 |
-| 设备事务 | 预设读写、备份、对齐、恢复（单次完整读取约 15 秒，由固件决定） | 编辑器预置与 MC 模式，尚未开发 |
-| 实体服务对设备的输出 | 灯环与按键灯，且需写入策略与显示权限同时成立 | 只有按键灯、灯环显示、灯环样式三种类型化消息；电机与换层在该进程里**表达不出来** |
+| | BCR2000 | X-Touch Compact | X-Touch One | PreSonus FaderPort v2 |
+|---|---|---|---|---|
+| 输入 | 32 个编码器（含顶部四组）、按键、旋钮按下 | 9 个推子（带触摸）、16 个编码器、按键、踏板 | 1 个推子（带触摸）、编码器、拨轮、35 个按键、脚踏 | 1 个 14-bit 推子（带触摸）、编码器、25 个按键、脚踏 |
+| 显示 | 灯环、按键灯、四位数码管 | 灯环、按键灯 | 按键灯、灯环、电平表、LCD、12 位七段数码管 | 单色背光按键灯、8 个 RGB 背光按键 |
+| 机构运动 | 无 | 九个电机，运动后不回报位置 | 一个电机，运动后不回报位置 | 一个电机，运动后不回报位置 |
+| 层/模式 | 顶部编码器组，设备不上报当前组 | A/B 两层，输入地址随层变化，换层带动电机 | 四种固定 MIDI 模式（`Midi`/`MidiRel`/`CChg`/`CChgRel`） | `Native`（Studio One 原生）与 `MCU` 固定通道 1 模式 |
+| 设备事务 | 预设读写、备份、对齐、恢复（单次完整读取约 15 秒，由固件决定） | 编辑器预置与 MC 模式，尚未开发 | 仅单通道/模式选择，无预设写入 | 仅模式选择，无预设写入 |
+| 实体服务对设备的输出 | 灯环与按键灯，且需写入策略与显示权限同时成立 | 只有按键灯、灯环显示、灯环样式三种类型化消息；电机与换层在该进程里**表达不出来** | 仅按键灯、灯环、电平表；CC 70 电机命令在实体服务中**表达不出来** | 仅按键灯；14-bit Pitch Bend 电机命令在实体服务中**表达不出来** |
 
 推子对无界面服务只是输入；电机只属于图形应用，由在场的操作者显式驱动。
 服务不知道也不改变设备所在的层：按收到的地址如实上报，层由操作者在设备上切换。
@@ -430,17 +430,19 @@ AstroController 是一个**控制台平台**：把任意一台控制台——虚
 
 ### 13.1 仓库与依赖
 
-| 仓库 | 内容 | 依赖 |
+本平台采用单一仓库、多 Swift Package 隔离结构（`NorthBoundWisdom/AstroController`），全部共享包与设备统一在 `configs/manifest.json` 注册，由 `configs/check_boundaries.py` 在每次提交和 CI 中强制守卫依赖方向：
+
+| 路径 | 层级与职责 | 允许依赖 |
 |---|---|---|
-| `SurfacePlugins` | 业务能力（5.4） | 无 |
-| `ControlSurfaceKit` | 控制器内核（5.3） | 无 |
-| 每台设备一个宿主仓库（`BCR2000Dev`、`XTouchCompactDev`、……） | 设备适配、产品壳、交付脚本 | 上面两个 |
-| 本工作区（只跟踪文档） | 规则、架构、计划、交接与审查记录、交付索引 | — |
+| `packages/SurfacePlugins/` | 基础层：业务能力、插件、控制合同、SDK 与 fixture（5.4） | 无 |
+| `packages/ControlSurfaceKit/` | 基础层：设备无关的控制器内核（5.3） | 无 |
+| `packages/ConsoleCoreMIDI/` | 中层：跨平台 UMP 编解码、端点匹配、自动连接与 CoreMIDI I/O | 无 |
+| `packages/ConsoleCapture/` | 中层：通用 MIDI 帧化、JSONL 录制、离线审阅与电机输出审计 | 无 |
+| `packages/ConsoleAppKit/` | 中层：跨平台 `ConsoleWorkspace` 与 macOS SwiftUI 通用控制台外壳 | 基础层、`ConsoleCoreMIDI`、`ConsoleCapture` |
+| `packages/ConsoleSurfaceHost/` | 中层：统一 MCP stdio、HardwareRuntime、Review/Monitor/JSON 会话 CLI | 基础层与上述中层包 |
+| `devices/<id>/` | 设备层：`bcr2000`、`xtouch-compact`、`xtouch-one`、`faderport` 及后续新设备 | 同仓 `packages/*`（相对路径），严禁设备间互依 |
 
-`SurfacePlugins` 与 `ControlSurfaceKit` 互不依赖；两个宿主互不依赖。宿主通过**锁文件**固定共享库的远端地址和完整提交，
-构建前由脚本取得并校验，未提交的改动不会被编译。
-
-推送有固定顺序：**共享库先推并通过 CI → 宿主升锁 → 宿主推送**。宿主的锁永远不指向远端取不到的提交。
+`SurfacePlugins` 与 `ControlSurfaceKit` 互不依赖；任何 `packages/*` 严禁反向依赖 `devices/*`；任何两台设备之间严禁互相依赖。跨仓锁文件与 Git 拉锁脚本已退役，CI 按变更路径筛选受影响目标并在 300 秒预算门内并行验证。
 
 ### 13.2 验证
 
@@ -570,7 +572,7 @@ RobimPipe 是第一个消费方，也是需求的来源：平台只为消费方�
 |---|---|
 | 规则与裁定 | [AGENTS.md](AGENTS.md) |
 | 现状与后续计划 | [TODO.md](TODO.md) |
-| 合同全文、交付与版本约定 | `SurfacePlugins/docs/surface-control.md`、`surface-control-delivery.md`、`versioning.md` |
+| 合同全文、交付与版本约定 | `packages/SurfacePlugins/docs/surface-control.md`、`surface-control-delivery.md`、`versioning.md` |
 | 架构备忘（概念区分、回归场景库 T01–T30） | [reports/ARCH_MEMO_CONTROL_SURFACE_2026-11-14.md](reports/ARCH_MEMO_CONTROL_SURFACE_2026-11-14.md) |
 | 中性设备词汇的纸面验证 | [archive/HARDWARE_CONTRACT_DRAFT.md](archive/HARDWARE_CONTRACT_DRAFT.md) |
 | 实机记录、审查记录 | `reports/FV.md`、`reports/REVIEW.md` |

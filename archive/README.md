@@ -32,3 +32,7 @@
 - [reports/O/](reports/O/) 原样保存已结轮的 A/B/C/K 交接、监督汇总与独立总审。`reports/` 同名入口用于下一轮。
 - O-3 交付后，累计差异底稿 [J_CONT_DELIVERY_CHANGES.md](reports/J/J_CONT_DELIVERY_CHANGES.md) 已原样移入 J 轮归档。
 - [reports/W/](reports/W/) 原样保存 W 轮收口的 A/B/C/K 交接与监督记录。独立总审继续见 [reports/W_AUDIT.md](../reports/W_AUDIT.md)。
+
+## 2026-12-10 Monorepo 全量重构归档
+
+- [REFACTOR_PROMPT_2026-12-10.md](REFACTOR_PROMPT_2026-12-10.md) 保存单仓化后的 Phase 0–5 架构重构任务书（已完成并归档；对应提交 `683c259` 至 `e07da99`）。

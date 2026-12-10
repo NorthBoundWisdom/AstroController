@@ -1,36 +1,17 @@
 # Shared business plugins
 
-SurfacePlugins is the sole authorized shared business-logic dependency. The two
-controller hosts have no source dependency on each other. The committed
-`configs/surface_plugins.lock.json` fixes the remote URL and exact Git commit.
-SwiftPM only consumes the clean detached checkout at
-`build/dependencies/SurfacePlugins`; it never selects a sibling working tree.
+`SurfacePlugins` is the sole authorized shared business-logic package. In the `AstroController`
+monorepo, `devices/xtouch-compact` references `../../packages/SurfacePlugins` directly via SwiftPM
+(no cross-repo lock files or fetch scripts), and all device packages remain strictly isolated from
+each other (enforced by root `configs/check_boundaries.py`).
 
-Prepare the dependency before direct Swift commands:
-
-```sh
-python3 configs/surface_plugins_dependency.py ensure
-swift test --build-path build/swiftpm --jobs 2
-```
-
-The normal setup/build/test/package workflow calls the same manager after loading
-ignored `build.local.json`. It uses Python's standard library and Git, with no
-FreeCM runtime or checkout dependency. A direct Swift invocation performs a
-read-only cache verification and refuses dirty or incorrectly pinned sources.
-
-Until the locked commit has been published, use an existing local Git repository
-as the acquisition source:
+Run tests from the monorepo root or inside `devices/xtouch-compact/`:
 
 ```sh
-SURFACE_PLUGINS_SOURCE=../SurfacePlugins python3 configs/surface_plugins_dependency.py ensure
+python3 -B configs/workflow.py check xtouch-compact
+# Or inside devices/xtouch-compact/:
+swift test --scratch-path build/swiftpm
 ```
-
-This fetches the **committed locked SHA**, including when that repository's HEAD
-has moved or its working files are dirty. It never compiles those working files.
-`SURFACE_PLUGINS_PATH` is a legacy acquisition alias; conflicting aliases fail.
-A missing commit, unavailable remote, unmanaged cache, dirty cache, or incorrect
-revision fails visibly. An intentional lock upgrade uses `update` explicitly;
-it replaces only a clean checkout previously owned by this manager.
 
 Saved X-TOUCH COMPACT version-1 parameter files retain `isSwitch`, numeric `step`
 (including zero), and explicit `defaultValue`. The configuration adapter translates

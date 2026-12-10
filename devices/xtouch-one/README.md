@@ -6,25 +6,25 @@ AstroController 的 Behringer X-Touch One 设备适配器，使用 ControlSurfac
 
 ## 构建与测试
 
-使用 Swift 6、Python 3 和 Git。最低 macOS 版本为 14，CI 也在 Linux 上运行。
+使用 Swift 6、Python 3 和 Git。最低 macOS 版本为 14，CI 也在 Linux 上运行。本设备位于 AstroController 单仓 `devices/xtouch-one/`，直接通过相对路径引用同仓 `packages/` 中的公共包（无需跨仓锁文件或拉锁脚本）：
 
 ```sh
-python3 -B configs/control_surface_kit_dependency.py ensure
-python3 -B configs/surface_plugins_dependency.py ensure
+# 从单仓根目录运行完整测试与集成校验
+python3 -B configs/workflow.py check xtouch-one
+
+# 或在 devices/xtouch-one/ 内直接运行
 swift test --scratch-path build/swiftpm
 ```
 
-`ensure` 从锁指定的 Git remote 获取完整 SHA，并将干净检出物化到 `build/dependencies/` 下。`CONTROL_SURFACE_KIT_SOURCE`、`SURFACE_PLUGINS_SOURCE` 可指定含该提交的本地 Git 仓库作为获取源。修改锁后用 `update` 显式替换原受管检出。SurfacePlugins 的锁与 XTouchCompactDev 相同。
-
-| 目标 | 内容 | 平台 |
+| 目标 / 公共包 | 内容 | 平台 |
 |---|---|---|
 | `XTouchOneAdapter` | 编解码、能力声明、分帧、覆盖统计、会话 | macOS、Linux |
-| `XTouchOneSurface` | 接到 SurfacePlugins 控制合同的实体 surface | macOS、Linux |
-| `XTouchOneCapture`、`xtouch-one-review` | 录制文件格式与离线审查 | macOS、Linux |
-| `XTouchOneCoreMIDI`、`xtouch-one-monitor` | 数据包编解码（全平台）、CoreMIDI 端点与监听命令（仅 macOS） | 见左 |
-| `xtouch-one-surface` | 标准输入输出上的 MCP 模拟与实体 Surface 服务 | 模拟 macOS、Linux；实体 macOS |
-| `XTouchOnePanel` | 面板布局、七段字形、应用背后的控制台状态 | macOS、Linux |
-| `XTouchOneApp` | SwiftUI 面板应用 | 仅 macOS |
+| `XTouchOneSurface` | 接到 SurfacePlugins 控制合同的实体与模拟 surface | macOS、Linux |
+| `XTouchOneCapture`、`xtouch-one-review` | 设备捕获规格（复用 `ConsoleCapture` 与 `ConsoleSurfaceHost`） | macOS、Linux |
+| `xtouch-one-monitor` | 端点列出、监听、录制与 JSON 会话 CLI（复用 `ConsoleCoreMIDI`、`ConsoleSurfaceHost`） | 仅 macOS |
+| `xtouch-one-surface` | 标准输入输出上的 MCP 模拟与实体 Surface 服务（复用 `ConsoleSurfaceHost`） | 模拟 macOS、Linux；实体 macOS |
+| `XTouchOnePanel` | 面板布局、七段字形、应用背后的控制台状态（复用 `ConsoleWorkspace`） | macOS、Linux |
+| `XTouchOneApp` | SwiftUI 面板应用（复用 `ConsoleAppKit` 外壳） | 仅 macOS |
 | `XTouchOneSimulator` | 按文档独立实现的设备模型，供测试和应用的模拟来源使用 | macOS、Linux |
 
 ## FreeCM
@@ -33,7 +33,7 @@ swift test --scratch-path build/swiftpm
 
 | 动作 | 变体 | 命令 | 结果 |
 |---|---|---|---|
-| Config | Local macOS Swift / Linux Swift | `python3 -B configs/setup_local_project.py` | 物化两个锁定的依赖，校验命令清单和 Swift 包，成功后写 `build/configured.json` |
+| Config | Local macOS Swift / Linux Swift | `python3 -B configs/setup_local_project.py` | 校验命令清单与 Swift 包配置，成功后写 `build/configured.json` |
 | Build | Debug（缺省）、Release | `python3 -B configs/workflow.py build` | 全部库和命令行，产物在 `build/swiftpm/` |
 | Build | Panel App Bundle（仅 macOS） | `python3 -B configs/workflow.py app --bundle-only` | `build/app/XTouchOneApp.app`，ad-hoc 签名 |
 | Run | Panel App（macOS 缺省） | `python3 -B configs/workflow.py app` | 构建、打包并在终端里运行面板应用，Ctrl+C 结束。启动时是模拟设备，不打开任何 MIDI 端点 |
@@ -44,7 +44,7 @@ swift test --scratch-path build/swiftpm
 
 **Package → Universal ZIP and DMG** 会调用 `python3 -B configs/package_release.py --architecture universal`，在 `build/deliveries/` 生成 ZIP、DMG、构建记录及 SHA-256。它复用锁定 Kit 的打包工具，检查二进制架构、签名和包外离线启动。签名类型为本地 ad-hoc。FreeCM 的构建和测试入口只使用隔离模拟。配置输入变化后面板显示 **Needs Config**，重新执行 Config 即可。
 
-`configs/source_root_workflow.py` 提供插件的初始化与更新入口（`--initrepo`、`--update`，都执行同一个配置），`--initlock` 报告两份锁文件，`--cleanbuild [--dry-run]` 只删除 `build/configured.json`、`build/swiftpm` 和 `build/app`，保留 `build/dependencies`。`configs/_vendor/` 是来自 XTouchCompactDev 的清单校验器（MIT，来源见其中的 `UPSTREAM.json`），不需要 FreeCM 检出，Swift 目标不使用它。无界面校验：`python3 -B configs/validate_repo_commands.py`。
+`configs/source_root_workflow.py` 提供插件的初始化与更新入口（`--initrepo`、`--update`），`--cleanbuild [--dry-run]` 仅删除 `build/configured.json`、`build/swiftpm` 和 `build/app`。清单校验器由根目录 `configs/_vendor/freecm/` 统一提供，本目录的 `configs/validate_repo_commands.py` 委托至根目录执行，Swift 目标不使用它。无界面校验：`python3 -B configs/validate_repo_commands.py`。
 
 ## 离线适配器
 
@@ -167,7 +167,7 @@ build/swiftpm/debug/xtouch-one-surface --mode MidiRel --write --agent-sim --robo
 
 macOS 实体入口使用 `--hardware-input <id>`，默认只读并声明来源 `hardware`。如需实体显示，可加 `--write --hardware-output <id>`。两个端点须属于同一台 X-Touch One，掉线后恢复输入观察，重新写入须启动一个显式授权的会话。实体服务只表达按钮灯、灯环和电平表反馈，输入事件仅来自所选设备。直接写入间隔至少 20 ms。
 
-CoreMIDI 回环测试只使用测试自己创建的虚拟端点，缺省跳过，用 `XTOUCH_ONE_COREMIDI_TESTS=1` 开启。
+CoreMIDI 回环测试只使用测试自己创建的虚拟端点，缺省跳过，可通过 `python3 -B configs/workflow.py test --coremidi-loopback`（内部以 `CONSOLE_COREMIDI_TESTS=1` 运行 `ConsoleCoreMIDITests`）开启。
 
 ## 模拟设备
 

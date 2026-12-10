@@ -1,8 +1,8 @@
 # 共享远程工具与旧 Provider 兼容
 
-BCR 使用的共享插件版本见[仓库依赖锁](../../configs/surface_plugins.lock.json)。
-准确 inputSchema/outputSchema 从各宿主 `tools/list` 发现，完整typed合同随共享依赖的
-`build/seed/SurfacePlugins/docs/remote-tools.md` 提供。所有新输出Schema为object，兼容当前和2025-11-25 MCP。
+BCR 在单仓内直接引用 [SurfacePlugins](../../../../packages/SurfacePlugins/README.md)。
+准确 inputSchema/outputSchema 从各宿主 `tools/list` 发现，完整 typed 合同随同仓
+`packages/SurfacePlugins/docs/remote-tools.md` 提供。所有新输出 Schema 为 object，兼容当前和 2025-11-25 MCP。
 
 ## 一份状态、一个事件游标
 
