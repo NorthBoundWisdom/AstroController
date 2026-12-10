@@ -67,7 +67,7 @@
       "origin_repo": "NorthBoundWisdom/XTouchCompactDev",
       "origin_commit": "56c7ddd",
       "platforms": ["macos", "linux"],
-      "depends_on": ["surface-plugins", "control-surface-kit"],
+      "depends_on": ["surface-plugins", "control-surface-kit", "console-coremidi", "console-appkit"],
       "app_command": ["python3", "-B", "configs/macos_workflow.py", "run"],
       "extra_checks": []
     },

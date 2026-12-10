@@ -35,6 +35,7 @@ PURE_IMPORTS = {
     },
     "device": {
         "Foundation",
+        "ConsoleCoreMIDI",
         "SurfacePluginContracts",
         "SurfaceControlContracts",
         "SurfaceDeviceContracts",

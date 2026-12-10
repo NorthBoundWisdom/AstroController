@@ -1,6 +1,40 @@
 /// Converts between MIDI 1.0 byte messages and the Universal MIDI Packet words CoreMIDI exchanges.
 /// Pure values, so the same code is tested on every platform.
 public enum MIDIUniversalPackets {
+    /// Decoded MIDI 1.0 channel-voice fields from one Universal MIDI Packet word (message type 0x2).
+    public struct ChannelVoiceMessage: Equatable, Sendable {
+        public let statusNibble: UInt8
+        public let channel: UInt8
+        public let data1: UInt8
+        public let data2: UInt8
+
+        public init(statusNibble: UInt8, channel: UInt8, data1: UInt8, data2: UInt8) {
+            self.statusNibble = statusNibble
+            self.channel = channel
+            self.data1 = data1
+            self.data2 = data2
+        }
+    }
+
+    /// Decodes a MIDI 1.0 channel-voice Universal MIDI Packet word (message type 0x2).
+    public static func decodeChannelVoice(_ word: UInt32) -> ChannelVoiceMessage? {
+        guard (word >> 28) & 0xF == 0x2 else { return nil }
+        return ChannelVoiceMessage(
+            statusNibble: UInt8((word >> 20) & 0xF),
+            channel: UInt8((word >> 16) & 0xF),
+            data1: UInt8((word >> 8) & 0x7F),
+            data2: UInt8(word & 0x7F))
+    }
+
+    /// Encodes a MIDI 1.0 channel-voice Universal MIDI Packet word (message type 0x2).
+    public static func channelVoiceWord(
+        statusNibble: UInt8, channel: UInt8, data1: UInt8, data2: UInt8, group: UInt8 = 0
+    ) -> UInt32 {
+        precondition(group < 16, "MIDI group out of range")
+        return (0x2 << 28) | (UInt32(group) << 24) | (UInt32(statusNibble & 0xF) << 20)
+            | (UInt32(channel & 0xF) << 16) | (UInt32(data1 & 0x7F) << 8) | UInt32(data2 & 0x7F)
+    }
+
     /// Words for one complete channel message or System Exclusive message on group 0.
     public static func words(for message: [UInt8]) -> [UInt32]? {
         guard let status = message.first else { return nil }
