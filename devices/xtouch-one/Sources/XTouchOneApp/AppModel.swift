@@ -4,7 +4,7 @@ import SurfacePluginContracts
 import Observation
 import SurfaceFeedbackPlanning
 import XTouchOneAdapter
-import XTouchOneCoreMIDI
+import ConsoleCoreMIDI
 import XTouchOnePanel
 
 /// What the inspector shows. Keys are identified by their address.
@@ -54,8 +54,8 @@ final class AppModel {
     private(set) var allowRecall = false
     private(set) var autoConnect = false
     private(set) var autoConnectPaused = false
-    private(set) var sources: [XTouchOneMIDIEndpoint] = []
-    private(set) var destinations: [XTouchOneMIDIEndpoint] = []
+    private(set) var sources: [ConsoleMIDIEndpoint] = []
+    private(set) var destinations: [ConsoleMIDIEndpoint] = []
     private(set) var lastError: String?
     private(set) var configurationLibrary: [String: XTouchOneConfiguration] = [:]
     private(set) var storageError: String?
@@ -85,10 +85,10 @@ final class AppModel {
     var assignment = "Pn"
     var counter = " 42 2 1  1"
 
-    @ObservationIgnored private var input: XTouchOneMIDIInput?
-    @ObservationIgnored private var output: XTouchOneMIDIOutput?
+    @ObservationIgnored private var input: ConsoleMIDIInput?
+    @ObservationIgnored private var output: ConsoleMIDIOutput?
     @ObservationIgnored private var connectionID: UUID?
-    @ObservationIgnored private var setupObserver: XTouchOneMIDISetupObserver?
+    @ObservationIgnored private var setupObserver: ConsoleMIDISetupObserver?
     @ObservationIgnored private var lastAutomaticProbe = -Double.infinity
     @ObservationIgnored private let midiAccess: Bool
 
@@ -199,12 +199,12 @@ final class AppModel {
     func refreshEndpoints() {
         guard midiAccess else { return }
         if setupObserver == nil {
-            setupObserver = try? XTouchOneMIDISetupObserver(clientName: "XTouchOneApp Catalogue") { [weak self] in
+            setupObserver = try? ConsoleMIDISetupObserver(clientName: "XTouchOneApp Catalogue") { [weak self] in
                 DispatchQueue.main.async { [weak self] in self?.catalogueChanged() }
             }
         }
-        sources = XTouchOneMIDIEndpoint.all(.source)
-        destinations = XTouchOneMIDIEndpoint.all(.destination)
+        sources = ConsoleMIDIEndpoint.all(.source)
+        destinations = ConsoleMIDIEndpoint.all(.destination)
     }
 
     private func catalogueChanged() {
@@ -231,8 +231,8 @@ final class AppModel {
         else { return }
         lastAutomaticProbe = now
         refreshEndpoints()
-        let candidates = sources.filter { $0.isXTouchOne && !$0.isOffline }.map(\.uniqueID)
-        guard let selected = XTouchOneAutoConnection.selectInput(preferred: sourceID, online: candidates) else {
+        let candidates = sources.filter { $0.matches(MIDIDeviceMatcher(manufacturer: "Behringer", models: ["X-Touch One"])) && !$0.isOffline }.map(\.uniqueID)
+        guard let selected = MIDIAutoConnection.selectInput(preferred: sourceID, online: candidates) else {
             return
         }
         if link == .mock { configure(link: .hardware, allowWrite: false, allowRecall: false) }
@@ -261,7 +261,7 @@ final class AppModel {
                 inputID: String(source.uniqueID),
                 outputID: destination.map { String($0.uniqueID) } ?? "not-selected",
                 transportOrigin: source.isVirtual ? .localVirtual : .physicalUSB)
-            input = try XTouchOneMIDIInput(
+            input = try ConsoleMIDIInput(
                 sourceUniqueID: source.uniqueID, clientName: "XTouchOneApp",
                 receive: { [weak self] message in
                     DispatchQueue.main.async { [weak self] in
@@ -276,7 +276,7 @@ final class AppModel {
                     }
                 })
             if allowWrite, let destination {
-                output = try XTouchOneMIDIOutput(destinationUniqueID: destination.uniqueID, clientName: "XTouchOneApp")
+                output = try ConsoleMIDIOutput(destinationUniqueID: destination.uniqueID, clientName: "XTouchOneApp")
             }
             try console.attach(route, at: now)
             connectionID = id

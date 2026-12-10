@@ -1,7 +1,7 @@
 import Foundation
 
-public enum FaderPortCaptureInspection: Sendable {
-    case native(FaderPortCapture, FaderPortCaptureReview)
+public enum ConsoleCaptureInspection<Spec: ConsoleCaptureDeviceSpec>: Sendable {
+    case native(ConsoleCapture<Spec>, ConsoleCaptureReview<Spec>)
     case compatibleSummary(device: String, inputCount: Int, outputCount: Int)
 
     private struct ForeignLine: Decodable {
@@ -12,7 +12,7 @@ public enum FaderPortCaptureInspection: Sendable {
     }
 
     public init(jsonLines text: String) throws {
-        guard text.utf8.count <= FaderPortCapture.maximumBytes else { throw FaderPortCaptureError.tooLarge }
+        guard text.utf8.count <= ConsoleCapture<Spec>.maximumBytes else { throw ConsoleCaptureError.tooLarge }
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
             .enumerated().filter { !$0.element.allSatisfy(\.isWhitespace) }
         let decoder = JSONDecoder()
@@ -23,15 +23,15 @@ public enum FaderPortCaptureInspection: Sendable {
             var inputs = 0, outputs = 0
             for (index, line) in lines.dropFirst() {
                 guard let event = try? decoder.decode(ForeignLine.self, from: Data(line.utf8)) else {
-                    throw FaderPortCaptureError.invalidRecord(line: index + 1)
+                    throw ConsoleCaptureError.invalidRecord(line: index + 1)
                 }
                 if event.direction == "IN" { inputs += 1 }
                 if event.direction == "OUT" { outputs += 1 }
             }
             self = .compatibleSummary(device: model, inputCount: inputs, outputCount: outputs)
         } else {
-            let capture = try FaderPortCapture(jsonLines: text)
-            self = .native(capture, try FaderPortCaptureReview(capture))
+            let capture = try ConsoleCapture<Spec>(jsonLines: text)
+            self = .native(capture, try ConsoleCaptureReview<Spec>(capture))
         }
     }
 

@@ -2,7 +2,7 @@
 import Darwin
 import Dispatch
 import FaderPortAdapter
-import FaderPortCoreMIDI
+import ConsoleCoreMIDI
 import FaderPortPanel
 import FaderPortSurface
 import Foundation
@@ -15,8 +15,8 @@ final class HardwareRuntime {
     private var surface: FaderPortHardwareSurface
     private let outputID: Int32?
     private let outputDeviceID: Int32?
-    private var monitor: FaderPortMIDISourceMonitor?
-    private var output: FaderPortMIDIOutput?
+    private var monitor: ConsoleMIDISourceMonitor?
+    private var output: ConsoleMIDIOutput?
     private var lastWriteAt: Double?
     private(set) var error: (any Error)?
 
@@ -24,12 +24,12 @@ final class HardwareRuntime {
         self.outputID = outputID
         if let outputID {
             guard
-                let endpoint = FaderPortMIDIEndpoint.all(.destination).first(where: {
-                    $0.uniqueID == outputID && !$0.isOffline && $0.isFaderPort
+                let endpoint = ConsoleMIDIEndpoint.all(.destination).first(where: {
+                    $0.uniqueID == outputID && !$0.isOffline && $0.matches(MIDIDeviceMatcher(manufacturer: "PreSonus", models: ["PreSonus FP2", "FaderPort"]))
                 }), let owner = endpoint.deviceID
             else { throw ControlContractError("invalid_argument") }
             outputDeviceID = owner
-            output = try FaderPortMIDIOutput(destinationUniqueID: outputID, clientName: "faderport-surface")
+            output = try ConsoleMIDIOutput(destinationUniqueID: outputID, clientName: "faderport-surface")
         } else {
             outputDeviceID = nil
         }
@@ -38,7 +38,7 @@ final class HardwareRuntime {
             instanceID: UUID().uuidString, epoch: UUID().uuidString, profile: profile,
             displayRate: FaderPortConsole.hardwareDisplayRate, outputPolicy: outputID == nil ? .observe : .write,
             hardwareWriterID: "hardware.input", remoteWriterID: "hardware.stdio")
-        monitor = try FaderPortMIDISourceMonitor(sourceUniqueID: inputID, clientName: "faderport-surface") {
+        monitor = try ConsoleMIDISourceMonitor(sourceUniqueID: inputID, clientName: "faderport-surface") {
             [weak self] event in
             self?.receive(event)
         }
@@ -46,11 +46,11 @@ final class HardwareRuntime {
 
     private var now: Double { ProcessInfo.processInfo.systemUptime }
 
-    private func receive(_ event: FaderPortMIDISourceMonitor.Event) {
+    private func receive(_ event: ConsoleMIDISourceMonitor.Event) {
         do {
             switch event {
             case .connected(let endpoint):
-                guard endpoint.isFaderPort, let owner = endpoint.deviceID,
+                guard endpoint.matches(MIDIDeviceMatcher(manufacturer: "PreSonus", models: ["PreSonus FP2", "FaderPort"])), let owner = endpoint.deviceID,
                     outputDeviceID == nil || outputDeviceID == owner
                 else { throw ControlContractError("invalid_argument") }
                 let route = try FaderPortRoute(

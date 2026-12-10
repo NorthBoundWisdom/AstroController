@@ -1,13 +1,14 @@
+import ConsoleCoreMIDI
 import Testing
-import XTouchOneCoreMIDI
 
 struct UniversalPacketTests {
-    typealias Packets = XTouchOneUniversalPackets
+    typealias Packets = MIDIUniversalPackets
 
     @Test func channelMessagesUseOneWord() {
         #expect(Packets.words(for: [0xB3, 70, 127]) == [0x20B3_467F])
         #expect(Packets.words(for: [0x90, 110, 0]) == [0x2090_6E00])
         #expect(Packets.words(for: [0xC1, 5]) == [0x20C1_0500])
+        #expect(Packets.words(for: [0xE0, 0x7F, 0x7F]) == [0x20E0_7F7F])
         for invalid: [UInt8] in [
             [], [0x90, 1], [0x90, 1, 2, 3], [0x90, 0x80, 0], [0x10, 1, 2], [0xF8], [0xF0, 1], [0xF0, 0x80, 0xF7],
         ] {

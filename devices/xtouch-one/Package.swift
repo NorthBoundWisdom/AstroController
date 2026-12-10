@@ -20,8 +20,6 @@ let package = Package(
         // the app uses it for its mock link and to draw what was sent.
         .library(name: "XTouchOneSurface", targets: ["XTouchOneSurface"]),
         .library(name: "XTouchOneCapture", targets: ["XTouchOneCapture"]),
-        // The endpoint classes exist only where CoreMIDI does; the packet codec builds everywhere.
-        .library(name: "XTouchOneCoreMIDI", targets: ["XTouchOneCoreMIDI"]),
         .executable(name: "xtouch-one-review", targets: ["xtouch-one-review"]),
         .executable(name: "xtouch-one-monitor", targets: ["xtouch-one-monitor"]),
         .executable(name: "xtouch-one-surface", targets: ["xtouch-one-surface"]),
@@ -33,12 +31,16 @@ let package = Package(
     dependencies: [
         .package(path: "../../packages/ControlSurfaceKit"),
         .package(path: "../../packages/SurfacePlugins"),
+        .package(path: "../../packages/ConsoleCoreMIDI"),
+        .package(path: "../../packages/ConsoleCapture"),
     ],
     targets: [
         .target(name: "XTouchOneAdapter", dependencies: kit),
         .testTarget(name: "XTouchOneAdapterTests", dependencies: ["XTouchOneAdapter"] + kit),
         .target(name: "XTouchOneSimulator", dependencies: ["XTouchOneAdapter"]),
-        .target(name: "XTouchOneCapture", dependencies: ["XTouchOneAdapter"]),
+        .target(
+            name: "XTouchOneCapture",
+            dependencies: ["XTouchOneAdapter", .product(name: "ConsoleCapture", package: "ConsoleCapture")]),
         .target(
             name: "XTouchOneSurface",
             dependencies: ["XTouchOneAdapter", "XTouchOnePanel", "XTouchOneCapture"] + kit + contracts),
@@ -57,21 +59,26 @@ let package = Package(
         .executableTarget(
             name: "XTouchOneApp",
             dependencies: [
-                "XTouchOneAdapter", "XTouchOnePanel", "XTouchOneCoreMIDI", "XTouchOneSimulator",
-                "XTouchOneCapture", .product(name: "AgentPlugin", package: "SurfacePlugins"),
+                "XTouchOneAdapter", "XTouchOnePanel", "XTouchOneSimulator", "XTouchOneCapture",
+                .product(name: "ConsoleCoreMIDI", package: "ConsoleCoreMIDI"),
+                .product(name: "ConsoleCapture", package: "ConsoleCapture"),
+                .product(name: "AgentPlugin", package: "SurfacePlugins"),
                 .product(name: "ExampleParameterSets", package: "SurfacePlugins"),
                 .product(name: "RobotPlugin", package: "SurfacePlugins"),
             ] + kit + contracts),
-        .target(name: "XTouchOneCoreMIDI"),
         .executableTarget(
             name: "xtouch-one-monitor",
-            dependencies: ["XTouchOneAdapter", "XTouchOneCapture", "XTouchOneCoreMIDI", "XTouchOnePanel"] + kit),
-        .testTarget(name: "XTouchOneCoreMIDITests", dependencies: ["XTouchOneCoreMIDI"]),
+            dependencies: [
+                "XTouchOneAdapter", "XTouchOneCapture", "XTouchOnePanel",
+                .product(name: "ConsoleCoreMIDI", package: "ConsoleCoreMIDI"),
+                .product(name: "ConsoleCapture", package: "ConsoleCapture"),
+            ] + kit),
         .executableTarget(name: "xtouch-one-review", dependencies: ["XTouchOneCapture"]),
         .executableTarget(
             name: "xtouch-one-surface",
             dependencies: [
-                "XTouchOneAdapter", "XTouchOneSurface", "XTouchOnePanel", "XTouchOneCoreMIDI",
+                "XTouchOneAdapter", "XTouchOneSurface", "XTouchOnePanel",
+                .product(name: "ConsoleCoreMIDI", package: "ConsoleCoreMIDI"),
                 .product(name: "RemoteToolContracts", package: "SurfacePlugins"),
                 .product(name: "AgentPlugin", package: "SurfacePlugins"),
                 .product(name: "AgentRemoteBinding", package: "SurfacePlugins"),

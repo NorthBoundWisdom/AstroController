@@ -1,6 +1,6 @@
 #if os(macOS)
 import FaderPortAdapter
-import FaderPortCoreMIDI
+import ConsoleCoreMIDI
 import SwiftUI
 
 /// Always-visible mode strip: which device, and whether output is armed.
@@ -236,7 +236,7 @@ struct ConnectionSettingsView: View {
         .onAppear { model.refreshEndpoints() }
     }
 
-    private static func name(_ endpoint: FaderPortMIDIEndpoint) -> String {
+    private static func name(_ endpoint: ConsoleMIDIEndpoint) -> String {
         endpoint.name + (endpoint.isVirtual ? "（虚拟）" : "") + (endpoint.isOffline ? "（离线）" : "")
     }
 }

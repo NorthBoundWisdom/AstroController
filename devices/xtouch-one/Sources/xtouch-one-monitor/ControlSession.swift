@@ -5,7 +5,7 @@ import SurfaceDeviceContracts
 import SurfaceFeedbackPlanning
 import XTouchOneAdapter
 import XTouchOneCapture
-import XTouchOneCoreMIDI
+import ConsoleCoreMIDI
 import XTouchOnePanel
 
 enum ControlError: Error, CustomStringConvertible {
@@ -129,8 +129,8 @@ private final class ControlSession {
     private let outputID: Int32?
     private let outputDeviceID: Int32?
     private let allowRecall: Bool
-    private var monitor: XTouchOneMIDISourceMonitor?
-    private var output: XTouchOneMIDIOutput?
+    private var monitor: ConsoleMIDISourceMonitor?
+    private var output: ConsoleMIDIOutput?
     private var eventError: (any Error)?
     private let start = ProcessInfo.processInfo.systemUptime
     private var stopped = false
@@ -141,8 +141,8 @@ private final class ControlSession {
         self.outputID = outputID
         if let outputID {
             guard
-                let endpoint = XTouchOneMIDIEndpoint.all(.destination).first(where: {
-                    $0.uniqueID == outputID && !$0.isOffline && $0.isXTouchOne
+                let endpoint = ConsoleMIDIEndpoint.all(.destination).first(where: {
+                    $0.uniqueID == outputID && !$0.isOffline && $0.matches(MIDIDeviceMatcher(manufacturer: "Behringer", models: ["X-Touch One"]))
                 }), let deviceID = endpoint.deviceID
             else {
                 throw ControlError.invalidArguments("--output requires an online X-Touch One destination")
@@ -158,10 +158,10 @@ private final class ControlSession {
             outputPolicy: mock || outputID != nil ? .write : .observe,
             mechanismPolicy: allowRecall ? .localRecall : .disabled, demoLinks: false)
         if let outputID {
-            output = try XTouchOneMIDIOutput(destinationUniqueID: outputID, clientName: "xtouch-one-session")
+            output = try ConsoleMIDIOutput(destinationUniqueID: outputID, clientName: "xtouch-one-session")
         }
         if let inputID {
-            monitor = try XTouchOneMIDISourceMonitor(sourceUniqueID: inputID, clientName: "xtouch-one-session") {
+            monitor = try ConsoleMIDISourceMonitor(sourceUniqueID: inputID, clientName: "xtouch-one-session") {
                 [weak self] in self?.receive($0)
             }
         }
@@ -172,11 +172,11 @@ private final class ControlSession {
         console.link == .mock || (output?.isCurrent == true && monitor?.isCurrent == true)
     }
 
-    private func receive(_ event: XTouchOneMIDISourceMonitor.Event) {
+    private func receive(_ event: ConsoleMIDISourceMonitor.Event) {
         do {
             switch event {
             case .connected(let endpoint):
-                guard endpoint.isXTouchOne, let deviceID = endpoint.deviceID else {
+                guard endpoint.matches(MIDIDeviceMatcher(manufacturer: "Behringer", models: ["X-Touch One"])), let deviceID = endpoint.deviceID else {
                     throw ControlError.invalidArguments("hardware sessions require an X-Touch One input source")
                 }
                 guard outputDeviceID == nil || outputDeviceID == deviceID else {

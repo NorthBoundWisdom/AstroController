@@ -1,6 +1,6 @@
 /// Converts between MIDI 1.0 byte messages and the Universal MIDI Packet words CoreMIDI exchanges.
 /// Pure values, so the same code is tested on every platform.
-public enum FaderPortUniversalPackets {
+public enum MIDIUniversalPackets {
     /// Words for one complete channel message or System Exclusive message on group 0.
     public static func words(for message: [UInt8]) -> [UInt32]? {
         guard let status = message.first else { return nil }

@@ -4,7 +4,7 @@ import Foundation
 import Darwin
 import FaderPortAdapter
 import FaderPortCapture
-import FaderPortCoreMIDI
+import ConsoleCoreMIDI
 import SurfaceDeviceContracts
 import SurfaceFeedbackPlanning
 
@@ -77,11 +77,11 @@ struct Selection {
     }
 }
 
-func endpoint(_ options: [String: String], _ name: String, _ direction: FaderPortMIDIEndpoint.Direction)
-    -> FaderPortMIDIEndpoint
+func endpoint(_ options: [String: String], _ name: String, _ direction: ConsoleMIDIEndpoint.Direction)
+    -> ConsoleMIDIEndpoint
 {
     let id = endpointID(options, name)
-    guard let found = FaderPortMIDIEndpoint.all(direction).first(where: { $0.uniqueID == id && !$0.isOffline }) else {
+    guard let found = ConsoleMIDIEndpoint.all(direction).first(where: { $0.uniqueID == id && !$0.isOffline }) else {
         fail("\(name) must be the unique id of an online \(direction.rawValue); see `faderport-monitor list`")
     }
     return found
@@ -108,15 +108,15 @@ func hex(_ bytes: [UInt8]) -> String {
 
 func listJSON() throws {
     let endpoints = [
-        "sources": FaderPortMIDIEndpoint.all(.source), "destinations": FaderPortMIDIEndpoint.all(.destination),
+        "sources": ConsoleMIDIEndpoint.all(.source), "destinations": ConsoleMIDIEndpoint.all(.destination),
     ]
     print(try FaderPortCapture.line(endpoints))
 }
 
 func list() {
-    for direction in [FaderPortMIDIEndpoint.Direction.source, .destination] {
+    for direction in [ConsoleMIDIEndpoint.Direction.source, .destination] {
         print("\(direction.rawValue)s:")
-        for item in FaderPortMIDIEndpoint.all(direction) {
+        for item in ConsoleMIDIEndpoint.all(direction) {
             let details = [item.manufacturer, item.model].compactMap { $0 }.filter { !$0.isEmpty }.joined(
                 separator: " ")
             print(
@@ -143,7 +143,7 @@ final class Recorder {
         try file.write(contentsOf: Data((FaderPortCapture.line(record) + "\n").utf8))
     }
 
-    func receive(_ event: FaderPortMIDISourceMonitor.Event, at: Double) throws {
+    func receive(_ event: ConsoleMIDISourceMonitor.Event, at: Double) throws {
         switch event {
         case .connected(let endpoint):
             let route = try FaderPortRoute(
@@ -169,7 +169,7 @@ final class Recorder {
 @MainActor
 func runMonitor(
     inputID: Int32, seconds: Double?,
-    receive: @escaping (Double, FaderPortMIDISourceMonitor.Event) throws -> Void
+    receive: @escaping (Double, ConsoleMIDISourceMonitor.Event) throws -> Void
 ) throws -> Double {
     let start = ProcessInfo.processInfo.systemUptime
     let deadline = seconds.map { start + $0 } ?? .infinity
@@ -182,7 +182,7 @@ func runMonitor(
 
     var eventError: (any Error)?
     print("waiting for MIDI input [\(inputID)]; nothing is sent. Press Ctrl-C to finish.")
-    let monitor = try FaderPortMIDISourceMonitor(sourceUniqueID: inputID, clientName: "faderport-monitor") { event in
+    let monitor = try ConsoleMIDISourceMonitor(sourceUniqueID: inputID, clientName: "faderport-monitor") { event in
         let now = ProcessInfo.processInfo.systemUptime
         guard now < deadline, !stopped.isSet, eventError == nil else { return }
         do { try receive(now - start, event) } catch { eventError = error }
@@ -240,7 +240,7 @@ func record(_ arguments: [String]) throws {
     let selection = Selection(options)
     let inputID = endpointID(options, "--input")
     let seconds = duration(options)
-    let input = FaderPortMIDIEndpoint.all(.source).first { $0.uniqueID == inputID }
+    let input = ConsoleMIDIEndpoint.all(.source).first { $0.uniqueID == inputID }
     let descriptor = open(path, O_WRONLY | O_CREAT | O_EXCL, 0o666)
     guard descriptor >= 0 else {
         if errno == EEXIST { fail("\(path) already exists; captures are never overwritten") }
@@ -322,7 +322,7 @@ func show(_ arguments: [String]) throws {
     guard session.preflight(send) == .permitted else { fail("refused by the final gate: \(session.preflight(send))") }
     let result: FeedbackAttemptResult
     do {
-        try FaderPortMIDIOutput(destinationUniqueID: output.uniqueID, clientName: "faderport-monitor").write(
+        try ConsoleMIDIOutput(destinationUniqueID: output.uniqueID, clientName: "faderport-monitor").write(
             send.bytes)
         result = .accepted
     } catch {

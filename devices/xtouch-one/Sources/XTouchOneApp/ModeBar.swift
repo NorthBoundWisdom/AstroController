@@ -1,7 +1,7 @@
 #if os(macOS)
 import SwiftUI
 import XTouchOneAdapter
-import XTouchOneCoreMIDI
+import ConsoleCoreMIDI
 
 /// Always-visible mode strip: which device, and whether output is armed.
 struct ModeBar: View {
@@ -240,7 +240,7 @@ struct ConnectionSettingsView: View {
         .onAppear { model.refreshEndpoints() }
     }
 
-    private static func name(_ endpoint: XTouchOneMIDIEndpoint) -> String {
+    private static func name(_ endpoint: ConsoleMIDIEndpoint) -> String {
         endpoint.name + (endpoint.isVirtual ? "（虚拟）" : "") + (endpoint.isOffline ? "（离线）" : "")
     }
 }

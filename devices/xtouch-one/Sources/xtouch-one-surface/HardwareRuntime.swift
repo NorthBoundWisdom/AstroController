@@ -5,7 +5,7 @@ import Foundation
 import SurfaceControlContracts
 import SurfacePluginContracts
 import XTouchOneAdapter
-import XTouchOneCoreMIDI
+import ConsoleCoreMIDI
 import XTouchOnePanel
 import XTouchOneSurface
 
@@ -15,8 +15,8 @@ final class HardwareRuntime {
     private var surface: XTouchOneHardwareSurface
     private let outputID: Int32?
     private let outputDeviceID: Int32?
-    private var monitor: XTouchOneMIDISourceMonitor?
-    private var output: XTouchOneMIDIOutput?
+    private var monitor: ConsoleMIDISourceMonitor?
+    private var output: ConsoleMIDIOutput?
     private var lastWriteAt: Double?
     private(set) var error: (any Error)?
 
@@ -24,12 +24,12 @@ final class HardwareRuntime {
         self.outputID = outputID
         if let outputID {
             guard
-                let endpoint = XTouchOneMIDIEndpoint.all(.destination).first(where: {
-                    $0.uniqueID == outputID && !$0.isOffline && $0.isXTouchOne
+                let endpoint = ConsoleMIDIEndpoint.all(.destination).first(where: {
+                    $0.uniqueID == outputID && !$0.isOffline && $0.matches(MIDIDeviceMatcher(manufacturer: "Behringer", models: ["X-Touch One"]))
                 }), let owner = endpoint.deviceID
             else { throw ControlContractError("invalid_argument") }
             outputDeviceID = owner
-            output = try XTouchOneMIDIOutput(destinationUniqueID: outputID, clientName: "xtouch-one-surface")
+            output = try ConsoleMIDIOutput(destinationUniqueID: outputID, clientName: "xtouch-one-surface")
         } else {
             outputDeviceID = nil
         }
@@ -38,7 +38,7 @@ final class HardwareRuntime {
             instanceID: UUID().uuidString, epoch: UUID().uuidString, profile: profile,
             displayRate: XTouchOneConsole.hardwareDisplayRate, outputPolicy: outputID == nil ? .observe : .write,
             hardwareWriterID: "hardware.input", remoteWriterID: "hardware.stdio")
-        monitor = try XTouchOneMIDISourceMonitor(sourceUniqueID: inputID, clientName: "xtouch-one-surface") {
+        monitor = try ConsoleMIDISourceMonitor(sourceUniqueID: inputID, clientName: "xtouch-one-surface") {
             [weak self] event in
             self?.receive(event)
         }
@@ -46,11 +46,11 @@ final class HardwareRuntime {
 
     private var now: Double { ProcessInfo.processInfo.systemUptime }
 
-    private func receive(_ event: XTouchOneMIDISourceMonitor.Event) {
+    private func receive(_ event: ConsoleMIDISourceMonitor.Event) {
         do {
             switch event {
             case .connected(let endpoint):
-                guard endpoint.isXTouchOne, let owner = endpoint.deviceID,
+                guard endpoint.matches(MIDIDeviceMatcher(manufacturer: "Behringer", models: ["X-Touch One"])), let owner = endpoint.deviceID,
                     outputDeviceID == nil || outputDeviceID == owner
                 else { throw ControlContractError("invalid_argument") }
                 let route = try XTouchOneRoute(

@@ -103,9 +103,13 @@ def main() -> int:
     if args.action == "test":
         environment = dict(os.environ)
         if args.coremidi_loopback:
-            environment["XTOUCH_ONE_COREMIDI_TESTS"] = "1"
+            environment["CONSOLE_COREMIDI_TESTS"] = "1"
+            coremidi = ROOT.parents[1] / "packages" / "ConsoleCoreMIDI"
+            rc = subprocess.run(["swift", "test", *SCRATCH], cwd=coremidi, env=environment).returncode
+            if rc:
+                return rc
         else:
-            environment.pop("XTOUCH_ONE_COREMIDI_TESTS", None)
+            environment.pop("CONSOLE_COREMIDI_TESTS", None)
         return swift("test", *SCRATCH, environment=environment)
     arguments = args.arguments
     if args.usage and args.product == "xtouch-one-surface" and not arguments:

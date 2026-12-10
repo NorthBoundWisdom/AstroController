@@ -1,6 +1,6 @@
 #if os(macOS)
 import FaderPortAdapter
-import FaderPortCoreMIDI
+import ConsoleCoreMIDI
 import FaderPortPanel
 import Foundation
 import Observation
@@ -54,8 +54,8 @@ final class AppModel {
     private(set) var allowRecall = false
     private(set) var autoConnect = false
     private(set) var autoConnectPaused = false
-    private(set) var sources: [FaderPortMIDIEndpoint] = []
-    private(set) var destinations: [FaderPortMIDIEndpoint] = []
+    private(set) var sources: [ConsoleMIDIEndpoint] = []
+    private(set) var destinations: [ConsoleMIDIEndpoint] = []
     private(set) var lastError: String?
     private(set) var configurationLibrary: [String: FaderPortConfiguration] = [:]
     private(set) var storageError: String?
@@ -81,10 +81,10 @@ final class AppModel {
         }
     }
 
-    @ObservationIgnored private var input: FaderPortMIDIInput?
-    @ObservationIgnored private var output: FaderPortMIDIOutput?
+    @ObservationIgnored private var input: ConsoleMIDIInput?
+    @ObservationIgnored private var output: ConsoleMIDIOutput?
     @ObservationIgnored private var connectionID: UUID?
-    @ObservationIgnored private var setupObserver: FaderPortMIDISetupObserver?
+    @ObservationIgnored private var setupObserver: ConsoleMIDISetupObserver?
     @ObservationIgnored private var lastAutomaticProbe = -Double.infinity
     @ObservationIgnored private let midiAccess: Bool
 
@@ -194,12 +194,12 @@ final class AppModel {
     func refreshEndpoints() {
         guard midiAccess else { return }
         if setupObserver == nil {
-            setupObserver = try? FaderPortMIDISetupObserver(clientName: "FaderPortApp Catalogue") { [weak self] in
+            setupObserver = try? ConsoleMIDISetupObserver(clientName: "FaderPortApp Catalogue") { [weak self] in
                 DispatchQueue.main.async { [weak self] in self?.catalogueChanged() }
             }
         }
-        sources = FaderPortMIDIEndpoint.all(.source)
-        destinations = FaderPortMIDIEndpoint.all(.destination)
+        sources = ConsoleMIDIEndpoint.all(.source)
+        destinations = ConsoleMIDIEndpoint.all(.destination)
     }
 
     private func catalogueChanged() {
@@ -226,8 +226,8 @@ final class AppModel {
         else { return }
         lastAutomaticProbe = now
         refreshEndpoints()
-        let candidates = sources.filter { $0.isFaderPort && !$0.isOffline }.map(\.uniqueID)
-        guard let selected = FaderPortAutoConnection.selectInput(preferred: sourceID, online: candidates) else {
+        let candidates = sources.filter { $0.matches(MIDIDeviceMatcher(manufacturer: "PreSonus", models: ["PreSonus FP2", "FaderPort"])) && !$0.isOffline }.map(\.uniqueID)
+        guard let selected = MIDIAutoConnection.selectInput(preferred: sourceID, online: candidates) else {
             return
         }
         if link == .mock { configure(link: .hardware, allowWrite: false, allowRecall: false) }
@@ -235,7 +235,7 @@ final class AppModel {
         if destinationID == nil,
             let sourceDeviceID = sources.first(where: { $0.uniqueID == selected })?.deviceID,
             let matchingDestination = destinations.first(where: {
-                $0.isFaderPort && !$0.isOffline && $0.deviceID == sourceDeviceID
+                $0.matches(MIDIDeviceMatcher(manufacturer: "PreSonus", models: ["PreSonus FP2", "FaderPort"])) && !$0.isOffline && $0.deviceID == sourceDeviceID
             })
         {
             destinationID = matchingDestination.uniqueID
@@ -264,7 +264,7 @@ final class AppModel {
                 inputID: String(source.uniqueID),
                 outputID: destination.map { String($0.uniqueID) } ?? "not-selected",
                 transportOrigin: source.isVirtual ? .localVirtual : .physicalUSB)
-            input = try FaderPortMIDIInput(
+            input = try ConsoleMIDIInput(
                 sourceUniqueID: source.uniqueID, clientName: "FaderPortApp",
                 receive: { [weak self] message in
                     DispatchQueue.main.async { [weak self] in
@@ -279,7 +279,7 @@ final class AppModel {
                     }
                 })
             if allowWrite, let destination {
-                output = try FaderPortMIDIOutput(destinationUniqueID: destination.uniqueID, clientName: "FaderPortApp")
+                output = try ConsoleMIDIOutput(destinationUniqueID: destination.uniqueID, clientName: "FaderPortApp")
             }
             try console.attach(route, at: now)
             connectionID = id

@@ -1,7 +1,6 @@
-import FaderPortAdapter
 import Foundation
 
-public enum FaderPortCaptureError: Error, Equatable, Sendable {
+public enum ConsoleCaptureError: Error, Equatable, Sendable {
     case empty
     case tooLarge
     case invalidHeader(String)
@@ -9,13 +8,43 @@ public enum FaderPortCaptureError: Error, Equatable, Sendable {
     case invalidRecord(line: Int)
 }
 
-/// The first line of a capture file. Mode and channel are what the operator selected on the device.
-public struct FaderPortCaptureHeader: Codable, Equatable, Sendable {
-    public static let format = "faderport-capture"
-    public static let version = 1
+/// Device-specific coverage collector for offline capture review.
+public protocol ConsoleCaptureCoverage: Equatable, Sendable {
+    var required: [String] { get }
+    var missing: [String] { get }
+    var otherChannels: Set<UInt8> { get }
+    var unrecognized: [[UInt8]] { get }
+    var unrecognizedCount: Int { get }
+    mutating func beginGeneration()
+    mutating func record(_ message: [UInt8])
+}
 
-    public var format = Self.format
-    public var version = Self.version
+/// Minimal device knowledge required to parse, validate, and review a JSONL capture.
+public protocol ConsoleCaptureDeviceSpec: Sendable {
+    associatedtype Profile: Equatable & Sendable
+    associatedtype Coverage: ConsoleCaptureCoverage
+
+    static var format: String { get }
+    static func makeProfile(mode: String, channel: UInt8) throws -> Profile
+    static func makeCoverage(profile: Profile) -> Coverage
+    static func isMotorOutput(_ message: [UInt8]) -> Bool
+}
+
+public enum ConsoleCaptureJSONL {
+    public static func line<Value: Encodable>(_ value: Value) throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return String(decoding: try encoder.encode(value), as: UTF8.self)
+    }
+}
+
+/// The first line of a capture file. Mode and channel are what the operator selected on the device.
+public struct ConsoleCaptureHeader<Spec: ConsoleCaptureDeviceSpec>: Codable, Equatable, Sendable {
+    public static var format: String { Spec.format }
+    public static var version: Int { 1 }
+
+    public var format: String
+    public var version: Int
     public var mode: String
     public var channel: UInt8
     public var source: String
@@ -25,10 +54,12 @@ public struct FaderPortCaptureHeader: Codable, Equatable, Sendable {
     public var note: String?
 
     public init(
-        mode: FaderPortMIDIMode, channel: UInt8 = 1, source: String, inputID: String? = nil,
+        mode: String, channel: UInt8, source: String, inputID: String? = nil,
         inputName: String? = nil, firmware: String? = nil, note: String? = nil
     ) {
-        self.mode = mode.rawValue
+        self.format = Spec.format
+        self.version = Self.version
+        self.mode = mode
         self.channel = channel
         self.source = source
         self.inputID = inputID
@@ -37,22 +68,19 @@ public struct FaderPortCaptureHeader: Codable, Equatable, Sendable {
         self.note = note
     }
 
-    public func profile() throws -> FaderPortMIDIProfile {
-        guard format == Self.format, version == Self.version else {
-            throw FaderPortCaptureError.invalidHeader("unsupported format or version")
+    public func profile() throws -> Spec.Profile {
+        guard format == Spec.format, version == Self.version else {
+            throw ConsoleCaptureError.invalidHeader("unsupported format or version")
         }
-        guard let mode = FaderPortMIDIMode(rawValue: mode) else { throw FaderPortCaptureError.invalidHeader("mode") }
         guard source == "hardware" || source == "simulation" else {
-            throw FaderPortCaptureError.invalidHeader("source")
+            throw ConsoleCaptureError.invalidHeader("source")
         }
-        do { return try FaderPortMIDIProfile(mode: mode, channel: channel) } catch {
-            throw FaderPortCaptureError.invalidHeader("channel")
-        }
+        return try Spec.makeProfile(mode: mode, channel: channel)
     }
 }
 
 /// One later line: either raw bytes in one direction or a connection event.
-public struct FaderPortCaptureRecord: Codable, Equatable, Sendable {
+public struct ConsoleCaptureRecord: Codable, Equatable, Sendable {
     public enum Content: Equatable, Sendable {
         case input([UInt8])
         case output([UInt8])
@@ -124,38 +152,36 @@ public struct FaderPortCaptureRecord: Codable, Equatable, Sendable {
 }
 
 /// A capture as JSON Lines: one header line, then one record per line. Reading and writing touch no files.
-public struct FaderPortCapture: Equatable, Sendable {
-    public static let maximumBytes = 64 * 1024 * 1024
+public struct ConsoleCapture<Spec: ConsoleCaptureDeviceSpec>: Equatable, Sendable {
+    public static var maximumBytes: Int { 64 * 1024 * 1024 }
 
-    public let header: FaderPortCaptureHeader
-    public let records: [FaderPortCaptureRecord]
+    public let header: ConsoleCaptureHeader<Spec>
+    public let records: [ConsoleCaptureRecord]
 
-    public init(header: FaderPortCaptureHeader, records: [FaderPortCaptureRecord]) {
+    public init(header: ConsoleCaptureHeader<Spec>, records: [ConsoleCaptureRecord]) {
         self.header = header
         self.records = records
     }
 
     public init(jsonLines text: String) throws {
-        guard text.utf8.count <= Self.maximumBytes else { throw FaderPortCaptureError.tooLarge }
+        guard text.utf8.count <= Self.maximumBytes else { throw ConsoleCaptureError.tooLarge }
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
             .enumerated().filter { !$0.element.allSatisfy(\.isWhitespace) }
-        guard let first = lines.first else { throw FaderPortCaptureError.empty }
+        guard let first = lines.first else { throw ConsoleCaptureError.empty }
         let decoder = JSONDecoder()
-        do { header = try decoder.decode(FaderPortCaptureHeader.self, from: Data(first.element.utf8)) } catch {
-            throw FaderPortCaptureError.invalidHeader("not a capture header")
+        do { header = try decoder.decode(ConsoleCaptureHeader<Spec>.self, from: Data(first.element.utf8)) } catch {
+            throw ConsoleCaptureError.invalidHeader("not a capture header")
         }
         _ = try header.profile()
         records = try lines.dropFirst().map { index, line in
-            do { return try decoder.decode(FaderPortCaptureRecord.self, from: Data(line.utf8)) } catch {
-                throw FaderPortCaptureError.invalidRecord(line: index + 1)
+            do { return try decoder.decode(ConsoleCaptureRecord.self, from: Data(line.utf8)) } catch {
+                throw ConsoleCaptureError.invalidRecord(line: index + 1)
             }
         }
     }
 
     public static func line<Value: Encodable>(_ value: Value) throws -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        return String(decoding: try encoder.encode(value), as: UTF8.self)
+        try ConsoleCaptureJSONL.line(value)
     }
 
     public func jsonLines() throws -> String {
