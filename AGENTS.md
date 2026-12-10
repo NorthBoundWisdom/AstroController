@@ -1,6 +1,6 @@
 # AstroController 工作区指导
 
-更新：2026-12-11（Monorepo 单仓化与 Phase 0–5 全量重构完成）。监督维护。[完整归档](reports/AGENTS_ARCHIVE_2026-11-13.md)非现行规则；索引省略的技术细则仍按归档同编号执行，历史排期/授权不延续，新决定优先。
+更新：2026-12-11（全仓已迁移至 Qt6 C++20 + Qt Quick/QML + GeoControls + FreeCM 跨平台单仓，下线 Swift/SwiftUI）。监督维护。[完整归档](reports/AGENTS_ARCHIVE_2026-11-13.md)非现行规则；索引省略的技术细则仍按归档同编号执行，历史排期/授权不延续，新决定优先。
 
 ## 目标与边界
 
@@ -8,23 +8,24 @@
 
 不变的边界：通用合同在供应方、业务映射在消费侧；来源显式区分simulation与hardware，模拟不冒充实体，远程不能注入实体输入、不能让机构运动；不连接真实执行器（真实底盘/机器人需执行端独立安全评审）。Pipe五子仓永久只读，仅其根ASTROCONTROLLER_{TODO,ISSUES,DEV_GUIDE}.md可写，不改PLAN/TODO/子仓文件/pin。Pipe根目录是文档仓库PipeRoot（公司GitLab flash/projects/PipeRoot，master；Mac与现场机robimpipe1共用一套历史，规则见其REPOSITORIES.md），由Pipe监督随轮提交推送；本工作区写其根文件后不在该仓库提交，除非用户当次要求。
 
-## 工作区（Monorepo 单仓结构）
+## 工作区（Qt6 + C++20 Monorepo 单仓结构）
 
-当前仓库（`NorthBoundWisdom/AstroController`，分支 `main`）已将共享包与全部硬件宿主整合为单一 Monorepo，所有包和设备统一在 `configs/manifest.json` 注册，使用根目录 `.github/workflows/ci.yml` 的单任务全仓编译与 `configs/check_boundaries.py` 架构护栏。
+当前仓库（`NorthBoundWisdom/AstroController`，分支 `main`）已全面迁移至 **C++20 + Qt 6.8+/6.12 + Qt Quick/QML + `NorthBoundWisdom/GeoControls`**，由 FreeCM（`configs/freecm.commands.jsonc` + `configs/qt_workflow.py` + `configs/dependencies.json`）统一管理，使用根目录 `CMakeLists.txt`、`.github/workflows/ci.yml` 的单任务全仓编译与 `configs/check_boundaries.py` 架构护栏。
 
 |路径|内容/职责|
 |---|---|
-|packages/SurfacePlugins/|共享业务合同、四业务插件、SDK 与场景 fixture（Foundation-only，支持 Linux）|
-|packages/ControlSurfaceKit/|确定性控制器内核（设备无关公共层，支持 Linux）|
-|packages/ConsoleCoreMIDI/|跨平台 UMP 编解码、端点匹配、自动连接与 CoreMIDI I/O 封装（支持 macOS + Linux）|
-|packages/ConsoleCapture/|通用 MIDI 帧化、JSONL 录制、审阅与电机输出审计（支持 macOS + Linux）|
-|packages/ConsoleAppKit/|跨平台 `ConsoleWorkspace` 与 macOS SwiftUI 通用控制台外壳（支持 macOS + Linux）|
-|packages/ConsoleSurfaceHost/|统一 MCP stdio 服务、HardwareRuntime、Capture Review CLI 与 Monitor/JSON Control Session（支持 macOS + Linux）|
-|devices/bcr2000/|Behringer BCR2000 宿主、GUI 与 Provider|
-|devices/xtouch-compact/|Behringer X-Touch Compact 宿主、模拟器与硬件服务|
-|devices/xtouch-one/|Behringer X-Touch One 适配、面板与服务|
-|devices/faderport/|PreSonus FaderPort v2 适配、面板与服务|
-|configs/|统一注册表 `manifest.json`、工作流 `workflow.py`、边界守卫 `check_boundaries.py`、CI 选择器 `select_ci_targets.py`、新设备脚手架 `new_device.py`、全仓格式化 `format_repo.py`、公共校验/mtime 脚本与唯一一份 `_vendor/freecm/`|
+|src/SurfacePlugins/|共享业务合同、1.3/1.4 控制会话、安全门与四业务插件（仅依赖 `Qt6::Core`）|
+|src/ControlSurfaceKit/|确定性控制器内核（仅依赖 `Qt6::Core`，零业务依赖）|
+|src/ConsoleMIDI/|跨平台 UMP 编解码、端点匹配、自动连接与原生 MIDI 后端（CoreMIDI / ALSA / WinMM + 虚拟环回）|
+|src/ConsoleCapture/|通用 MIDI 帧化、JSONL 录制、审阅与电机输出审计|
+|src/ConsoleWorkspace/|绑定、宏（≤64 步）、场景、撤销重做与 JSON 持久化|
+|src/ConsoleSurfaceHost/|设备无关 MCP 2025-11-25 stdio 服务、ReviewCLI 与 Monitor/JSON 会话|
+|src/Devices/{FaderPort,XTouchOne,XTouchCompact,BCR2000}/|四台完全隔离的硬件协议、安全门与模拟器（禁止互相依赖）|
+|src/ConsoleUI/ & apps/AstroControllerQt/|GeoControls + Qt Quick/QML 跨平台桌面控制台与四台硬件交互面板|
+|apps/cli/|无头 CLI：`astro-surface`、`astro-monitor`、`astro-review`|
+|packages/{SurfacePlugins,ControlSurfaceKit}/|冻结的跨语言业务合同、JSON fixtures 与 Python SDK（原样保留）|
+|devices/{bcr2000,xtouch-compact,xtouch-one,faderport}/|各硬件型号的历史设计基线、预设与参考文档（原样保留）|
+|configs/|FreeCM 清单 `freecm.commands.jsonc`、工作流 `qt_workflow.py`、依赖锁 `dependencies.json`/`dependencies.py`、边界守卫 `check_boundaries.py`、格式化 `format_repo.py` 与唯一一份 `_vendor/freecm/`|
 |deliveries/|冻结交付件（本地未追踪二进制）；仅跟踪 `INDEX.json` 库存|
 |prompts/|只放现行任务书|
 |reports/|交接报告、监督 REVIEW 及签收|
@@ -34,11 +35,11 @@
 
 ## 单仓协作与依赖边界
 
-- **单一仓库与统一构建**：所有 `devices/*` 直接通过相对路径（`../../packages/...`）引用同仓 `packages/`，不再使用跨仓 `*.lock.json`、Git 拉锁脚本或嵌套 `.github/workflows/`。
-- **架构红线自动化检查**：每次提交前须通过 `python3 -B configs/check_boundaries.py` 与 `python3 -B configs/workflow.py check <受影响目标>`；严禁设备间互依、严禁 `packages/` 反向依赖 `devices/`、严禁残留锁文件与重复 `_vendor/freecm/`。
-- **根目录 FreeCM**：`configs/freecm.commands.jsonc` 与各设备 `configs/freecm.commands.jsonc` 共用根目录唯一一份 `configs/_vendor/freecm/`。用法见 [FREECM.md](FREECM.md)。
+- **单一仓库与统一构建**：全仓由根 `CMakeLists.txt` 与 `configs/qt_workflow.py` 编排；第三方 UI 库 `NorthBoundWisdom/GeoControls` 由 `configs/dependencies.json` 精确 commit 锁定并由 `configs/dependencies.py` 物化至忽略目录 `build/dependencies/GeoControls`（CMake 配置期零网络 I/O）。
+- **架构红线自动化检查**：每次提交前须通过 `python3 -B configs/check_boundaries.py` 与 `python3 -B configs/qt_workflow.py test --configuration Release`；严禁设备间互依、严禁 `ControlSurfaceKit` 与 `SurfacePlugins` 互依、严禁公共层反向依赖 `src/Devices/` 或 `src/ConsoleUI/`、严禁残留锁文件与重复 `_vendor/freecm/`。
+- **根目录 FreeCM**：`configs/freecm.commands.jsonc`（v2，macOS/Linux/Windows）共用根目录唯一一份 `configs/_vendor/freecm/`。用法见 [FREECM.md](FREECM.md)。
 - **禁止破坏未追踪产物**：禁止在根执行 `git clean -fdx`、`git reset --hard`、`git checkout -- .`、`git stash -u` 等会删除 `deliveries/` 或 `references/` 的破坏性命令；不修改 `deliveries/` 中已冻结的交付件目录与 `references/`。
-- **推送与 CI**：`main` 分支采用 Conventional Commit 单步小提交，推送后用 `gh` 核对精确 SHA 的 `Build`（`Full Monorepo Build`）结果；本地提交前运行 `python3 -B configs/check_boundaries.py` 与 `python3 -B configs/workflow.py check <受影响目标>`。tag/Release 仍须用户当次决定；`main` 推送非发布。
+- **推送与 CI**：`main` 分支采用 Conventional Commit 单步小提交，推送后用 `gh` 核对精确 SHA 的 `Build`（`Full Monorepo Build`）结果；tag/Release 仍须用户当次决定；`main` 推送非发布。
 - 提交前确认不含凭据、token、绝对路径以外的个人信息；发现已提交的敏感内容时停下报告，不自行改写历史。
 
 ## 现行规则

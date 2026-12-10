@@ -3,28 +3,104 @@
   "commands": {
     "config": [
       {
-        "id": "macos-all",
-        "label": "All Projects (macOS)",
-        "description": "Validate all shared Swift packages and hardware console packages",
+        "id": "mac-qt",
+        "label": "macOS Qt6 (Ninja)",
+        "description": "Materialize GeoControls and configure the AstroController Qt6 CMake build on macOS",
         "command": "python3",
-        "args": ["-B", "configs/workspace_workflow.py", "config"],
-        "platforms": ["darwin"],
+        "args": [
+          "-B",
+          "configs/qt_workflow.py",
+          "config",
+          "--configuration",
+          "Release"
+        ],
+        "platforms": [
+          "darwin"
+        ],
         "default": true,
-        "defaults": {"build": "all-debug", "run": "faderport"},
+        "defaults": {
+          "build": "mac-qt",
+          "test": "mac-qt-test",
+          "run": "mac-faderport",
+          "package": "mac-qt-zip"
+        },
         "readiness": {
           "inputs": [
-            "configs/manifest.json",
-            "configs/workspace_workflow.py",
-            "packages/SurfacePlugins/Package.swift",
-            "packages/ControlSurfaceKit/Package.swift",
-            "packages/ConsoleCoreMIDI/Package.swift",
-            "packages/ConsoleCapture/Package.swift",
-            "packages/ConsoleAppKit/Package.swift",
-            "packages/ConsoleSurfaceHost/Package.swift",
-            "devices/bcr2000/Package.swift",
-            "devices/xtouch-compact/Package.swift",
-            "devices/xtouch-one/Package.swift",
-            "devices/faderport/Package.swift"
+            "CMakeLists.txt",
+            "cmake/GeoControls.cmake",
+            "cmake/PlatformMIDI.cmake",
+            "configs/dependencies.json",
+            "configs/qt_workflow.py"
+          ],
+          "outputs": [
+            "build/freecm-configured"
+          ]
+        }
+      },
+      {
+        "id": "linux-qt",
+        "label": "Linux Qt6 (Ninja)",
+        "description": "Materialize GeoControls and configure the AstroController Qt6 CMake build on Linux",
+        "command": "python3",
+        "args": [
+          "-B",
+          "configs/qt_workflow.py",
+          "config",
+          "--configuration",
+          "Release"
+        ],
+        "platforms": [
+          "linux"
+        ],
+        "default": true,
+        "defaults": {
+          "build": "linux-qt",
+          "test": "linux-qt-test",
+          "run": "linux-faderport",
+          "package": "linux-qt-zip"
+        },
+        "readiness": {
+          "inputs": [
+            "CMakeLists.txt",
+            "cmake/GeoControls.cmake",
+            "cmake/PlatformMIDI.cmake",
+            "configs/dependencies.json",
+            "configs/qt_workflow.py"
+          ],
+          "outputs": [
+            "build/freecm-configured"
+          ]
+        }
+      },
+      {
+        "id": "win-qt",
+        "label": "Windows Qt6 (Ninja)",
+        "description": "Materialize GeoControls and configure the AstroController Qt6 CMake build on Windows",
+        "command": "python",
+        "args": [
+          "-B",
+          "configs/qt_workflow.py",
+          "config",
+          "--configuration",
+          "Release"
+        ],
+        "platforms": [
+          "win32"
+        ],
+        "default": true,
+        "defaults": {
+          "build": "win-qt",
+          "test": "win-qt-test",
+          "run": "win-faderport",
+          "package": "win-qt-zip"
+        },
+        "readiness": {
+          "inputs": [
+            "CMakeLists.txt",
+            "cmake/GeoControls.cmake",
+            "cmake/PlatformMIDI.cmake",
+            "configs/dependencies.json",
+            "configs/qt_workflow.py"
           ],
           "outputs": [
             "build/freecm-configured"
@@ -34,42 +110,244 @@
     ],
     "build": [
       {
-        "id": "all-debug",
-        "label": "All Projects (Debug)",
-        "description": "Compile all shared libraries and hardware console packages",
+        "id": "mac-qt",
+        "label": "Build All (macOS Qt6)",
+        "description": "Build all C++20 libraries, CLI hosts, and AstroControllerQt",
         "command": "python3",
-        "args": ["-B", "configs/workspace_workflow.py", "build"],
-        "configurations": ["macos-all"]
+        "args": [
+          "-B",
+          "configs/qt_workflow.py",
+          "build",
+          "--configuration",
+          "Release"
+        ],
+        "configurations": [
+          "mac-qt"
+        ]
+      },
+      {
+        "id": "linux-qt",
+        "label": "Build All (Linux Qt6)",
+        "description": "Build all C++20 libraries, CLI hosts, and AstroControllerQt",
+        "command": "python3",
+        "args": [
+          "-B",
+          "configs/qt_workflow.py",
+          "build",
+          "--configuration",
+          "Release"
+        ],
+        "configurations": [
+          "linux-qt"
+        ]
+      },
+      {
+        "id": "win-qt",
+        "label": "Build All (Windows Qt6)",
+        "description": "Build all C++20 libraries, CLI hosts, and AstroControllerQt",
+        "command": "python",
+        "args": [
+          "-B",
+          "configs/qt_workflow.py",
+          "build",
+          "--configuration",
+          "Release"
+        ],
+        "configurations": [
+          "win-qt"
+        ]
+      }
+    ],
+    "test": [
+      {
+        "id": "mac-qt-test",
+        "label": "Full Test Suite (macOS)",
+        "description": "Run CTest, QuickTest, offscreen 4-device QML smoke checks, and CLI integration tests",
+        "command": "python3",
+        "args": [
+          "-B",
+          "configs/qt_workflow.py",
+          "test",
+          "--configuration",
+          "Release"
+        ],
+        "configurations": [
+          "mac-qt"
+        ]
+      },
+      {
+        "id": "linux-qt-test",
+        "label": "Full Test Suite (Linux)",
+        "description": "Run CTest, QuickTest, offscreen 4-device QML smoke checks, and CLI integration tests",
+        "command": "python3",
+        "args": [
+          "-B",
+          "configs/qt_workflow.py",
+          "test",
+          "--configuration",
+          "Release"
+        ],
+        "configurations": [
+          "linux-qt"
+        ]
+      },
+      {
+        "id": "win-qt-test",
+        "label": "Full Test Suite (Windows)",
+        "description": "Run CTest, QuickTest, offscreen 4-device QML smoke checks, and CLI integration tests",
+        "command": "python",
+        "args": [
+          "-B",
+          "configs/qt_workflow.py",
+          "test",
+          "--configuration",
+          "Release"
+        ],
+        "configurations": [
+          "win-qt"
+        ]
       }
     ],
     "run": [
       {
-        "id": "bcr2000",
-        "label": "BCR2000",
-        "command": "python3",
-        "args": ["-B", "configs/workspace_workflow.py", "run", "bcr2000"],
-        "configurations": ["macos-all"]
-      },
-      {
-        "id": "xtouch-compact",
-        "label": "X-Touch Compact",
-        "command": "python3",
-        "args": ["-B", "configs/workspace_workflow.py", "run", "xtouch-compact"],
-        "configurations": ["macos-all"]
-      },
-      {
-        "id": "xtouch-one",
-        "label": "X-Touch One",
-        "command": "python3",
-        "args": ["-B", "configs/workspace_workflow.py", "run", "xtouch-one"],
-        "configurations": ["macos-all"]
-      },
-      {
-        "id": "faderport",
+        "id": "mac-faderport",
         "label": "FaderPort v2",
         "command": "python3",
-        "args": ["-B", "configs/workspace_workflow.py", "run", "faderport"],
-        "configurations": ["macos-all"]
+        "args": [
+          "-B",
+          "configs/qt_workflow.py",
+          "run",
+          "--device",
+          "faderport"
+        ],
+        "configurations": [
+          "mac-qt"
+        ]
+      },
+      {
+        "id": "mac-xtouch-one",
+        "label": "X-Touch One",
+        "command": "python3",
+        "args": [
+          "-B",
+          "configs/qt_workflow.py",
+          "run",
+          "--device",
+          "xtouch-one"
+        ],
+        "configurations": [
+          "mac-qt"
+        ]
+      },
+      {
+        "id": "mac-xtouch-compact",
+        "label": "X-Touch Compact",
+        "command": "python3",
+        "args": [
+          "-B",
+          "configs/qt_workflow.py",
+          "run",
+          "--device",
+          "xtouch-compact"
+        ],
+        "configurations": [
+          "mac-qt"
+        ]
+      },
+      {
+        "id": "mac-bcr2000",
+        "label": "BCR2000",
+        "command": "python3",
+        "args": [
+          "-B",
+          "configs/qt_workflow.py",
+          "run",
+          "--device",
+          "bcr2000"
+        ],
+        "configurations": [
+          "mac-qt"
+        ]
+      },
+      {
+        "id": "linux-faderport",
+        "label": "FaderPort v2",
+        "command": "python3",
+        "args": [
+          "-B",
+          "configs/qt_workflow.py",
+          "run",
+          "--device",
+          "faderport"
+        ],
+        "configurations": [
+          "linux-qt"
+        ]
+      },
+      {
+        "id": "win-faderport",
+        "label": "FaderPort v2",
+        "command": "python",
+        "args": [
+          "-B",
+          "configs/qt_workflow.py",
+          "run",
+          "--device",
+          "faderport"
+        ],
+        "configurations": [
+          "win-qt"
+        ]
+      }
+    ],
+    "package": [
+      {
+        "id": "mac-qt-zip",
+        "label": "macOS Qt6 ZIP",
+        "description": "Build and package AstroControllerQt.app + CLI binaries into build/package/",
+        "command": "python3",
+        "args": [
+          "-B",
+          "configs/qt_workflow.py",
+          "package",
+          "--configuration",
+          "Release"
+        ],
+        "configurations": [
+          "mac-qt"
+        ]
+      },
+      {
+        "id": "linux-qt-zip",
+        "label": "Linux Qt6 ZIP",
+        "description": "Build and package AstroControllerQt + CLI binaries into build/package/",
+        "command": "python3",
+        "args": [
+          "-B",
+          "configs/qt_workflow.py",
+          "package",
+          "--configuration",
+          "Release"
+        ],
+        "configurations": [
+          "linux-qt"
+        ]
+      },
+      {
+        "id": "win-qt-zip",
+        "label": "Windows Qt6 ZIP",
+        "description": "Build and package AstroControllerQt.exe + CLI binaries into build/package/",
+        "command": "python",
+        "args": [
+          "-B",
+          "configs/qt_workflow.py",
+          "package",
+          "--configuration",
+          "Release"
+        ],
+        "configurations": [
+          "win-qt"
+        ]
       }
     ]
   }
