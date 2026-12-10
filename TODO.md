@@ -14,7 +14,7 @@
 | 消费方固定的交付件 | Pipe 仍固定 F 件 `deliveries/bcr2000-surface-1.3-e6152d7`、`deliveries/xtouch-surface-1.4-1fc23c5`。两份 W 件已验收并登记（见 [deliveries/INDEX.json](deliveries/INDEX.json)），不要求现在采用。 |
 | 回归场景库 | 30 个场景、78 步；47 通过、13 不适用、0 失败；数据与断言位于 `ControlSurfaceKit`，场景文件哈希不变。BCR `H10_REPORT_VALIDATION`（55 断言）与 Compact 205 项 `ControllerRegressionAcceptance` 全绿。 |
 | 实机资格 | 必要的安全门禁已在实机验证（`reports/FV.md`）；实体链的联合实机验收未做；BCR 四角色映射仍是候选。 |
-| CI 质量门 | 300 秒质量门与 D41 例外继续有效；路径过滤矩阵运行 macOS + Linux，单仓化后 `bcr2000` 等目标远端实测均远低于 300 秒。 |
+| CI | 精简为单任务全仓编译与边界检查（`.github/workflows/ci.yml`，`Full Monorepo Build`，macOS），本地完整测试通过 `configs/workflow.py check all` 执行。 |
 
 ## 2. 接下来
 
