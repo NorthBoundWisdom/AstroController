@@ -55,7 +55,7 @@ QFont resolvePlatformAppFont()
         font.setFamily(QStringLiteral(".AppleSystemUIFont"));
     }
 #endif
-    font.setPixelSize(13);
+    font.setPixelSize(14);
     return font;
 }
 
@@ -97,9 +97,9 @@ int main(int argc, char* argv[])
         QStringLiteral("png"));
     QCommandLineOption sizeOpt(
         QStringLiteral("size"),
-        QStringLiteral("Window size WxH (default 1280x820)."),
+        QStringLiteral("Window size WxH (default 1360x880)."),
         QStringLiteral("WxH"),
-        QStringLiteral("1280x820"));
+        QStringLiteral("1360x880"));
 
     parser.addOption(deviceOpt);
     parser.addOption(modeOpt);
@@ -108,12 +108,12 @@ int main(int argc, char* argv[])
     parser.addOption(sizeOpt);
     parser.process(app);
 
-    QSize requestedSize(1280, 820);
+    QSize requestedSize(1360, 880);
     if (parser.isSet(sizeOpt) && !parseSizeArg(parser.value(sizeOpt), &requestedSize))
     {
         std::fprintf(
             stderr,
-            "AstroControllerQt: invalid --size value '%s' (expected WxH, e.g. 1280x820)\n",
+            "AstroControllerQt: invalid --size value '%s' (expected WxH, e.g. 1360x880)\n",
             parser.value(sizeOpt).toLocal8Bit().constData());
         return 2;
     }

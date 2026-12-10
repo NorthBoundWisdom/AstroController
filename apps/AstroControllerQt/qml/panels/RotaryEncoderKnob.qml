@@ -9,6 +9,7 @@ Item {
     property string ringMode: "fan"
     property color ledColor: "#FF9F1C"
     property bool blueCap: false
+    property string centerReadout: ""
     property bool pushed: false
     property bool selected: false
     property string label: ""
@@ -25,8 +26,8 @@ Item {
     readonly property bool isPushed: pushed || _localPushed
     readonly property real clampedValue: Math.max(0.0, Math.min(1.0, isFinite(value) ? value : 0.0))
 
-    implicitWidth: compact ? 56 : 70
-    implicitHeight: (compact ? 56 : 70) + (label.length > 0 ? 14 : 0) + (valueText.length > 0 ? 11 : 0)
+    implicitWidth: compact ? 60 : 76
+    implicitHeight: (compact ? 60 : 76) + (label.length > 0 ? 15 : 0) + (valueText.length > 0 ? 13 : 0)
 
     function _activeIndex() {
         var count = Math.max(1, segmentCount)
@@ -74,7 +75,7 @@ Item {
 
     readonly property real dialSize: Math.min(
         width,
-        height - (label.length > 0 ? 14 : 0) - (valueText.length > 0 ? 11 : 0)
+        height - (label.length > 0 ? 15 : 0) - (valueText.length > 0 ? 13 : 0)
     )
 
     Item {
@@ -88,9 +89,9 @@ Item {
         Rectangle {
             anchors.fill: parent
             radius: width / 2
-            color: "#111318"
+            color: "#0E1015"
             border.width: root.selected ? 2 : 1
-            border.color: root.selected ? "#38BDF8" : "#232832"
+            border.color: root.selected ? "#4A90FF" : "#262C36"
         }
 
         // Glowing perimeter LED ring (11..15 segments across -135..+135 deg)
@@ -112,62 +113,82 @@ Item {
                 Rectangle {
                     visible: segPivot.lit
                     anchors.horizontalCenter: parent.horizontalCenter
-                    y: Math.max(1, dialArea.height * 0.025)
-                    width: Math.max(5, dialArea.width * 0.11)
-                    height: Math.max(7, dialArea.height * 0.14)
+                    y: Math.max(1, dialArea.height * 0.022)
+                    width: Math.max(5.5, dialArea.width * 0.115)
+                    height: Math.max(7.5, dialArea.height * 0.145)
                     radius: width / 2
                     color: root.ledColor
-                    opacity: 0.36
+                    opacity: 0.40
                 }
 
                 // LED segment pill
                 Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    y: Math.max(2, dialArea.height * 0.045)
-                    width: Math.max(2.6, dialArea.width * 0.055)
-                    height: Math.max(4.5, dialArea.height * 0.105)
+                    y: Math.max(2, dialArea.height * 0.042)
+                    width: Math.max(2.6, dialArea.width * 0.056)
+                    height: Math.max(4.6, dialArea.height * 0.105)
                     radius: width / 2
-                    color: segPivot.lit ? root.ledColor : "#252A33"
+                    color: segPivot.lit ? root.ledColor : "#262C37"
                     border.width: segPivot.lit ? 0.5 : 0
                     border.color: "#FFFFFF"
                 }
             }
         }
 
-        // Knob shadow well
+        // Deep knob shadow well
         Rectangle {
             anchors.centerIn: parent
-            width: dialArea.width * (root.showRing ? 0.64 : 0.88)
+            width: dialArea.width * (root.showRing ? 0.65 : 0.90)
             height: width
             radius: width / 2
-            color: "#07080B"
+            color: "#06070A"
         }
 
         // Machined knurled rotary cap
         Item {
             id: capItem
             anchors.centerIn: parent
-            width: dialArea.width * (root.showRing ? 0.56 : 0.80)
+            width: dialArea.width * (root.showRing ? 0.58 : 0.84)
             height: width
-            scale: root.isPushed ? 0.92 : 1.0
+            scale: root.isPushed ? 0.93 : 1.0
 
             Behavior on scale {
                 NumberAnimation { duration: 55; easing.type: Easing.OutQuad }
             }
 
-            // Outer knurled rim
+            // Outer knurled machined rim
             Rectangle {
                 anchors.fill: parent
                 radius: width / 2
-                border.width: 1.2
+                border.width: 1.3
                 border.color: root.isPushed
-                    ? "#38BDF8"
-                    : (root.blueCap ? "#64C8FF" : "#3E4552")
+                    ? "#60A5FA"
+                    : (root.blueCap ? "#7AD4FF" : "#4A5262")
 
                 gradient: Gradient {
-                    GradientStop { position: 0.0; color: root.blueCap ? "#4CB6FF" : "#404652" }
-                    GradientStop { position: 0.5; color: root.blueCap ? "#1C74CC" : "#22262E" }
-                    GradientStop { position: 1.0; color: root.blueCap ? "#0D3B73" : "#12151B" }
+                    GradientStop { position: 0.00; color: root.blueCap ? "#60CCFF" : "#4C5361" }
+                    GradientStop { position: 0.45; color: root.blueCap ? "#1D80E3" : "#272C36" }
+                    GradientStop { position: 1.00; color: root.blueCap ? "#0C4285" : "#14171E" }
+                }
+            }
+
+            // Machined perimeter knurling notches
+            Repeater {
+                model: 12
+                delegate: Item {
+                    required property int index
+                    anchors.fill: parent
+                    rotation: index * 30
+
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: 1.5
+                        width: Math.max(1.2, capItem.width * 0.035)
+                        height: Math.max(3, capItem.height * 0.085)
+                        radius: width / 2
+                        color: root.blueCap ? "#A6E1FF" : "#6A7385"
+                        opacity: 0.45
+                    }
                 }
             }
 
@@ -177,13 +198,29 @@ Item {
                 width: parent.width * 0.78
                 height: width
                 radius: width / 2
-                border.width: 0.8
-                border.color: root.blueCap ? "#7AD0FF" : "#4F5766"
+                border.width: 0.9
+                border.color: root.blueCap ? "#8AD8FF" : "#586274"
 
                 gradient: Gradient {
-                    GradientStop { position: 0.0; color: root.blueCap ? "#3FA7F5" : "#333842" }
-                    GradientStop { position: 1.0; color: root.blueCap ? "#145AA8" : "#181B21" }
+                    GradientStop { position: 0.0; color: root.blueCap ? "#4CB8FF" : "#3A404D" }
+                    GradientStop { position: 0.6; color: root.blueCap ? "#186EC7" : "#232831" }
+                    GradientStop { position: 1.0; color: root.blueCap ? "#104F99" : "#181C23" }
                 }
+            }
+
+            // Optional crisp center readout (e.g. FaderPort Session Navigator blue encoder)
+            Text {
+                visible: root.centerReadout.length > 0
+                anchors.centerIn: parent
+                width: parent.width * 0.66
+                horizontalAlignment: Text.AlignHCenter
+                text: root.centerReadout
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: 8
+                font.pixelSize: 11
+                font.bold: true
+                font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
+                color: "#F4FAFF"
             }
 
             // Pointer indicator rotating from -135 deg to +135 deg
@@ -193,11 +230,11 @@ Item {
 
                 Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    y: Math.max(3, parent.height * 0.10)
-                    width: Math.max(2.2, parent.width * 0.075)
-                    height: Math.max(6, parent.height * 0.24)
+                    y: Math.max(3, parent.height * 0.09)
+                    width: Math.max(2.4, parent.width * 0.075)
+                    height: Math.max(6, parent.height * 0.22)
                     radius: width / 2
-                    color: root.blueCap ? "#F0F8FF" : (root.isPushed ? "#38BDF8" : "#D4DCE6")
+                    color: root.blueCap ? "#FFFFFF" : (root.isPushed ? "#4A90FF" : "#E5ECF5")
                 }
             }
         }
@@ -289,7 +326,7 @@ Item {
         }
     }
 
-    // Label underneath dial
+    // Readable 11px label underneath dial
     Text {
         id: labelItem
         visible: root.label.length > 0
@@ -299,11 +336,11 @@ Item {
         anchors.right: parent.right
         horizontalAlignment: Text.AlignHCenter
         text: root.label
-        elide: Text.ElideRight
-        font.pixelSize: root.compact ? 8 : 9
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: 8
+        font.pixelSize: root.compact ? 10 : 11
         font.bold: true
-        font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-        color: root.selected ? "#38BDF8" : "#BAC2CE"
+        color: root.selected ? "#4A90FF" : "#D4DCE8"
     }
 
     // Optional value readout
@@ -315,9 +352,10 @@ Item {
         anchors.right: parent.right
         horizontalAlignment: Text.AlignHCenter
         text: root.valueText
-        elide: Text.ElideRight
-        font.pixelSize: 8
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: 8
+        font.pixelSize: 10
         font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-        color: "#7E8999"
+        color: "#99A5B8"
     }
 }

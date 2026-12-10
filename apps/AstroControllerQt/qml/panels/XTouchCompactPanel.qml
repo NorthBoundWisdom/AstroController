@@ -6,13 +6,13 @@ Item {
 
     property var controller: null
 
-    readonly property real naturalWidth: 912
-    readonly property real naturalHeight: 604
+    readonly property real naturalWidth: 940
+    readonly property real naturalHeight: 420
     implicitWidth: naturalWidth
     implicitHeight: naturalHeight
 
     readonly property real panelScale: (width > 0 && height > 0)
-        ? Math.max(0.42, Math.min(1.25, Math.min((width - 12) / naturalWidth, (height - 12) / naturalHeight)))
+        ? Math.max(0.42, Math.min(1.25, Math.min(width / naturalWidth, height / naturalHeight)))
         : 1.0
 
     readonly property var xcState: (controller && controller.xTouchCompactState) ? controller.xTouchCompactState : null
@@ -22,7 +22,6 @@ Item {
     readonly property var encoderList: (xcState && xcState.encoders) ? xcState.encoders : []
     readonly property var buttonList: (xcState && xcState.buttons) ? xcState.buttons : []
     readonly property bool listenOnly: Boolean(controller && controller.listenOnly)
-    readonly property bool motorRecallEnabled: Boolean(controller && controller.motorRecallEnabled)
     readonly property string selectedControlId: (controller && controller.selectedControlId) ? String(controller.selectedControlId) : ""
 
     readonly property bool isLayerA: activeLayer === "A" || activeLayer === "LayerA"
@@ -75,29 +74,57 @@ Item {
         width: root.naturalWidth
         height: root.naturalHeight
         anchors.centerIn: parent
+        transformOrigin: Item.Center
         scale: root.panelScale
 
-        // Wide Behringer X-Touch Compact Mixing Console Chassis
+        // Refined Matte-Black Behringer X-Touch Compact Mixing Console Chassis
         Rectangle {
             id: chassis
             anchors.fill: parent
-            radius: 18
+            radius: 16
             border.width: 2
-            border.color: "#383D47"
+            border.color: "#383F4B"
 
             gradient: Gradient {
-                GradientStop { position: 0.00; color: "#252931" }
-                GradientStop { position: 0.12; color: "#1C1F26" }
-                GradientStop { position: 1.00; color: "#121419" }
+                GradientStop { position: 0.00; color: "#20242C" }
+                GradientStop { position: 0.12; color: "#171A21" }
+                GradientStop { position: 1.00; color: "#0E1015" }
             }
 
-            // Top Header Bar with Branding, Layer A/B Selector, and Amber LAYER MISMATCH Warning
+            // Corner Hex Chassis Screws
+            Repeater {
+                model: [
+                    { sx: 11, sy: 11 }, { sx: 929, sy: 11 },
+                    { sx: 11, sy: 409 }, { sx: 929, sy: 409 }
+                ]
+                delegate: Rectangle {
+                    required property var modelData
+                    x: modelData.sx - 4.5
+                    y: modelData.sy - 4.5
+                    width: 9
+                    height: 9
+                    radius: 4.5
+                    color: "#242932"
+                    border.width: 1
+                    border.color: "#3D4553"
+
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 3.5
+                        height: 3.5
+                        radius: 1.75
+                        color: "#090B0E"
+                    }
+                }
+            }
+
+            // Clean Hardware Header: Branding, Layer A/B Selector, and Genuine LAYER MISMATCH Warning
             Item {
                 id: headerBar
-                x: 18
-                y: 12
-                width: root.naturalWidth - 36
-                height: 44
+                x: 20
+                y: 7
+                width: root.naturalWidth - 40
+                height: 32
 
                 Row {
                     anchors.left: parent.left
@@ -108,25 +135,24 @@ Item {
                         text: "X-TOUCH COMPACT"
                         font.pixelSize: 17
                         font.bold: true
-                        font.letterSpacing: 1.8
-                        color: "#ECF1F8"
+                        font.letterSpacing: 1.7
+                        color: "#F0F4FA"
                     }
 
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 142
+                        width: 152
                         height: 20
                         radius: 10
-                        color: "#1B2430"
+                        color: "#19222E"
                         border.width: 1
-                        border.color: "#2F3E52"
+                        border.color: "#314258"
                         Text {
                             anchors.centerIn: parent
                             text: "9-FADER MIDI CONSOLE"
-                            font.pixelSize: 9
+                            font.pixelSize: 10
                             font.bold: true
-                            font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-                            color: "#7DB8E8"
+                            color: "#8CC4F2"
                         }
                     }
 
@@ -136,7 +162,7 @@ Item {
                         objectName: "layerMismatchBadge"
                         visible: root.layerMismatch
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 138
+                        width: 150
                         height: 24
                         radius: 5
                         color: "#452406"
@@ -156,14 +182,13 @@ Item {
                                 text: "LAYER MISMATCH"
                                 font.pixelSize: 10
                                 font.bold: true
-                                font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
                                 color: "#FDE68A"
                             }
                         }
                     }
                 }
 
-                // Right Header Controls: Layer A/B Switcher + Safety Chips
+                // Right Header Controls: Authentic Hardware LAYER A / LAYER B Switcher
                 Row {
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
@@ -171,98 +196,63 @@ Item {
 
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "LAYER"
-                        font.pixelSize: 9
+                        text: "ACTIVE LAYER"
+                        font.pixelSize: 10
                         font.bold: true
                         font.letterSpacing: 0.9
-                        color: "#8D96A6"
+                        color: "#9AA4B5"
                     }
 
                     LedButtonControl {
                         id: layerAButton
                         objectName: "layerAButton"
-                        width: 60
+                        width: 68
                         height: 26
                         compact: true
                         darkCap: true
-                        label: "Layer A"
+                        label: "LAYER A"
                         rgbColor: "#F59E0B"
                         ledOn: root.isLayerA
                         pressed: false
+                        selected: root.selectedControlId === "layer.A"
                         onClicked: root.emitLayer("A")
                     }
 
                     LedButtonControl {
                         id: layerBButton
                         objectName: "layerBButton"
-                        width: 60
+                        width: 68
                         height: 26
                         compact: true
                         darkCap: true
-                        label: "Layer B"
+                        label: "LAYER B"
                         rgbColor: "#F59E0B"
                         ledOn: root.isLayerB
                         pressed: false
+                        selected: root.selectedControlId === "layer.B"
                         onClicked: root.emitLayer("B")
-                    }
-
-                    Rectangle {
-                        visible: root.listenOnly
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 78
-                        height: 22
-                        radius: 4
-                        color: "#3A260A"
-                        border.width: 1
-                        border.color: "#F59E0B"
-                        Text {
-                            anchors.centerIn: parent
-                            text: "LISTEN ONLY"
-                            font.pixelSize: 8
-                            font.bold: true
-                            font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-                            color: "#FBBF24"
-                        }
-                    }
-
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 78
-                        height: 22
-                        radius: 4
-                        color: root.motorRecallEnabled ? "#0C2D3D" : "#1D2129"
-                        border.width: 1
-                        border.color: root.motorRecallEnabled ? "#38BDF8" : "#3A404D"
-                        Text {
-                            anchors.centerIn: parent
-                            text: root.motorRecallEnabled ? "MOTOR ARMED" : "MOTOR SAFE"
-                            font.pixelSize: 8
-                            font.bold: true
-                            font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-                            color: root.motorRecallEnabled ? "#38BDF8" : "#8F99A8"
-                        }
                     }
                 }
             }
 
             // Subtle header divider
             Rectangle {
-                x: 18
-                y: 60
-                width: root.naturalWidth - 36
+                x: 20
+                y: 42
+                width: root.naturalWidth - 40
                 height: 1
-                color: "#2E333E"
+                color: "#2C323E"
             }
 
             // Main Console Deck: 8 Channel Strips + 1 Main Strip + Right Side Block
             Row {
-                x: 18
-                y: 70
-                spacing: 10
+                x: 16
+                y: 48
+                spacing: 8
 
                 // Left Zone: 8 Channel Strips (Encoders 1..8, 3 strip buttons, Faders 1..8, Select button)
                 Row {
-                    spacing: 6
+                    spacing: 5
 
                     Repeater {
                         model: 8
@@ -275,25 +265,26 @@ Item {
                             readonly property var btnRow1: root.buttonAt(8 + index, "SOLO")
                             readonly property var btnRow2: root.buttonAt(16 + index, "MUTE")
                             readonly property var btnSel: root.buttonAt(24 + index, "SEL")
+                            readonly property bool faderSelected: root.selectedControlId === ("fader." + faderItem.index)
 
-                            width: 73
-                            height: 516
-                            radius: 7
-                            color: "#15181E"
-                            border.width: 1
-                            border.color: "#262B34"
+                            width: 74
+                            height: 358
+                            radius: 6
+                            color: "#13161C"
+                            border.width: faderSelected ? 1.5 : 1
+                            border.color: faderSelected ? "#4A90FF" : "#262C36"
 
                             Column {
                                 anchors.fill: parent
                                 anchors.margins: 4
-                                spacing: 5
+                                spacing: 4
 
                                 // Channel Encoder (1..8)
                                 RotaryEncoderKnob {
                                     objectName: "xtCompactEncoder_" + channelStrip.index
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    width: 62
-                                    height: 76
+                                    width: 64
+                                    height: 60
                                     compact: true
                                     segmentCount: 13
                                     value: Number(channelStrip.encItem.value !== undefined ? channelStrip.encItem.value : 0.5)
@@ -316,57 +307,59 @@ Item {
                                 }
 
                                 // 3 Channel Strip Buttons (Rec / Solo / Mute)
-                                LedButtonControl {
-                                    objectName: "xtCompactBtn_" + channelStrip.index
+                                Column {
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    width: 60; height: 24
-                                    compact: true; darkCap: true; ledBar: true
-                                    label: channelStrip.btnRow0.label ? String(channelStrip.btnRow0.label) : "REC"
-                                    rgbColor: "#EF4444"
-                                    ledOn: Boolean(channelStrip.btnRow0.ledOn)
-                                    pressed: Boolean(channelStrip.btnRow0.pressed)
-                                    selected: root.selectedControlId === root.buttonIdForPos(channelStrip.index, channelStrip.btnRow0)
-                                    onPressStateChanged: function(down) {
-                                        var bid = root.buttonIdForPos(channelStrip.index, channelStrip.btnRow0)
-                                        root.emitSelect(bid, label, down ? 1.0 : 0.0, "Strip Button")
-                                        if (root.controller && typeof root.controller.pressButton === "function") {
-                                            root.controller.pressButton(bid, down)
+                                    spacing: 3
+
+                                    LedButtonControl {
+                                        objectName: "xtCompactBtn_" + channelStrip.index
+                                        width: 62; height: 22
+                                        compact: true; darkCap: true; ledBar: true
+                                        label: channelStrip.btnRow0.label ? String(channelStrip.btnRow0.label) : "REC"
+                                        rgbColor: "#EF4444"
+                                        ledOn: Boolean(channelStrip.btnRow0.ledOn)
+                                        pressed: Boolean(channelStrip.btnRow0.pressed)
+                                        selected: root.selectedControlId === root.buttonIdForPos(channelStrip.index, channelStrip.btnRow0)
+                                        onPressStateChanged: function(down) {
+                                            var bid = root.buttonIdForPos(channelStrip.index, channelStrip.btnRow0)
+                                            root.emitSelect(bid, label, down ? 1.0 : 0.0, "Strip Button")
+                                            if (root.controller && typeof root.controller.pressButton === "function") {
+                                                root.controller.pressButton(bid, down)
+                                            }
                                         }
                                     }
-                                }
 
-                                LedButtonControl {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    width: 60; height: 24
-                                    compact: true; darkCap: true; ledBar: true
-                                    label: channelStrip.btnRow1.label ? String(channelStrip.btnRow1.label) : "SOLO"
-                                    rgbColor: "#FBBF24"
-                                    ledOn: Boolean(channelStrip.btnRow1.ledOn)
-                                    pressed: Boolean(channelStrip.btnRow1.pressed)
-                                    selected: root.selectedControlId === root.buttonIdForPos(8 + channelStrip.index, channelStrip.btnRow1)
-                                    onPressStateChanged: function(down) {
-                                        var bid = root.buttonIdForPos(8 + channelStrip.index, channelStrip.btnRow1)
-                                        root.emitSelect(bid, label, down ? 1.0 : 0.0, "Strip Button")
-                                        if (root.controller && typeof root.controller.pressButton === "function") {
-                                            root.controller.pressButton(bid, down)
+                                    LedButtonControl {
+                                        width: 62; height: 22
+                                        compact: true; darkCap: true; ledBar: true
+                                        label: channelStrip.btnRow1.label ? String(channelStrip.btnRow1.label) : "SOLO"
+                                        rgbColor: "#FBBF24"
+                                        ledOn: Boolean(channelStrip.btnRow1.ledOn)
+                                        pressed: Boolean(channelStrip.btnRow1.pressed)
+                                        selected: root.selectedControlId === root.buttonIdForPos(8 + channelStrip.index, channelStrip.btnRow1)
+                                        onPressStateChanged: function(down) {
+                                            var bid = root.buttonIdForPos(8 + channelStrip.index, channelStrip.btnRow1)
+                                            root.emitSelect(bid, label, down ? 1.0 : 0.0, "Strip Button")
+                                            if (root.controller && typeof root.controller.pressButton === "function") {
+                                                root.controller.pressButton(bid, down)
+                                            }
                                         }
                                     }
-                                }
 
-                                LedButtonControl {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    width: 60; height: 24
-                                    compact: true; darkCap: true; ledBar: true
-                                    label: channelStrip.btnRow2.label ? String(channelStrip.btnRow2.label) : "MUTE"
-                                    rgbColor: "#EF4444"
-                                    ledOn: Boolean(channelStrip.btnRow2.ledOn)
-                                    pressed: Boolean(channelStrip.btnRow2.pressed)
-                                    selected: root.selectedControlId === root.buttonIdForPos(16 + channelStrip.index, channelStrip.btnRow2)
-                                    onPressStateChanged: function(down) {
-                                        var bid = root.buttonIdForPos(16 + channelStrip.index, channelStrip.btnRow2)
-                                        root.emitSelect(bid, label, down ? 1.0 : 0.0, "Strip Button")
-                                        if (root.controller && typeof root.controller.pressButton === "function") {
-                                            root.controller.pressButton(bid, down)
+                                    LedButtonControl {
+                                        width: 62; height: 22
+                                        compact: true; darkCap: true; ledBar: true
+                                        label: channelStrip.btnRow2.label ? String(channelStrip.btnRow2.label) : "MUTE"
+                                        rgbColor: "#EF4444"
+                                        ledOn: Boolean(channelStrip.btnRow2.ledOn)
+                                        pressed: Boolean(channelStrip.btnRow2.pressed)
+                                        selected: root.selectedControlId === root.buttonIdForPos(16 + channelStrip.index, channelStrip.btnRow2)
+                                        onPressStateChanged: function(down) {
+                                            var bid = root.buttonIdForPos(16 + channelStrip.index, channelStrip.btnRow2)
+                                            root.emitSelect(bid, label, down ? 1.0 : 0.0, "Strip Button")
+                                            if (root.controller && typeof root.controller.pressButton === "function") {
+                                                root.controller.pressButton(bid, down)
+                                            }
                                         }
                                     }
                                 }
@@ -375,15 +368,15 @@ Item {
                                 MotorFaderControl {
                                     objectName: "xtCompactFader_" + channelStrip.index
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    width: 64
-                                    height: 300
+                                    width: 66
+                                    height: 182
                                     compact: true
                                     showPlate: false
                                     label: channelStrip.faderItem.label ? String(channelStrip.faderItem.label) : ("CH " + (channelStrip.index + 1))
                                     position: Number(channelStrip.faderItem.position !== undefined ? channelStrip.faderItem.position : 0.5)
                                     targetPosition: Number(channelStrip.faderItem.target !== undefined ? channelStrip.faderItem.target : 0.5)
                                     touched: Boolean(channelStrip.faderItem.touched)
-                                    selected: root.selectedControlId === ("fader." + channelStrip.faderItem.index)
+                                    selected: channelStrip.faderSelected
                                     onInteracted: root.emitSelect("fader." + channelStrip.faderItem.index, label, position, "Motorized Fader")
                                     onTouchStateChanged: function(isTouched) {
                                         if (root.controller && typeof root.controller.setFaderTouch === "function") {
@@ -400,7 +393,7 @@ Item {
                                 // Select Button below Fader (25..32)
                                 LedButtonControl {
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    width: 60; height: 24
+                                    width: 62; height: 22
                                     compact: true; darkCap: true; ledBar: true
                                     label: channelStrip.btnSel.label ? String(channelStrip.btnSel.label) : ("SEL " + (channelStrip.index + 1))
                                     rgbColor: "#34D399"
@@ -425,71 +418,71 @@ Item {
                     id: masterStrip
                     readonly property var mainFaderItem: root.faderAt(8)
                     readonly property var mainBtnItem: root.buttonAt(32, "MAIN")
+                    readonly property bool mainFaderSelected: root.selectedControlId === ("fader." + mainFaderItem.index)
 
-                    width: 74
-                    height: 516
-                    radius: 7
-                    color: "#181C24"
-                    border.width: 1
-                    border.color: "#323846"
+                    width: 76
+                    height: 358
+                    radius: 6
+                    color: "#161A22"
+                    border.width: mainFaderSelected ? 1.5 : 1
+                    border.color: mainFaderSelected ? "#4A90FF" : "#323A48"
 
                     Column {
                         anchors.fill: parent
                         anchors.margins: 4
-                        spacing: 5
+                        spacing: 4
 
                         // Hardware Status Indicators aligned with Channel Encoders + Strip Buttons
                         Rectangle {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            width: 64
-                            height: 163
+                            width: 66
+                            height: 136
                             radius: 5
-                            color: "#11141A"
+                            color: "#0F1218"
                             border.width: 1
-                            border.color: "#252B36"
+                            border.color: "#252C38"
 
                             Column {
                                 anchors.centerIn: parent
-                                spacing: 11
+                                spacing: 10
 
-                                // USB
+                                // USB LED
                                 Column {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     spacing: 3
-                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: "USB"; font.pixelSize: 7; font.bold: true; color: "#7C8594" }
+                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: "USB"; font.pixelSize: 10; font.bold: true; color: "#9BA5B6" }
                                     Rectangle { anchors.horizontalCenter: parent.horizontalCenter; width: 7; height: 7; radius: 3.5; color: "#38BDF8" }
                                 }
-                                // MIDI IN / OUT
+                                // MIDI IN / OUT LEDs
                                 Column {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     spacing: 3
-                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: "MIDI"; font.pixelSize: 7; font.bold: true; color: "#7C8594" }
+                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: "MIDI"; font.pixelSize: 10; font.bold: true; color: "#9BA5B6" }
                                     Row {
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         spacing: 10
                                         Column {
                                             spacing: 2
                                             Rectangle { anchors.horizontalCenter: parent.horizontalCenter; width: 6; height: 6; radius: 3; color: "#FFA62B" }
-                                            Text { text: "IN"; font.pixelSize: 7; color: "#8C95A4" }
+                                            Text { text: "IN"; font.pixelSize: 10; font.bold: true; color: "#A2ACBC" }
                                         }
                                         Column {
                                             spacing: 2
                                             Rectangle { anchors.horizontalCenter: parent.horizontalCenter; width: 6; height: 6; radius: 3; color: root.listenOnly ? "#2B303A" : "#FFA62B" }
-                                            Text { text: "OUT"; font.pixelSize: 7; color: "#8C95A4" }
+                                            Text { text: "OUT"; font.pixelSize: 10; font.bold: true; color: "#A2ACBC" }
                                         }
                                     }
                                 }
-                                // LAYER LED
+                                // LAYER indicator
                                 Column {
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    spacing: 3
-                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: "LAYER"; font.pixelSize: 7; font.bold: true; color: "#7C8594" }
+                                    spacing: 1
+                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: "LAYER"; font.pixelSize: 10; font.bold: true; color: "#9BA5B6" }
                                     Text {
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         text: root.activeLayer
-                                        font.pixelSize: 10
+                                        font.pixelSize: 12
                                         font.bold: true
-                                        font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
                                         color: root.layerMismatch ? "#F59E0B" : "#34D399"
                                     }
                                 }
@@ -500,15 +493,15 @@ Item {
                         MotorFaderControl {
                             objectName: "xtCompactMainFader"
                             anchors.horizontalCenter: parent.horizontalCenter
-                            width: 64
-                            height: 300
+                            width: 68
+                            height: 182
                             compact: true
                             showPlate: false
                             label: masterStrip.mainFaderItem.label ? String(masterStrip.mainFaderItem.label) : "MAIN"
                             position: Number(masterStrip.mainFaderItem.position !== undefined ? masterStrip.mainFaderItem.position : 0.5)
                             targetPosition: Number(masterStrip.mainFaderItem.target !== undefined ? masterStrip.mainFaderItem.target : 0.5)
                             touched: Boolean(masterStrip.mainFaderItem.touched)
-                            selected: root.selectedControlId === ("fader." + masterStrip.mainFaderItem.index)
+                            selected: masterStrip.mainFaderSelected
                             onInteracted: root.emitSelect("fader." + masterStrip.mainFaderItem.index, label, position, "Main Motorized Fader")
                             onTouchStateChanged: function(isTouched) {
                                 if (root.controller && typeof root.controller.setFaderTouch === "function") {
@@ -525,7 +518,7 @@ Item {
                         // Master Button (33rd button)
                         LedButtonControl {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            width: 60; height: 24
+                            width: 62; height: 22
                             compact: true; darkCap: true; ledBar: true
                             label: masterStrip.mainBtnItem.label ? String(masterStrip.mainBtnItem.label) : "MAIN"
                             rgbColor: "#FFA62B"
@@ -543,36 +536,36 @@ Item {
                     }
                 }
 
-                // Right Zone: 8 Side Encoders (2x4 Matrix) + Layer Panel + 6 Transport Buttons (3x2)
+                // Right Zone: 8 Side Encoders (2x4 Matrix) + 6 Transport Buttons (3x2)
                 Rectangle {
                     id: sideBlock
-                    width: 158
-                    height: 516
-                    radius: 7
-                    color: "#15181E"
+                    width: 189
+                    height: 358
+                    radius: 6
+                    color: "#13161C"
                     border.width: 1
-                    border.color: "#262B34"
+                    border.color: "#262C36"
 
                     Column {
                         anchors.fill: parent
-                        anchors.margins: 7
-                        spacing: 8
+                        anchors.margins: 6
+                        spacing: 4
 
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: "AUX ENCODERS (9–16)"
-                            font.pixelSize: 8
+                            font.pixelSize: 10
                             font.bold: true
                             font.letterSpacing: 0.7
-                            color: "#8D96A6"
+                            color: "#A2ACBC"
                         }
 
                         // 2 columns x 4 rows of side encoders (encoders 9..16)
                         Grid {
                             anchors.horizontalCenter: parent.horizontalCenter
                             columns: 2
-                            columnSpacing: 10
-                            rowSpacing: 4
+                            columnSpacing: 8
+                            rowSpacing: 3
 
                             Repeater {
                                 model: 8
@@ -581,8 +574,8 @@ Item {
                                     readonly property int encPos: 8 + index
                                     readonly property var encItem: root.encoderAt(encPos)
                                     objectName: "xtCompactEncoder_" + encPos
-                                    width: 64
-                                    height: 76
+                                    width: 80
+                                    height: 54
                                     compact: true
                                     segmentCount: 13
                                     value: Number(encItem.value !== undefined ? encItem.value : 0.5)
@@ -606,28 +599,27 @@ Item {
                             }
                         }
 
-                        // Transport & Bank Section Header
                         Rectangle {
                             width: parent.width
                             height: 1
-                            color: "#262C36"
+                            color: "#282F3B"
                         }
 
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: "TRANSPORT"
-                            font.pixelSize: 8
+                            font.pixelSize: 10
                             font.bold: true
                             font.letterSpacing: 0.8
-                            color: "#8D96A6"
+                            color: "#A2ACBC"
                         }
 
                         // 6 Transport Buttons (buttons 34..39 -> 0-based 33..38)
                         Grid {
                             anchors.horizontalCenter: parent.horizontalCenter
                             columns: 3
-                            columnSpacing: 6
-                            rowSpacing: 8
+                            columnSpacing: 5
+                            rowSpacing: 5
 
                             Repeater {
                                 model: [
@@ -658,11 +650,11 @@ Item {
                                         if (upper === "PLAY") return "#34D399"
                                         if (upper === "STOP") return "#FFA62B"
                                         if (upper === "LOOP") return "#38BDF8"
-                                        return "#F1F5F9"
+                                        return modelData.color
                                     }
                                     objectName: "xtCompactTransport_" + modelData.label
-                                    width: 44
-                                    height: 44
+                                    width: 54
+                                    height: 34
                                     compact: true
                                     darkCap: true
                                     ledBar: true

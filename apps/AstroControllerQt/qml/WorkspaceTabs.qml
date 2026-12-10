@@ -1,756 +1,302 @@
 import QtQuick
-import QtQuick.Controls as QQC
 import QtQuick.Layouts
 import GeoControls 1.0
 
+// Spacious 7-tab workspace panel built with GeoControls:
+// 数值 | 按键灯 | MIDI 监视 | 参数 | 组织 | Agent | 录制
 Rectangle {
     id: root
-    property bool expanded: true
-    color: "#141820"
 
-    readonly property var tabSpecs: [
-        { id: "values", label: "Values" },
-        { id: "lights", label: "Lights" },
-        { id: "midi", label: "MIDI Monitor" },
-        { id: "parameters", label: "Parameters" },
-        { id: "organize", label: "Organize" },
-        { id: "agents", label: "Agents" },
-        { id: "capture", label: "Capture" }
-    ]
+    color: Theme.baseColor
+    radius: 10
+    border.color: Theme.dividerColor
+    border.width: 1
+    clip: true
 
-    function currentButtons() {
+    readonly property var tabKeys: ["values", "lights", "midi", "parameters", "organize", "agents", "capture"]
+    readonly property var tabLabels: ["数值", "按键灯", "MIDI 监视", "参数", "组织", "Agent", "录制"]
+    readonly property int tabIndex: Math.max(0, tabKeys.indexOf(appController.activeTab))
+    readonly property bool canSendOutput: appController.mode === "mock" || !appController.listenOnly
+
+    // Reactive continuous control rows for the "数值" (Values) tab
+    readonly property var valueRows: {
         var dev = appController.activeDeviceId
-        if (dev === "faderport") return appController.faderPortState.buttons || []
-        if (dev === "xtouch-one") return appController.xTouchOneState.buttons || []
-        if (dev === "xtouch-compact") return appController.xTouchCompactState.buttons || []
-        if (dev === "bcr2000") return appController.bcr2000State.buttons || []
-        return []
+        var rows = []
+        if (dev === "faderport") {
+            var fp = appController.faderPortState || ({})
+            var fpPos = Number(fp.faderPosition || 0)
+            var fpEnc = Number(fp.encoderValue || 0)
+            rows.push({
+                id: "fader.0", badge: "F", name: "电动推子 (14-bit)", kind: "fader", index: 0,
+                value01: fpPos, display: String(Math.round(fpPos * 16383)) + "  (" + Math.round(fpPos * 100) + "%)"
+            })
+            rows.push({
+                id: "encoder.0", badge: "ENC", name: "声像 / 参数旋钮", kind: "encoder", index: 0,
+                value01: fpEnc, display: String(Math.round(fpEnc * 127)) + "  (" + Math.round(fpEnc * 100) + "%)"
+            })
+        } else if (dev === "xtouch-one") {
+            var xto = appController.xTouchOneState || ({})
+            var xtoPos = Number(xto.faderPosition || 0)
+            var xtoRing = Number(xto.encoderRing || 0)
+            var xtoJog = Number(xto.jogAngle || 0)
+            rows.push({
+                id: "fader.0", badge: "F", name: "电动推子 (14-bit)", kind: "fader", index: 0,
+                value01: xtoPos, display: String(Math.round(xtoPos * 16383)) + "  (" + Math.round(xtoPos * 100) + "%)"
+            })
+            rows.push({
+                id: "encoder.0", badge: "ENC", name: "V-Pot 通道旋钮", kind: "encoder", index: 0,
+                value01: xtoRing / 11.0, display: String(xtoRing) + " / 11"
+            })
+            rows.push({
+                id: "jog.0", badge: "JOG", name: "Jog / 穿梭滚轮", kind: "jog", index: 0,
+                value01: (xtoJog % 360) / 360.0, display: String(Math.round(xtoJog)) + "°"
+            })
+        } else if (dev === "xtouch-compact") {
+            var xtc = appController.xTouchCompactState || ({})
+            var faders = xtc.faders || []
+            for (var fi = 0; fi < faders.length; ++fi) {
+                var f = faders[fi]
+                var fpVal = Number(f.position || 0)
+                rows.push({
+                    id: "fader." + fi, badge: "F" + (fi + 1),
+                    name: fi < 8 ? ("推子 " + (fi + 1) + " (CH " + (fi + 1) + ")") : "主推子 (MAIN)",
+                    kind: "fader", index: fi,
+                    value01: fpVal, display: String(Math.round(fpVal * 127)) + "  (" + Math.round(fpVal * 100) + "%)"
+                })
+            }
+            var encs = xtc.encoders || []
+            for (var ei = 0; ei < encs.length; ++ei) {
+                var e = encs[ei]
+                var ev = Number(e.value || 0)
+                rows.push({
+                    id: "encoder." + ei, badge: "E" + (ei + 1),
+                    name: "旋钮 ENC " + (ei + 1),
+                    kind: "encoder", index: ei,
+                    value01: ev, display: String(Math.round(ev * 127)) + "  (" + Math.round(ev * 100) + "%)"
+                })
+            }
+        } else {
+            var bcr = appController.bcr2000State || ({})
+            var tops = bcr.topEncoders || []
+            for (var ti = 0; ti < tops.length; ++ti) {
+                var te = tops[ti]
+                var tv = Number(te.value || 0)
+                rows.push({
+                    id: "topEncoder." + ti, badge: "TOP",
+                    name: "顶部旋钮 " + String(te.label || ("E" + (ti + 1))),
+                    kind: "encoder", index: ti,
+                    value01: tv, display: String(Math.round(tv * 127)) + "  (" + Math.round(tv * 100) + "%)"
+                })
+            }
+            var lowers = bcr.lowerEncoders || []
+            for (var li = 0; li < lowers.length; ++li) {
+                var le = lowers[li]
+                var lv = Number(le.value || 0)
+                rows.push({
+                    id: "lowerEncoder." + li, badge: "MAT",
+                    name: "下排旋钮 " + String(le.label || ("L" + (li + 1))),
+                    kind: "encoder", index: 8 + li,
+                    value01: lv, display: String(Math.round(lv * 127)) + "  (" + Math.round(lv * 100) + "%)"
+                })
+            }
+        }
+        return rows
     }
 
-    function agentStateColor(state) {
-        if (state === "running") return "#22C55E"
-        if (state === "waitingApproval") return "#F59E0B"
-        if (state === "paused") return "#38BDF8"
-        if (state === "completed") return "#A855F7"
-        if (state === "failed") return "#EF4444"
-        if (state === "offline") return "#64748B"
-        return "#475569"
+    // Active device button list for the "按键灯" (Lights) tab
+    readonly property var activeButtons: {
+        var dev = appController.activeDeviceId
+        if (dev === "faderport") return (appController.faderPortState && appController.faderPortState.buttons) ? appController.faderPortState.buttons : []
+        if (dev === "xtouch-one") return (appController.xTouchOneState && appController.xTouchOneState.buttons) ? appController.xTouchOneState.buttons : []
+        if (dev === "xtouch-compact") return (appController.xTouchCompactState && appController.xTouchCompactState.buttons) ? appController.xTouchCompactState.buttons : []
+        return (appController.bcr2000State && appController.bcr2000State.buttons) ? appController.bcr2000State.buttons : []
     }
 
-    // Top 1px border
-    Rectangle {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        height: 1
-        color: "#2D3644"
+    function agentStateColor(stateStr) {
+        var s = String(stateStr || "").toLowerCase()
+        if (s === "running") return "#22C55E"
+        if (s === "waitingapproval" || s === "waiting_approval") return "#F59E0B"
+        if (s === "failed") return "#EF4444"
+        if (s === "completed") return "#3B82F6"
+        if (s === "paused") return "#A855F7"
+        return "#8E96A4"
+    }
+
+    function agentStateLabel(stateStr) {
+        var s = String(stateStr || "").toLowerCase()
+        if (s === "running") return "Running"
+        if (s === "waitingapproval" || s === "waiting_approval") return "Approval"
+        if (s === "failed") return "Failed"
+        if (s === "completed") return "Done"
+        if (s === "paused") return "Paused"
+        if (s === "offline") return "Offline"
+        return "Idle"
     }
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.topMargin: 1
-        spacing: 0
+        anchors.margins: 14
+        spacing: 12
 
-        // Drawer header bar with 7 tabs + collapse toggle
-        Rectangle {
+        // Top Full-Width 7-Tab GeoControls SegmentedControl
+        SegmentedControl {
+            id: tabSeg
             Layout.fillWidth: true
-            implicitHeight: 34
-            color: "#181D24"
+            Layout.preferredHeight: 36
+            implicitHeight: 36
+            radius: 7
+            color: "#111215"
+            border.color: Theme.midColor
+            model: root.tabLabels
+            currentIndex: root.tabIndex
 
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 10
-                anchors.rightMargin: 10
-                spacing: 4
-
-                Repeater {
-                    model: root.tabSpecs
-
-                    delegate: Rectangle {
-                        id: tabPill
-                        required property var modelData
-                        readonly property bool active: appController.activeTab === modelData.id
-
-                        implicitHeight: 24
-                        implicitWidth: tabLbl.implicitWidth + 16
-                        radius: 5
-                        color: active ? "#1E293B" : (tabMa.containsMouse ? "#1C232E" : "transparent")
-                        border.color: active ? "#38BDF8" : "transparent"
-                        border.width: active ? 1 : 0
-
-                        Text {
-                            id: tabLbl
-                            anchors.centerIn: parent
-                            text: tabPill.modelData.label
-                            color: tabPill.active ? "#F8FAFC" : "#94A3B8"
-                            font.pixelSize: 11
-                            font.weight: tabPill.active ? Font.DemiBold : Font.Normal
-                        }
-
-                        MouseArea {
-                            id: tabMa
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                appController.setActiveTab(tabPill.modelData.id)
-                                if (!root.expanded) root.expanded = true
-                            }
-                        }
-                    }
+            onActivated: function (idx) {
+                if (idx >= 0 && idx < root.tabKeys.length) {
+                    appController.setActiveTab(root.tabKeys[idx])
                 }
-
-                Item { Layout.fillWidth: true }
-
-                CustomButton {
-                    text: root.expanded ? "Hide Drawer" : "Show Drawer"
-                    defaultHeight: 24
-                    defaultRadius: 5
-                    onClicked: root.expanded = !root.expanded
-                }
-            }
-
-            Rectangle {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                height: 1
-                color: "#2D3644"
             }
         }
 
-        // Drawer content body
-        Item {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            visible: root.expanded
-            clip: true
-
-            // 1. VALUES TAB
-            CustomScrollView {
-                id: valuesScroll
-                anchors.fill: parent
-                anchors.margins: 10
-                visible: appController.activeTab === "values"
-                contentWidth: availableWidth
-
-                ColumnLayout {
-                    width: valuesScroll.availableWidth
-                    spacing: 8
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Text {
-                            text: "Live Surface Values · " + appController.activeDeviceTitle
-                            color: "#CBD5E1"
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
-                        }
-                        Item { Layout.fillWidth: true }
-                        Text {
-                            text: "Mode: " + appController.mode
-                            color: "#64748B"
-                            font.family: Theme.monoFont.family
-                            font.pixelSize: 10
-                        }
-                    }
-
-                    // FaderPort values
-                    Flow {
-                        visible: appController.activeDeviceId === "faderport"
-                        Layout.fillWidth: true
-                        spacing: 10
-
-                        Rectangle {
-                            width: 190; height: 52; radius: 6; color: "#181D24"; border.color: "#2D3644"
-                            ColumnLayout {
-                                anchors.fill: parent; anchors.margins: 8; spacing: 2
-                                Text { text: "Main Fader"; color: "#8B96A8"; font.pixelSize: 10 }
-                                Text {
-                                    text: Math.round((appController.faderPortState.faderPosition || 0) * 100) + "%  "
-                                          + (appController.faderPortState.faderTouched ? "[TOUCH]" : "[FREE]")
-                                    color: "#38BDF8"; font.family: Theme.monoFont.family; font.pixelSize: 12; font.weight: Font.Bold
-                                }
-                            }
-                        }
-                        Rectangle {
-                            width: 190; height: 52; radius: 6; color: "#181D24"; border.color: "#2D3644"
-                            ColumnLayout {
-                                anchors.fill: parent; anchors.margins: 8; spacing: 2
-                                Text { text: "Motor Target"; color: "#8B96A8"; font.pixelSize: 10 }
-                                Text {
-                                    text: Math.round((appController.faderPortState.faderTarget || 0) * 100) + "%"
-                                    color: "#F59E0B"; font.family: Theme.monoFont.family; font.pixelSize: 12; font.weight: Font.Bold
-                                }
-                            }
-                        }
-                        Rectangle {
-                            width: 190; height: 52; radius: 6; color: "#181D24"; border.color: "#2D3644"
-                            ColumnLayout {
-                                anchors.fill: parent; anchors.margins: 8; spacing: 2
-                                Text { text: "Encoder Value"; color: "#8B96A8"; font.pixelSize: 10 }
-                                Text {
-                                    text: ((appController.faderPortState.encoderValue || 0) * 100).toFixed(0) + "%"
-                                    color: "#22C55E"; font.family: Theme.monoFont.family; font.pixelSize: 12; font.weight: Font.Bold
-                                }
-                            }
-                        }
-                    }
-
-                    // X-Touch One values
-                    Flow {
-                        visible: appController.activeDeviceId === "xtouch-one"
-                        Layout.fillWidth: true
-                        spacing: 10
-
-                        Rectangle {
-                            width: 170; height: 52; radius: 6; color: "#181D24"; border.color: "#2D3644"
-                            ColumnLayout {
-                                anchors.fill: parent; anchors.margins: 8; spacing: 2
-                                Text { text: "Fader"; color: "#8B96A8"; font.pixelSize: 10 }
-                                Text {
-                                    text: Math.round((appController.xTouchOneState.faderPosition || 0) * 100) + "%  "
-                                          + (appController.xTouchOneState.faderTouched ? "[TOUCH]" : "[FREE]")
-                                    color: "#38BDF8"; font.family: Theme.monoFont.family; font.pixelSize: 12; font.weight: Font.Bold
-                                }
-                            }
-                        }
-                        Rectangle {
-                            width: 150; height: 52; radius: 6; color: "#181D24"; border.color: "#2D3644"
-                            ColumnLayout {
-                                anchors.fill: parent; anchors.margins: 8; spacing: 2
-                                Text { text: "V-Pot Ring / Jog"; color: "#8B96A8"; font.pixelSize: 10 }
-                                Text {
-                                    text: "Seg " + (appController.xTouchOneState.encoderRing || 0) + " · "
-                                          + Math.round(appController.xTouchOneState.jogAngle || 0) + "°"
-                                    color: "#22C55E"; font.family: Theme.monoFont.family; font.pixelSize: 12; font.weight: Font.Bold
-                                }
-                            }
-                        }
-                        Rectangle {
-                            width: 210; height: 52; radius: 6; color: "#181D24"; border.color: "#2D3644"
-                            ColumnLayout {
-                                anchors.fill: parent; anchors.margins: 8; spacing: 2
-                                Text { text: "Timecode / LCD"; color: "#8B96A8"; font.pixelSize: 10 }
-                                Text {
-                                    text: (appController.xTouchOneState.sevenSegText || "")
-                                    color: "#F59E0B"; font.family: Theme.monoFont.family; font.pixelSize: 12; font.weight: Font.Bold
-                                }
-                            }
-                        }
-                    }
-
-                    // X-Touch Compact values
-                    Flow {
-                        visible: appController.activeDeviceId === "xtouch-compact"
-                        Layout.fillWidth: true
-                        spacing: 8
-
-                        Repeater {
-                            model: appController.xTouchCompactState.faders || []
-                            delegate: Rectangle {
-                                required property var modelData
-                                width: 88; height: 52; radius: 6
-                                color: "#181D24"
-                                border.color: modelData.touched ? "#F59E0B" : "#2D3644"
-                                ColumnLayout {
-                                    anchors.fill: parent; anchors.margins: 6; spacing: 2
-                                    Text { text: modelData.label; color: "#8B96A8"; font.pixelSize: 10 }
-                                    Text {
-                                        text: Math.round((modelData.position || 0) * 100) + "%"
-                                        color: "#38BDF8"; font.family: Theme.monoFont.family; font.pixelSize: 12; font.weight: Font.Bold
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // BCR2000 values
-                    Flow {
-                        visible: appController.activeDeviceId === "bcr2000"
-                        Layout.fillWidth: true
-                        spacing: 8
-
-                        Repeater {
-                            model: appController.bcr2000State.topEncoders || []
-                            delegate: Rectangle {
-                                required property var modelData
-                                width: 96; height: 52; radius: 6
-                                color: "#181D24"
-                                border.color: modelData.pushed ? "#38BDF8" : "#2D3644"
-                                ColumnLayout {
-                                    anchors.fill: parent; anchors.margins: 6; spacing: 2
-                                    Text { text: modelData.label; color: "#8B96A8"; font.pixelSize: 10 }
-                                    Text {
-                                        text: Math.round((modelData.value || 0) * 100) + "%"
-                                        color: "#F59E0B"; font.family: Theme.monoFont.family; font.pixelSize: 12; font.weight: Font.Bold
-                                    }
-                                }
-                            }
-                        }
-                    }
+        Connections {
+            target: appController
+            function onActiveTabChanged() {
+                if (tabSeg.currentIndex !== root.tabIndex) {
+                    tabSeg.currentIndex = root.tabIndex
                 }
             }
+        }
 
-            // 2. LIGHTS TAB
-            CustomScrollView {
-                id: lightsScroll
-                anchors.fill: parent
-                anchors.margins: 10
-                visible: appController.activeTab === "lights"
-                contentWidth: availableWidth
+        // Tab Body Stack
+        StackLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            currentIndex: root.tabIndex
 
-                ColumnLayout {
-                    width: lightsScroll.availableWidth
-                    spacing: 8
+            // =================================================================
+            // Tab 0: 数值 (Values)
+            // =================================================================
+            ColumnLayout {
+                spacing: 10
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Text {
-                            text: "Button LED Matrix"
-                            color: "#CBD5E1"
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
-                        }
-                        Item { Layout.fillWidth: true }
-                        Text {
-                            text: appController.listenOnly
-                                  ? "Listen-Only active — disable Listen-Only to toggle LEDs"
-                                  : "Click any button pill to toggle its LED"
-                            color: appController.listenOnly ? "#F59E0B" : "#86EFAC"
-                            font.pixelSize: 11
-                        }
-                    }
+                CustomScrollView {
+                    id: valuesScroll
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    contentWidth: availableWidth
 
-                    Flow {
-                        Layout.fillWidth: true
-                        spacing: 6
+                    ColumnLayout {
+                        width: valuesScroll.availableWidth
+                        spacing: 8
 
                         Repeater {
-                            model: root.currentButtons()
+                            model: root.valueRows
+
                             delegate: Rectangle {
-                                id: ledChip
+                                id: valRow
                                 required property var modelData
-                                readonly property string btnId: modelData.id !== undefined ? String(modelData.id) : String(modelData.index)
+                                readonly property bool isSelected: appController.selectedControlId === modelData.id
 
-                                implicitHeight: 26
-                                implicitWidth: Math.max(66, ledTxt.implicitWidth + 22)
-                                radius: 5
-                                color: modelData.ledOn ? "#123244" : "#181D24"
-                                border.color: modelData.ledOn ? "#38BDF8" : "#2D3644"
+                                Layout.fillWidth: true
+                                implicitHeight: 46
+                                radius: 8
+                                color: isSelected ? "#222832" : "#15171C"
+                                border.color: isSelected ? "#3FD5B8" : "#262A33"
                                 border.width: 1
-
-                                RowLayout {
-                                    anchors.centerIn: parent
-                                    spacing: 5
-                                    Rectangle {
-                                        width: 6; height: 6; radius: 3
-                                        color: ledChip.modelData.ledOn ? "#38BDF8" : "#475569"
-                                    }
-                                    Text {
-                                        id: ledTxt
-                                        text: ledChip.modelData.label
-                                        color: ledChip.modelData.ledOn ? "#F0F9FF" : "#94A3B8"
-                                        font.pixelSize: 11
-                                    }
-                                }
 
                                 MouseArea {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: appController.toggleButtonLed(ledChip.btnId)
+                                    onClicked: appController.selectControl(
+                                        valRow.modelData.id,
+                                        valRow.modelData.name,
+                                        valRow.modelData.value01,
+                                        ""
+                                    )
                                 }
-                            }
-                        }
-                    }
-                }
-            }
 
-            // 3. MIDI MONITOR TAB
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 10
-                visible: appController.activeTab === "midi"
-                spacing: 6
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    Text {
-                        text: "MIDI Monitor (recent " + appController.midiLog.length + " / 200)"
-                        color: "#CBD5E1"
-                        font.pixelSize: 12
-                        font.weight: Font.DemiBold
-                    }
-                    Item { Layout.fillWidth: true }
-                    CustomButton {
-                        text: "Clear Log"
-                        defaultHeight: 24
-                        onClicked: appController.clearMidiLog()
-                    }
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    radius: 6
-                    color: "#0C0F14"
-                    border.color: "#242C38"
-                    border.width: 1
-
-                    ListView {
-                        id: midiListView
-                        anchors.fill: parent
-                        anchors.margins: 6
-                        clip: true
-                        model: appController.midiLog
-                        spacing: 2
-
-                        onCountChanged: {
-                            if (count > 0) positionViewAtEnd()
-                        }
-
-                        delegate: RowLayout {
-                            required property var modelData
-                            width: midiListView.width
-                            spacing: 8
-
-                            Text {
-                                text: modelData.time
-                                color: "#64748B"
-                                font.family: Theme.monoFont.family
-                                font.pixelSize: 10
-                                Layout.preferredWidth: 74
-                            }
-
-                            Text {
-                                text: modelData.direction === "in" ? "IN" : "OUT"
-                                color: modelData.direction === "in" ? "#38BDF8" : "#F59E0B"
-                                font.family: Theme.monoFont.family
-                                font.pixelSize: 10
-                                font.weight: Font.Bold
-                                Layout.preferredWidth: 28
-                            }
-
-                            Text {
-                                text: modelData.hex
-                                color: "#CBD5E1"
-                                font.family: Theme.monoFont.family
-                                font.pixelSize: 10
-                                Layout.preferredWidth: 118
-                                elide: Text.ElideRight
-                            }
-
-                            Text {
-                                text: modelData.summary
-                                color: "#94A3B8"
-                                font.family: Theme.monoFont.family
-                                font.pixelSize: 10
-                                Layout.fillWidth: true
-                                elide: Text.ElideRight
-                            }
-                        }
-                    }
-
-                    Text {
-                        anchors.centerIn: parent
-                        visible: appController.midiLog.length === 0
-                        text: "No MIDI traffic yet. Interact with the surface panel or connect hardware."
-                        color: "#64748B"
-                        font.pixelSize: 11
-                    }
-                }
-            }
-
-            // 4. PARAMETERS TAB
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 10
-                visible: appController.activeTab === "parameters"
-                spacing: 6
-
-                Text {
-                    text: "Control Profile Parameters (" + appController.parameterList.length + ")"
-                    color: "#CBD5E1"
-                    font.pixelSize: 12
-                    font.weight: Font.DemiBold
-                }
-
-                ListView {
-                    id: paramListView
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-                    spacing: 4
-                    model: appController.parameterList
-
-                    delegate: Rectangle {
-                        required property var modelData
-                        width: paramListView.width
-                        height: 28
-                        radius: 4
-                        color: "#181D24"
-                        border.color: "#242C38"
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 8
-                            anchors.rightMargin: 8
-                            spacing: 10
-
-                            Text {
-                                text: modelData.id
-                                color: "#38BDF8"
-                                font.family: Theme.monoFont.family
-                                font.pixelSize: 10
-                                Layout.preferredWidth: 140
-                                elide: Text.ElideRight
-                            }
-
-                            Text {
-                                text: modelData.label
-                                color: "#E2E8F0"
-                                font.pixelSize: 11
-                                Layout.fillWidth: true
-                                elide: Text.ElideRight
-                            }
-
-                            Text {
-                                text: modelData.kind
-                                color: "#64748B"
-                                font.family: Theme.monoFont.family
-                                font.pixelSize: 10
-                                Layout.preferredWidth: 72
-                            }
-
-                            Text {
-                                text: Number(modelData.value || 0).toFixed(3)
-                                color: "#22C55E"
-                                font.family: Theme.monoFont.family
-                                font.pixelSize: 10
-                                Layout.preferredWidth: 52
-                                horizontalAlignment: Text.AlignRight
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 5. ORGANIZE TAB (Bindings + Scenes)
-            RowLayout {
-                anchors.fill: parent
-                anchors.margins: 10
-                visible: appController.activeTab === "organize"
-                spacing: 12
-
-                // Bindings column
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    spacing: 6
-
-                    Text {
-                        text: "Workspace Bindings (" + appController.workspaceBindings.length + ")"
-                        color: "#CBD5E1"
-                        font.pixelSize: 12
-                        font.weight: Font.DemiBold
-                    }
-
-                    ListView {
-                        id: bindingsList
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        clip: true
-                        spacing: 4
-                        model: appController.workspaceBindings
-
-                        delegate: Rectangle {
-                            required property var modelData
-                            width: bindingsList.width
-                            height: 26
-                            radius: 4
-                            color: "#181D24"
-                            border.color: "#242C38"
-
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 8
-                                anchors.rightMargin: 8
-                                spacing: 8
-                                Text { text: modelData.controlId; color: "#38BDF8"; font.family: Theme.monoFont.family; font.pixelSize: 10 }
-                                Text { text: "→"; color: "#64748B"; font.pixelSize: 11 }
-                                Text { text: modelData.parameterId; color: "#E2E8F0"; font.family: Theme.monoFont.family; font.pixelSize: 10; Layout.fillWidth: true; elide: Text.ElideRight }
-                            }
-                        }
-                    }
-                }
-
-                // Scenes column
-                ColumnLayout {
-                    Layout.preferredWidth: 320
-                    Layout.fillHeight: true
-                    spacing: 6
-
-                    Text {
-                        text: "Scenes (" + appController.workspaceScenes.length + ")"
-                        color: "#CBD5E1"
-                        font.pixelSize: 12
-                        font.weight: Font.DemiBold
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 6
-
-                        CustomTextField {
-                            id: sceneNameField
-                            Layout.fillWidth: true
-                            defaultHeight: 28
-                            showEmptyIndicator: false
-                            alignRightWhenFocused: false
-                            placeholderText: "New scene name..."
-                        }
-
-                        CustomButton {
-                            text: "Save"
-                            defaultHeight: 28
-                            onClicked: {
-                                appController.saveCurrentScene(sceneNameField.text)
-                                sceneNameField.text = ""
-                            }
-                        }
-                    }
-
-                    ListView {
-                        id: scenesList
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        clip: true
-                        spacing: 4
-                        model: appController.workspaceScenes
-
-                        delegate: Rectangle {
-                            required property var modelData
-                            width: scenesList.width
-                            height: 30
-                            radius: 4
-                            color: "#181D24"
-                            border.color: "#242C38"
-
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 8
-                                anchors.rightMargin: 6
-                                Text { text: modelData.name; color: "#E2E8F0"; font.pixelSize: 11; Layout.fillWidth: true; elide: Text.ElideRight }
-                                CustomButton {
-                                    text: "Recall"
-                                    defaultHeight: 22
-                                    onClicked: appController.recallScene(modelData.id)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 6. AGENTS TAB
-            CustomScrollView {
-                id: agentsScroll
-                anchors.fill: parent
-                anchors.margins: 10
-                visible: appController.activeTab === "agents"
-                contentWidth: availableWidth
-
-                ColumnLayout {
-                    width: agentsScroll.availableWidth
-                    spacing: 8
-
-                    Text {
-                        text: "Agent Slots (8-Slot D4/D5 Indicator State Machine)"
-                        color: "#CBD5E1"
-                        font.pixelSize: 12
-                        font.weight: Font.DemiBold
-                    }
-
-                    GridLayout {
-                        Layout.fillWidth: true
-                        columns: 4
-                        columnSpacing: 8
-                        rowSpacing: 8
-
-                        Repeater {
-                            model: appController.agentSlots
-
-                            delegate: Rectangle {
-                                id: agentCard
-                                required property var modelData
-                                Layout.fillWidth: true
-                                implicitHeight: 68
-                                radius: 6
-                                color: "#181D24"
-                                border.color: root.agentStateColor(modelData.state)
-                                border.width: 1
-
-                                ColumnLayout {
+                                RowLayout {
                                     anchors.fill: parent
-                                    anchors.margins: 7
-                                    spacing: 4
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 10
+                                    spacing: 10
 
-                                    RowLayout {
-                                        Layout.fillWidth: true
+                                    // Badge pill
+                                    Rectangle {
+                                        Layout.alignment: Qt.AlignVCenter
+                                        implicitWidth: Math.max(38, rowBadgeTxt.implicitWidth + 12)
+                                        implicitHeight: 24
+                                        radius: 5
+                                        color: "#22252C"
+                                        border.color: "#3A3F4B"
+                                        border.width: 1
+
                                         Text {
-                                            text: agentCard.modelData.label
-                                            color: "#F1F5F9"
-                                            font.pixelSize: 11
-                                            font.weight: Font.DemiBold
-                                        }
-                                        Item { Layout.fillWidth: true }
-                                        Text {
-                                            text: "LED " + agentCard.modelData.ledValue
-                                            color: "#64748B"
+                                            id: rowBadgeTxt
+                                            anchors.centerIn: parent
+                                            text: valRow.modelData.badge
+                                            color: "#3FD5B8"
                                             font.family: Theme.monoFont.family
-                                            font.pixelSize: 9
+                                            font.pixelSize: 12
+                                            font.weight: Font.Bold
                                         }
                                     }
 
+                                    // Control name
                                     Text {
-                                        text: agentCard.modelData.state
-                                        color: root.agentStateColor(agentCard.modelData.state)
+                                        Layout.preferredWidth: 145
+                                        Layout.minimumWidth: 96
+                                        Layout.alignment: Qt.AlignVCenter
+                                        text: valRow.modelData.name
+                                        color: Theme.textColor
+                                        font.pixelSize: 14
+                                        font.weight: Font.Medium
+                                        elide: Text.ElideRight
+                                    }
+
+                                    // Clean progress bar
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 44
+                                        Layout.alignment: Qt.AlignVCenter
+                                        height: 8
+                                        radius: 4
+                                        color: "#252932"
+
+                                        Rectangle {
+                                            width: parent.width * Math.max(0.0, Math.min(1.0, Number(valRow.modelData.value01 || 0)))
+                                            height: parent.height
+                                            radius: 4
+                                            color: "#3FD5B8"
+                                        }
+                                    }
+
+                                    // Bold monospace readout
+                                    Text {
+                                        Layout.preferredWidth: 104
+                                        Layout.alignment: Qt.AlignVCenter
+                                        horizontalAlignment: Text.AlignRight
+                                        text: valRow.modelData.display
+                                        color: Theme.textColor
                                         font.family: Theme.monoFont.family
-                                        font.pixelSize: 10
+                                        font.pixelSize: 13
                                         font.weight: Font.Bold
                                     }
 
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 3
-
-                                        Repeater {
-                                            model: [
-                                                { label: "Idle", st: "idle" },
-                                                { label: "Run", st: "running" },
-                                                { label: "Wait", st: "waitingApproval" },
-                                                { label: "Fail", st: "failed" }
-                                            ]
-                                            delegate: Rectangle {
-                                                required property var modelData
-                                                Layout.fillWidth: true
-                                                implicitHeight: 16
-                                                radius: 3
-                                                color: "#0F1318"
-                                                border.color: "#2D3644"
-
-                                                Text {
-                                                    anchors.centerIn: parent
-                                                    text: modelData.label
-                                                    color: "#CBD5E1"
-                                                    font.pixelSize: 9
-                                                }
-
-                                                MouseArea {
-                                                    anchors.fill: parent
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: appController.triggerAgentState(agentCard.modelData.index, modelData.st)
-                                                }
+                                    // Zero button
+                                    CustomButton {
+                                        Layout.alignment: Qt.AlignVCenter
+                                        text: "清零"
+                                        defaultHeight: 28
+                                        defaultRadius: 5
+                                        leftPadding: 10
+                                        rightPadding: 10
+                                        font.pixelSize: 12
+                                        enabled: valRow.modelData.kind === "fader" || valRow.modelData.kind === "encoder"
+                                        onClicked: {
+                                            if (valRow.modelData.kind === "fader") {
+                                                appController.setFader(valRow.modelData.index, 0.0)
+                                            } else if (valRow.modelData.kind === "encoder") {
+                                                appController.zeroEncoder(valRow.modelData.index)
                                             }
                                         }
                                     }
@@ -759,89 +305,847 @@ Rectangle {
                         }
                     }
                 }
+
+                // Bottom Values Summary Card
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: summaryCol.implicitHeight + 20
+                    radius: 8
+                    color: "#15171C"
+                    border.color: "#262A33"
+                    border.width: 1
+
+                    ColumnLayout {
+                        id: summaryCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 10
+                        spacing: 6
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 12
+
+                            Text {
+                                text: "已点亮/闪烁按键灯"
+                                color: Theme.placeholderTextColor
+                                font.pixelSize: 13
+                            }
+                            Item { Layout.fillWidth: true }
+                            Text {
+                                text: appController.litButtonCount + " / " + appController.totalButtonCount
+                                color: "#3FD5B8"
+                                font.family: Theme.monoFont.family
+                                font.pixelSize: 14
+                                font.weight: Font.Bold
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 12
+
+                            Text {
+                                text: "当前按住控件"
+                                color: Theme.placeholderTextColor
+                                font.pixelSize: 13
+                            }
+                            Item { Layout.fillWidth: true }
+                            Text {
+                                text: appController.heldControlsSummary
+                                color: Theme.textColor
+                                font.pixelSize: 13
+                                font.weight: Font.Medium
+                                elide: Text.ElideRight
+                            }
+                        }
+                    }
+                }
             }
 
-            // 7. CAPTURE TAB
+            // =================================================================
+            // Tab 1: 按键灯 (Lights)
+            // =================================================================
             ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 12
-                visible: appController.activeTab === "capture"
                 spacing: 10
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 12
+                    spacing: 10
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "按键背光控制 · 已点亮 " + appController.litButtonCount + " / " + appController.totalButtonCount
+                        color: Theme.placeholderTextColor
+                        font.pixelSize: 13
+                    }
 
                     CustomButton {
-                        text: appController.captureActive ? "Stop Capture" : "Start JSONL Capture"
-                        defaultHeight: 32
-                        buttonColor: appController.captureActive ? "#7F1D1D" : "#0C4A6E"
-                        hoveredColor: appController.captureActive ? "#991B1B" : "#0369A1"
-                        onClicked: appController.toggleCapture()
+                        text: "全部熄灭"
+                        defaultHeight: 30
+                        defaultRadius: 6
+                        leftPadding: 14
+                        rightPadding: 14
+                        font.pixelSize: 13
+                        enabled: root.canSendOutput
+                        onClicked: appController.allLedsOff()
                     }
+                }
 
-                    Rectangle {
-                        implicitHeight: 28
-                        implicitWidth: capStatLbl.implicitWidth + 16
-                        radius: 5
-                        color: appController.captureActive ? "#3B0D0D" : "#181D24"
-                        border.color: appController.captureActive ? "#EF4444" : "#2D3644"
+                CustomScrollView {
+                    id: lightsScroll
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    contentWidth: availableWidth
 
-                        Text {
-                            id: capStatLbl
-                            anchors.centerIn: parent
-                            text: appController.captureActive
-                                  ? ("RECORDING · " + appController.captureRecordCount + " records")
-                                  : ("IDLE · Last count: " + appController.captureRecordCount)
-                            color: appController.captureActive ? "#FCA5A5" : "#94A3B8"
-                            font.family: Theme.monoFont.family
-                            font.pixelSize: 11
+                    GridLayout {
+                        width: lightsScroll.availableWidth
+                        columns: Math.max(3, Math.floor((lightsScroll.availableWidth + 8) / 136))
+                        rowSpacing: 8
+                        columnSpacing: 8
+
+                        Repeater {
+                            model: root.activeButtons
+
+                            delegate: Rectangle {
+                                id: ledCard
+                                required property var modelData
+                                readonly property bool isLit: Boolean(modelData.ledOn)
+                                readonly property string ledHex: (modelData.rgbHex && String(modelData.rgbHex).length >= 4)
+                                    ? String(modelData.rgbHex)
+                                    : "#3FD5B8"
+
+                                Layout.fillWidth: true
+                                implicitHeight: 42
+                                radius: 7
+                                color: isLit
+                                    ? Qt.rgba(63 / 255, 213 / 255, 184 / 255, 0.14)
+                                    : (ledMa.containsMouse ? "#22252C" : "#15171C")
+                                border.color: isLit ? ledHex : "#2B303A"
+                                border.width: 1
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 10
+                                    spacing: 8
+
+                                    Rectangle {
+                                        width: 10
+                                        height: 10
+                                        radius: 5
+                                        color: ledCard.isLit ? ledCard.ledHex : "#3A3F4B"
+                                        border.color: ledCard.isLit ? "#FFFFFF" : "transparent"
+                                        border.width: ledCard.isLit ? 1 : 0
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: String(ledCard.modelData.label || ledCard.modelData.id)
+                                        color: ledCard.isLit ? Theme.textColor : "#B8C0CC"
+                                        font.pixelSize: 13
+                                        font.weight: ledCard.isLit ? Font.Bold : Font.Medium
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: ledMa
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        appController.selectControl(
+                                            String(ledCard.modelData.id),
+                                            String(ledCard.modelData.label || ledCard.modelData.id),
+                                            ledCard.isLit ? 1.0 : 0.0,
+                                            ""
+                                        )
+                                        if (root.canSendOutput) {
+                                            appController.toggleButtonLed(String(ledCard.modelData.id))
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
+                }
+            }
 
-                    Item { Layout.fillWidth: true }
+            // =================================================================
+            // Tab 2: MIDI 监视 (MIDI Monitor)
+            // =================================================================
+            ColumnLayout {
+                spacing: 10
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "实时 MIDI 监视 · 共 " + appController.midiLog.length + " 条记录"
+                        color: Theme.placeholderTextColor
+                        font.pixelSize: 13
+                    }
+
+                    CustomButton {
+                        text: "清空日志"
+                        defaultHeight: 30
+                        defaultRadius: 6
+                        leftPadding: 14
+                        rightPadding: 14
+                        font.pixelSize: 13
+                        onClicked: appController.clearMidiLog()
+                    }
                 }
 
                 Rectangle {
                     Layout.fillWidth: true
-                    implicitHeight: 54
-                    radius: 6
-                    color: "#0F1318"
-                    border.color: "#242C38"
+                    Layout.fillHeight: true
+                    radius: 8
+                    color: "#121418"
+                    border.color: "#262A33"
+                    border.width: 1
+                    clip: true
+
+                    CustomScrollView {
+                        id: midiScroll
+                        anchors.fill: parent
+                        anchors.margins: 6
+                        contentWidth: availableWidth
+
+                        ColumnLayout {
+                            width: midiScroll.availableWidth
+                            spacing: 4
+
+                            Repeater {
+                                model: appController.midiLog
+
+                                delegate: Rectangle {
+                                    id: logRow
+                                    required property var modelData
+                                    readonly property bool isIn: String(modelData.direction || "").toLowerCase() === "in"
+
+                                    Layout.fillWidth: true
+                                    implicitHeight: 30
+                                    radius: 5
+                                    color: "#181B21"
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 8
+                                        anchors.rightMargin: 8
+                                        spacing: 10
+
+                                        Rectangle {
+                                            implicitWidth: 38
+                                            implicitHeight: 20
+                                            radius: 4
+                                            color: logRow.isIn
+                                                ? Qt.rgba(63 / 255, 213 / 255, 184 / 255, 0.18)
+                                                : Qt.rgba(245 / 255, 158 / 255, 11 / 255, 0.18)
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: logRow.isIn ? "IN" : "OUT"
+                                                color: logRow.isIn ? "#3FD5B8" : "#F59E0B"
+                                                font.family: Theme.monoFont.family
+                                                font.pixelSize: 11
+                                                font.weight: Font.Bold
+                                            }
+                                        }
+
+                                        Text {
+                                            Layout.preferredWidth: 100
+                                            text: String(logRow.modelData.hex || "--")
+                                            color: "#93C5FD"
+                                            font.family: Theme.monoFont.family
+                                            font.pixelSize: 13
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: String(logRow.modelData.summary || "")
+                                            color: Theme.textColor
+                                            font.family: Theme.monoFont.family
+                                            font.pixelSize: 13
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Text {
+                                            text: String(logRow.modelData.time || "")
+                                            color: Theme.placeholderTextColor
+                                            font.family: Theme.monoFont.family
+                                            font.pixelSize: 12
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        anchors.centerIn: parent
+                        visible: appController.midiLog.length === 0
+                        text: "暂无 MIDI 报文。操作面板推子、旋钮或按键即可查看实时报文。"
+                        color: Theme.placeholderTextColor
+                        font.pixelSize: 13
+                    }
+                }
+            }
+
+            // =================================================================
+            // Tab 3: 参数 (Parameters)
+            // =================================================================
+            ColumnLayout {
+                spacing: 10
+
+                Text {
+                    Layout.fillWidth: true
+                    text: "控制面参数表 (" + appController.parameterList.length + " 项) · 拖动滑块可直接驱动模拟控件"
+                    color: Theme.placeholderTextColor
+                    font.pixelSize: 13
+                }
+
+                CustomScrollView {
+                    id: paramsScroll
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    contentWidth: availableWidth
 
                     ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 10
-                        spacing: 3
+                        width: paramsScroll.availableWidth
+                        spacing: 8
 
-                        Text {
-                            text: "Capture File Path"
-                            color: "#64748B"
-                            font.pixelSize: 10
+                        Repeater {
+                            model: appController.parameterList
+
+                            delegate: Rectangle {
+                                id: paramRow
+                                required property var modelData
+
+                                Layout.fillWidth: true
+                                implicitHeight: 46
+                                radius: 8
+                                color: "#15171C"
+                                border.color: "#262A33"
+                                border.width: 1
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 12
+                                    spacing: 12
+
+                                    Text {
+                                        Layout.preferredWidth: 160
+                                        Layout.alignment: Qt.AlignVCenter
+                                        text: String(paramRow.modelData.label || paramRow.modelData.id)
+                                        color: Theme.textColor
+                                        font.pixelSize: 14
+                                        font.weight: Font.Medium
+                                        elide: Text.ElideRight
+                                    }
+
+                                    CustomSlider {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 100
+                                        showTitle: false
+                                        showValueLabel: false
+                                        showStepButton: false
+                                        from: 0.0
+                                        to: 1.0
+                                        stepSize: 0.01
+                                        enabled: Boolean(paramRow.modelData.writable)
+                                        value: Number(paramRow.modelData.value || 0)
+                                        onValueEdited: function (val) {
+                                            appController.setParameterValue(String(paramRow.modelData.id), val)
+                                        }
+                                        onValueCommitted: function (val) {
+                                            appController.setParameterValue(String(paramRow.modelData.id), val)
+                                        }
+                                    }
+
+                                    Text {
+                                        Layout.preferredWidth: 56
+                                        Layout.alignment: Qt.AlignVCenter
+                                        horizontalAlignment: Text.AlignRight
+                                        text: Math.round(Number(paramRow.modelData.value || 0) * 100) + "%"
+                                        color: "#3FD5B8"
+                                        font.family: Theme.monoFont.family
+                                        font.pixelSize: 14
+                                        font.weight: Font.Bold
+                                    }
+                                }
+                            }
                         }
+                    }
+                }
+            }
 
-                        Text {
-                            Layout.fillWidth: true
-                            text: appController.capturePath.length > 0
-                                  ? appController.capturePath
-                                  : "No capture file opened in this session."
-                            color: "#CBD5E1"
-                            font.family: Theme.monoFont.family
-                            font.pixelSize: 11
-                            elide: Text.ElideMiddle
+            // =================================================================
+            // Tab 4: 组织 (Organize — Scenes & Bindings)
+            // =================================================================
+            ColumnLayout {
+                spacing: 12
+
+                // Scene creator row
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    CustomTextField {
+                        id: sceneNameField
+                        Layout.fillWidth: true
+                        defaultHeight: 34
+                        defaultRadius: 6
+                        leftPadding: 10
+                        rightPadding: 10
+                        alignRightWhenFocused: false
+                        showEmptyIndicator: false
+                        placeholderText: "输入新场景名称，例如：排练初始态..."
+                    }
+
+                    CustomButton {
+                        text: "保存场景"
+                        defaultHeight: 34
+                        defaultRadius: 6
+                        leftPadding: 16
+                        rightPadding: 16
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                        buttonColor: "#1E463F"
+                        hoveredColor: "#265950"
+                        buttonTextColor: "#A7F3D0"
+                        onClicked: {
+                            appController.saveCurrentScene(sceneNameField.text)
+                            sceneNameField.text = ""
                         }
                     }
                 }
 
+                CustomScrollView {
+                    id: orgScroll
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    contentWidth: availableWidth
+
+                    ColumnLayout {
+                        width: orgScroll.availableWidth
+                        spacing: 12
+
+                        // Saved Scenes
+                        Text {
+                            text: "已保存场景 (" + appController.workspaceScenes.length + ")"
+                            color: Theme.placeholderTextColor
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                        }
+
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            Repeater {
+                                model: appController.workspaceScenes
+
+                                delegate: Rectangle {
+                                    id: sceneCard
+                                    required property var modelData
+
+                                    implicitHeight: 38
+                                    implicitWidth: sceneRow.implicitWidth + 20
+                                    radius: 7
+                                    color: "#15171C"
+                                    border.color: "#2E3440"
+                                    border.width: 1
+
+                                    RowLayout {
+                                        id: sceneRow
+                                        anchors.centerIn: parent
+                                        spacing: 10
+
+                                        Text {
+                                            text: String(sceneCard.modelData.name || sceneCard.modelData.id)
+                                            color: Theme.textColor
+                                            font.pixelSize: 13
+                                            font.weight: Font.Medium
+                                        }
+
+                                        CustomButton {
+                                            text: "召回"
+                                            defaultHeight: 26
+                                            defaultRadius: 5
+                                            leftPadding: 10
+                                            rightPadding: 10
+                                            font.pixelSize: 12
+                                            onClicked: appController.recallScene(String(sceneCard.modelData.id))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
+                            visible: appController.workspaceScenes.length === 0
+                            text: "尚未保存场景。输入名称后点击「保存场景」以记录当前工作区数值。"
+                            color: Theme.placeholderTextColor
+                            font.pixelSize: 13
+                        }
+
+                        // Bindings List
+                        Text {
+                            Layout.topMargin: 4
+                            text: "控件绑定映射 (" + appController.workspaceBindings.length + ")"
+                            color: Theme.placeholderTextColor
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            Repeater {
+                                model: appController.workspaceBindings
+
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    implicitHeight: 38
+                                    radius: 6
+                                    color: "#15171C"
+                                    border.color: "#262A33"
+                                    border.width: 1
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 12
+                                        anchors.rightMargin: 12
+                                        spacing: 10
+
+                                        Text {
+                                            text: String(modelData.controlId || "")
+                                            color: "#3FD5B8"
+                                            font.family: Theme.monoFont.family
+                                            font.pixelSize: 13
+                                            font.weight: Font.Bold
+                                        }
+
+                                        Text {
+                                            text: "→"
+                                            color: Theme.placeholderTextColor
+                                            font.pixelSize: 13
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: String(modelData.parameterId || modelData.label || "")
+                                            color: Theme.textColor
+                                            font.pixelSize: 13
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // =================================================================
+            // Tab 5: Agent (2x4 Grid of 8 Agent Slots)
+            // =================================================================
+            ColumnLayout {
+                spacing: 10
+
                 Text {
                     Layout.fillWidth: true
-                    text: "Captures write strict JSONL records (header + sequenced IN/OUT frames with motor-command classification) compatible with AstroController's offline audit CLI."
-                    color: "#8B96A8"
-                    font.pixelSize: 11
-                    wrapMode: Text.WordWrap
+                    text: "Agent 语义槽位 (8 路 · D4/D5 七态确定性状态机)"
+                    color: Theme.placeholderTextColor
+                    font.pixelSize: 13
                 }
 
-                Item { Layout.fillHeight: true }
+                CustomScrollView {
+                    id: agentScroll
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    contentWidth: availableWidth
+
+                    GridLayout {
+                        width: agentScroll.availableWidth
+                        columns: agentScroll.availableWidth >= 560 ? 4 : 2
+                        rowSpacing: 10
+                        columnSpacing: 10
+
+                        Repeater {
+                            model: appController.agentSlots
+
+                            delegate: Rectangle {
+                                id: slotCard
+                                required property var modelData
+                                readonly property color stateCol: root.agentStateColor(modelData.state)
+
+                                Layout.fillWidth: true
+                                implicitHeight: slotCol.implicitHeight + 20
+                                radius: 8
+                                color: "#15171C"
+                                border.color: Qt.rgba(stateCol.r, stateCol.g, stateCol.b, 0.55)
+                                border.width: 1
+
+                                ColumnLayout {
+                                    id: slotCol
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.margins: 10
+                                    spacing: 8
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+
+                                        Text {
+                                            text: "Slot " + (Number(slotCard.modelData.index) + 1)
+                                            color: Theme.textColor
+                                            font.pixelSize: 14
+                                            font.weight: Font.Bold
+                                        }
+
+                                        Item { Layout.fillWidth: true }
+
+                                        Rectangle {
+                                            implicitHeight: 22
+                                            implicitWidth: stateLbl.implicitWidth + 14
+                                            radius: 5
+                                            color: Qt.rgba(slotCard.stateCol.r, slotCard.stateCol.g, slotCard.stateCol.b, 0.18)
+
+                                            Text {
+                                                id: stateLbl
+                                                anchors.centerIn: parent
+                                                text: root.agentStateLabel(slotCard.modelData.state)
+                                                color: slotCard.stateCol
+                                                font.family: Theme.monoFont.family
+                                                font.pixelSize: 12
+                                                font.weight: Font.Bold
+                                            }
+                                        }
+                                    }
+
+                                    GridLayout {
+                                        Layout.fillWidth: true
+                                        columns: 2
+                                        rowSpacing: 6
+                                        columnSpacing: 6
+
+                                        CustomButton {
+                                            Layout.fillWidth: true
+                                            text: "Idle"
+                                            defaultHeight: 28
+                                            defaultRadius: 5
+                                            font.pixelSize: 12
+                                            onClicked: appController.triggerAgentState(slotCard.modelData.index, "idle")
+                                        }
+                                        CustomButton {
+                                            Layout.fillWidth: true
+                                            text: "Run"
+                                            defaultHeight: 28
+                                            defaultRadius: 5
+                                            font.pixelSize: 12
+                                            onClicked: appController.triggerAgentState(slotCard.modelData.index, "running")
+                                        }
+                                        CustomButton {
+                                            Layout.fillWidth: true
+                                            text: "Wait"
+                                            defaultHeight: 28
+                                            defaultRadius: 5
+                                            font.pixelSize: 12
+                                            onClicked: appController.triggerAgentState(slotCard.modelData.index, "waitingApproval")
+                                        }
+                                        CustomButton {
+                                            Layout.fillWidth: true
+                                            text: "Fail"
+                                            defaultHeight: 28
+                                            defaultRadius: 5
+                                            font.pixelSize: 12
+                                            onClicked: appController.triggerAgentState(slotCard.modelData.index, "failed")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // =================================================================
+            // Tab 6: 录制 (Capture JSONL)
+            // =================================================================
+            CustomScrollView {
+                id: captureScroll
+                contentWidth: availableWidth
+
+                ColumnLayout {
+                    width: captureScroll.availableWidth
+                    spacing: 14
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: capCardCol.implicitHeight + 28
+                        radius: 8
+                        color: "#15171C"
+                        border.color: appController.captureActive ? "#EF4444" : "#262A33"
+                        border.width: 1
+
+                        ColumnLayout {
+                            id: capCardCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 14
+                            spacing: 14
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 14
+
+                                CustomButton {
+                                    text: appController.captureActive ? "停止录制" : "开始录制 JSONL"
+                                    defaultHeight: 40
+                                    defaultRadius: 7
+                                    leftPadding: 20
+                                    rightPadding: 20
+                                    font.pixelSize: 14
+                                    font.weight: Font.Bold
+                                    buttonColor: appController.captureActive ? "#7F1D1D" : "#1E463F"
+                                    hoveredColor: appController.captureActive ? "#991B1B" : "#265950"
+                                    pressedColor: appController.captureActive ? "#631717" : "#173731"
+                                    buttonTextColor: appController.captureActive ? "#FECACA" : "#A7F3D0"
+                                    onClicked: appController.toggleCapture()
+                                }
+
+                                ColumnLayout {
+                                    spacing: 2
+                                    Text {
+                                        text: "已录制事件数"
+                                        color: Theme.placeholderTextColor
+                                        font.pixelSize: 12
+                                    }
+                                    Text {
+                                        text: String(appController.captureRecordCount)
+                                        color: appController.captureActive ? "#F87171" : "#3FD5B8"
+                                        font.family: Theme.monoFont.family
+                                        font.pixelSize: 22
+                                        font.weight: Font.Bold
+                                    }
+                                }
+
+                                Item { Layout.fillWidth: true }
+
+                                // Live status badge
+                                Rectangle {
+                                    implicitHeight: 28
+                                    implicitWidth: capStateRow.implicitWidth + 18
+                                    radius: 6
+                                    color: appController.captureActive
+                                        ? Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.16)
+                                        : "#22252C"
+
+                                    RowLayout {
+                                        id: capStateRow
+                                        anchors.centerIn: parent
+                                        spacing: 6
+
+                                        Rectangle {
+                                            width: 8
+                                            height: 8
+                                            radius: 4
+                                            color: appController.captureActive ? "#EF4444" : "#64748B"
+                                        }
+
+                                        Text {
+                                            text: appController.captureActive ? "录制中" : "待机"
+                                            color: appController.captureActive ? "#FCA5A5" : Theme.placeholderTextColor
+                                            font.pixelSize: 13
+                                            font.weight: Font.DemiBold
+                                        }
+                                    }
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 4
+
+                                Text {
+                                    text: "JSONL 录制文件路径"
+                                    color: Theme.placeholderTextColor
+                                    font.pixelSize: 12
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: appController.capturePath.length > 0
+                                        ? appController.capturePath
+                                        : "尚未开始录制（点击上方按钮自动生成带时间戳的 JSONL 文件）"
+                                    color: Theme.textColor
+                                    font.family: Theme.monoFont.family
+                                    font.pixelSize: 13
+                                    wrapMode: Text.WrapAnywhere
+                                }
+                            }
+                        }
+                    }
+
+                    // Motor-Output Audit Indicator Card
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: auditRow.implicitHeight + 24
+                        radius: 8
+                        color: "#15171C"
+                        border.color: Qt.rgba(34 / 255, 197 / 255, 94 / 255, 0.45)
+                        border.width: 1
+
+                        RowLayout {
+                            id: auditRow
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 12
+                            spacing: 10
+
+                            Rectangle {
+                                width: 10
+                                height: 10
+                                radius: 5
+                                color: "#22C55E"
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                Text {
+                                    text: "电机输出审计守卫已启用 (INV-03 / D35)"
+                                    color: "#4ADE80"
+                                    font.pixelSize: 13
+                                    font.weight: Font.DemiBold
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "所有出站 MIDI 报文均经过电机输出审计分类；远程会话永不注入输入、永不触发物理电机运动。"
+                                    color: Theme.placeholderTextColor
+                                    font.pixelSize: 12
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

@@ -2,139 +2,257 @@ import QtQuick
 import QtQuick.Layouts
 import GeoControls 1.0
 
+// Always-visible top mode strip restoring the original ConsoleModeBar layout:
+// Left: Mock/Hardware switch + Hardware Listen/Send switch + live status & explanation.
+// Right: 4-device SegmentedControl switcher.
 Rectangle {
     id: root
-    implicitHeight: 30
-    color: "#0D1015"
 
-    // Top 1px border
+    implicitHeight: 48
+    color: Theme.windowColor
+
+    readonly property bool isMock: appController.mode !== "hardware"
+    readonly property bool isHwListen: !isMock && appController.listenOnly
+    readonly property bool isHwSend: !isMock && !appController.listenOnly
+
+    readonly property color barAccent: isMock
+        ? "#3FD5B8"
+        : (isHwListen ? "#F59E0B" : "#22C55E")
+
+    readonly property string statusExplanation: isMock
+        ? "模拟设备。没有任何字节到达真实控制台。"
+        : (isHwListen
+           ? "只监听。显示请求全部被拒绝，不向设备发送。"
+           : "允许发送。仅输出授权灯效与本地显式召回。")
+
+    readonly property var deviceIds: ["faderport", "xtouch-one", "xtouch-compact", "bcr2000"]
+    readonly property var deviceNames: ["FaderPort v2", "X-Touch One", "X-Touch Compact", "BCR2000"]
+
+    function deviceIndexFor(deviceId) {
+        var idx = deviceIds.indexOf(deviceId)
+        return idx >= 0 ? idx : 0
+    }
+
+    // Subtle mode-colored tint across the top strip
     Rectangle {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        height: 1
-        color: "#2D3644"
+        anchors.fill: parent
+        color: Qt.rgba(root.barAccent.r, root.barAccent.g, root.barAccent.b, 0.11)
     }
 
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 14
-        anchors.rightMargin: 14
+        anchors.leftMargin: 18
+        anchors.rightMargin: 18
         spacing: 12
 
-        // Connection status dot + active device
+        // Segmented switch 1: Mock 设备 | Hardware
+        Rectangle {
+            Layout.alignment: Qt.AlignVCenter
+            implicitHeight: 34
+            implicitWidth: modeSwitchRow.implicitWidth + 6
+            radius: 8
+            color: Qt.rgba(0, 0, 0, 0.34)
+            border.color: Qt.rgba(1, 1, 1, 0.08)
+            border.width: 1
+
+            RowLayout {
+                id: modeSwitchRow
+                anchors.fill: parent
+                anchors.margins: 3
+                spacing: 3
+
+                Rectangle {
+                    id: mockBtn
+                    implicitHeight: 28
+                    implicitWidth: mockTxt.implicitWidth + 20
+                    radius: 6
+                    color: root.isMock ? "#3FD5B8" : (mockMa.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent")
+
+                    Text {
+                        id: mockTxt
+                        anchors.centerIn: parent
+                        text: "Mock 设备"
+                        font.pixelSize: 13
+                        font.weight: root.isMock ? Font.Bold : Font.Medium
+                        color: root.isMock ? "#0C1116" : "#CBD2DC"
+                    }
+
+                    MouseArea {
+                        id: mockMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: appController.setMode("mock")
+                    }
+                }
+
+                Rectangle {
+                    id: hwBtn
+                    implicitHeight: 28
+                    implicitWidth: hwTxt.implicitWidth + 20
+                    radius: 6
+                    color: !root.isMock ? root.barAccent : (hwMa.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent")
+
+                    Text {
+                        id: hwTxt
+                        anchors.centerIn: parent
+                        text: "Hardware"
+                        font.pixelSize: 13
+                        font.weight: !root.isMock ? Font.Bold : Font.Medium
+                        color: !root.isMock ? "#0C1116" : "#CBD2DC"
+                    }
+
+                    MouseArea {
+                        id: hwMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (root.isMock) {
+                                appController.setMode("hardware")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Segmented switch 2 (Hardware mode only): 只监听 | 允许发送
+        Rectangle {
+            visible: !root.isMock
+            Layout.alignment: Qt.AlignVCenter
+            implicitHeight: 34
+            implicitWidth: safetyRow.implicitWidth + 6
+            radius: 8
+            color: Qt.rgba(0, 0, 0, 0.34)
+            border.color: Qt.rgba(1, 1, 1, 0.08)
+            border.width: 1
+
+            RowLayout {
+                id: safetyRow
+                anchors.fill: parent
+                anchors.margins: 3
+                spacing: 3
+
+                Rectangle {
+                    implicitHeight: 28
+                    implicitWidth: listenTxt.implicitWidth + 18
+                    radius: 6
+                    color: root.isHwListen ? "#F59E0B" : (listenMa.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent")
+
+                    Text {
+                        id: listenTxt
+                        anchors.centerIn: parent
+                        text: "只监听"
+                        font.pixelSize: 13
+                        font.weight: root.isHwListen ? Font.Bold : Font.Medium
+                        color: root.isHwListen ? "#0C1116" : "#CBD2DC"
+                    }
+
+                    MouseArea {
+                        id: listenMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: appController.setListenOnly(true)
+                    }
+                }
+
+                Rectangle {
+                    implicitHeight: 28
+                    implicitWidth: sendTxt.implicitWidth + 18
+                    radius: 6
+                    color: root.isHwSend ? "#22C55E" : (sendMa.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent")
+
+                    Text {
+                        id: sendTxt
+                        anchors.centerIn: parent
+                        text: "允许发送"
+                        font.pixelSize: 13
+                        font.weight: root.isHwSend ? Font.Bold : Font.Medium
+                        color: root.isHwSend ? "#0C1116" : "#CBD2DC"
+                    }
+
+                    MouseArea {
+                        id: sendMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: appController.setListenOnly(false)
+                    }
+                }
+            }
+        }
+
+        // Hardware live connection indicator dot + text
         RowLayout {
+            visible: !root.isMock
+            Layout.alignment: Qt.AlignVCenter
             spacing: 6
 
             Rectangle {
-                width: 7
-                height: 7
-                radius: 3.5
-                color: appController.connected ? "#22C55E" : "#EF4444"
+                width: 8
+                height: 8
+                radius: 4
+                color: appController.connected ? "#22C55E" : "#F59E0B"
             }
 
             Text {
-                text: appController.activeDeviceTitle
-                color: "#E2E8F0"
-                font.pixelSize: 11
+                text: appController.connected ? "已连接" : "未连接"
+                color: appController.connected ? "#4ADE80" : "#FBBF24"
+                font.pixelSize: 13
                 font.weight: Font.DemiBold
             }
         }
 
-        Text {
-            text: "·"
-            color: "#475569"
-            font.pixelSize: 12
-        }
-
-        // Mode tag
-        Text {
-            text: appController.mode === "hardware" ? "HARDWARE" : "SIMULATION"
-            color: appController.mode === "hardware" ? "#F59E0B" : "#38BDF8"
-            font.family: Theme.monoFont.family
-            font.pixelSize: 10
-            font.weight: Font.Bold
-        }
-
-        Text {
-            text: "·"
-            color: "#475569"
-            font.pixelSize: 12
-        }
-
-        // Connection summary
+        // Readable status explanation
         Text {
             Layout.fillWidth: true
-            text: appController.connectionSummary
-            color: "#94A3B8"
-            font.pixelSize: 11
+            Layout.minimumWidth: 80
+            Layout.alignment: Qt.AlignVCenter
+            text: root.statusExplanation
+            color: "#C4CBD6"
+            font.pixelSize: 13
             elide: Text.ElideRight
         }
 
-        // Capture indicator
-        RowLayout {
-            visible: appController.captureActive
-            spacing: 5
+        // Right: 4-device switcher using GeoControls SegmentedControl
+        SegmentedControl {
+            id: deviceSeg
+            Layout.alignment: Qt.AlignVCenter
+            Layout.preferredWidth: 448
+            Layout.minimumWidth: 360
+            implicitHeight: 34
+            radius: 7
+            color: "#111215"
+            border.color: Theme.midColor
+            model: root.deviceNames
+            currentIndex: root.deviceIndexFor(appController.activeDeviceId)
 
-            Rectangle {
-                width: 7
-                height: 7
-                radius: 3.5
-                color: "#EF4444"
-            }
-
-            Text {
-                text: "REC " + appController.captureRecordCount
-                color: "#FCA5A5"
-                font.family: Theme.monoFont.family
-                font.pixelSize: 10
-                font.weight: Font.Bold
-            }
-        }
-
-        // MIDI log counter
-        Text {
-            text: "MIDI: " + appController.midiLog.length
-            color: "#94A3B8"
-            font.family: Theme.monoFont.family
-            font.pixelSize: 10
-        }
-
-        // Safety invariant pills
-        Rectangle {
-            implicitHeight: 20
-            implicitWidth: inv01Text.implicitWidth + 12
-            radius: 4
-            color: appController.listenOnly ? "#0B291A" : "#3B1D0A"
-            border.color: appController.listenOnly ? "#166534" : "#92400E"
-            border.width: 1
-
-            Text {
-                id: inv01Text
-                anchors.centerIn: parent
-                text: appController.listenOnly ? "INV-01 Listen-Only" : "INV-01 Write Active"
-                color: appController.listenOnly ? "#86EFAC" : "#FDE68A"
-                font.family: Theme.monoFont.family
-                font.pixelSize: 10
+            onActivated: function (idx) {
+                if (idx >= 0 && idx < root.deviceIds.length) {
+                    appController.selectDevice(root.deviceIds[idx])
+                }
             }
         }
+    }
 
-        Rectangle {
-            implicitHeight: 20
-            implicitWidth: inv02Text.implicitWidth + 12
-            radius: 4
-            color: appController.motorRecallEnabled ? "#451A03" : "#181D24"
-            border.color: appController.motorRecallEnabled ? "#D97706" : "#2D3644"
-            border.width: 1
-
-            Text {
-                id: inv02Text
-                anchors.centerIn: parent
-                text: appController.motorRecallEnabled ? "Motor Armed" : "Motor Gated"
-                color: appController.motorRecallEnabled ? "#FDE68A" : "#94A3B8"
-                font.family: Theme.monoFont.family
-                font.pixelSize: 10
+    Connections {
+        target: appController
+        function onActiveDeviceChanged() {
+            var targetIdx = root.deviceIndexFor(appController.activeDeviceId)
+            if (deviceSeg.currentIndex !== targetIdx) {
+                deviceSeg.currentIndex = targetIdx
             }
         }
+    }
+
+    // Crisp 2px mode-colored bottom accent line
+    Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: 2
+        color: Qt.rgba(root.barAccent.r, root.barAccent.g, root.barAccent.b, 0.65)
     }
 }

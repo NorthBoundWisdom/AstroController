@@ -6,13 +6,13 @@ Item {
 
     property var controller: null
 
-    readonly property real naturalWidth: 560
-    readonly property real naturalHeight: 684
+    readonly property real naturalWidth: 500
+    readonly property real naturalHeight: 650
     implicitWidth: naturalWidth
     implicitHeight: naturalHeight
 
     readonly property real panelScale: (width > 0 && height > 0)
-        ? Math.max(0.45, Math.min(1.25, Math.min((width - 12) / naturalWidth, (height - 12) / naturalHeight)))
+        ? Math.max(0.42, Math.min(1.25, Math.min(width / naturalWidth, height / naturalHeight)))
         : 1.0
 
     readonly property var xtState: (controller && controller.xTouchOneState) ? controller.xTouchOneState : null
@@ -27,9 +27,8 @@ Item {
     readonly property color lcdColor: (xtState && xtState.lcdColorHex && String(xtState.lcdColorHex).length >= 4) ? String(xtState.lcdColorHex) : "#38A3E8"
     readonly property int meterLevel: (xtState && xtState.meterLevel !== undefined) ? Math.max(0, Math.min(8, Math.round(Number(xtState.meterLevel)))) : 0
     readonly property var buttonList: (xtState && xtState.buttons) ? xtState.buttons : []
-    readonly property bool listenOnly: Boolean(controller && controller.listenOnly)
-    readonly property bool motorRecallEnabled: Boolean(controller && controller.motorRecallEnabled)
     readonly property string selectedControlId: (controller && controller.selectedControlId) ? String(controller.selectedControlId) : ""
+    readonly property bool faderSelected: selectedControlId === "fader.0" || selectedControlId === "fader"
 
     readonly property bool lcdUseLightText: (lcdColor.r * 0.299 + lcdColor.g * 0.587 + lcdColor.b * 0.114) < 0.45
 
@@ -102,99 +101,90 @@ Item {
         width: root.naturalWidth
         height: root.naturalHeight
         anchors.centerIn: parent
+        transformOrigin: Item.Center
         scale: root.panelScale
 
-        // Behringer X-Touch One Gunmetal Chassis
+        // Refined Matte-Black / Gunmetal Behringer X-Touch One Chassis
         Rectangle {
             id: chassis
             anchors.fill: parent
-            radius: 22
+            radius: 18
             border.width: 2
-            border.color: "#4B525E"
+            border.color: "#3C4350"
 
             gradient: Gradient {
-                GradientStop { position: 0.00; color: "#323740" }
-                GradientStop { position: 0.06; color: "#262B33" }
-                GradientStop { position: 0.94; color: "#20242B" }
-                GradientStop { position: 1.00; color: "#15181D" }
+                GradientStop { position: 0.00; color: "#22262E" }
+                GradientStop { position: 0.07; color: "#191C23" }
+                GradientStop { position: 0.93; color: "#12151A" }
+                GradientStop { position: 1.00; color: "#0B0D11" }
+            }
+
+            // Perimeter Hex Chassis Screws
+            Repeater {
+                model: [
+                    { sx: 14, sy: 16 }, { sx: 486, sy: 16 },
+                    { sx: 14, sy: 325 }, { sx: 486, sy: 325 },
+                    { sx: 14, sy: 634 }, { sx: 486, sy: 634 }
+                ]
+                delegate: Rectangle {
+                    required property var modelData
+                    x: modelData.sx - 5
+                    y: modelData.sy - 5
+                    width: 10
+                    height: 10
+                    radius: 5
+                    color: "#252A33"
+                    border.width: 1
+                    border.color: "#3F4654"
+
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 4
+                        height: 4
+                        radius: 2
+                        color: "#090B0E"
+                    }
+                }
             }
 
             // Recessed Chassis Wells
-            Rectangle { x: 18; y: 54; width: 118; height: 162; radius: 7; color: "#171A20"; border.width: 1; border.color: "#101217" }
-            Rectangle { x: 146; y: 54; width: 396; height: 92; radius: 7; color: "#171A20"; border.width: 1; border.color: "#101217" }
-            Rectangle { x: 146; y: 154; width: 396; height: 62; radius: 7; color: "#171A20"; border.width: 1; border.color: "#101217" }
-            Rectangle { x: 146; y: 224; width: 396; height: 62; radius: 7; color: "#171A20"; border.width: 1; border.color: "#101217" }
-            Rectangle { x: 146; y: 294; width: 396; height: 112; radius: 7; color: "#171A20"; border.width: 1; border.color: "#101217" }
-            Rectangle { x: 18; y: 224; width: 118; height: 434; radius: 7; color: "#171A20"; border.width: 1; border.color: "#101217" }
+            Rectangle { x: 18; y: 48; width: 112; height: 156; radius: 7; color: "#12151B"; border.width: 1; border.color: "#242A34" }
+            Rectangle { x: 138; y: 48; width: 344; height: 88; radius: 7; color: "#12151B"; border.width: 1; border.color: "#242A34" }
+            Rectangle { x: 138; y: 144; width: 344; height: 60; radius: 7; color: "#12151B"; border.width: 1; border.color: "#242A34" }
+            Rectangle { x: 138; y: 212; width: 344; height: 60; radius: 7; color: "#12151B"; border.width: 1; border.color: "#242A34" }
+            Rectangle { x: 138; y: 280; width: 344; height: 112; radius: 7; color: "#12151B"; border.width: 1; border.color: "#242A34" }
+            Rectangle {
+                x: 18; y: 212; width: 112; height: 416; radius: 7
+                color: "#12151B"
+                border.width: root.faderSelected ? 2 : 1
+                border.color: root.faderSelected ? "#4A90FF" : "#242A34"
+            }
 
-            // Header Branding & Safety Status
+            // Clean Hardware Header Silkscreen (no redundant mode/safety badges)
             Item {
-                x: 20
-                y: 14
-                width: 520
-                height: 32
+                x: 24
+                y: 12
+                width: 452
+                height: 30
 
-                Row {
+                Text {
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: 8
-
-                    Text {
-                        text: "X-TOUCH ONE"
-                        font.pixelSize: 16
-                        font.bold: true
-                        font.letterSpacing: 1.4
-                        color: "#E5EAF2"
-                    }
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "UNIVERSAL CONTROL SURFACE"
-                        font.pixelSize: 9
-                        font.bold: true
-                        font.letterSpacing: 1.2
-                        color: "#8D96A6"
-                    }
+                    text: "X-TOUCH ONE"
+                    font.pixelSize: 17
+                    font.bold: true
+                    font.letterSpacing: 1.6
+                    color: "#F0F4FA"
                 }
 
-                Row {
+                Text {
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: 6
-
-                    Rectangle {
-                        visible: root.listenOnly
-                        width: 78
-                        height: 19
-                        radius: 4
-                        color: "#3A260A"
-                        border.width: 1
-                        border.color: "#F59E0B"
-                        Text {
-                            anchors.centerIn: parent
-                            text: "LISTEN ONLY"
-                            font.pixelSize: 8
-                            font.bold: true
-                            font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-                            color: "#FBBF24"
-                        }
-                    }
-
-                    Rectangle {
-                        width: 76
-                        height: 19
-                        radius: 4
-                        color: root.motorRecallEnabled ? "#0C2D3D" : "#1D2129"
-                        border.width: 1
-                        border.color: root.motorRecallEnabled ? "#38BDF8" : "#3A404D"
-                        Text {
-                            anchors.centerIn: parent
-                            text: root.motorRecallEnabled ? "MOTOR ARMED" : "MOTOR SAFE"
-                            font.pixelSize: 8
-                            font.bold: true
-                            font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-                            color: root.motorRecallEnabled ? "#38BDF8" : "#8F99A8"
-                        }
-                    }
+                    text: "UNIVERSAL CONTROL SURFACE"
+                    font.pixelSize: 10
+                    font.bold: true
+                    font.letterSpacing: 1.1
+                    color: "#9AA4B4"
                 }
             }
 
@@ -202,8 +192,8 @@ Item {
             RotaryEncoderKnob {
                 id: vPotEncoder
                 objectName: "xTouchOneEncoder"
-                x: 37
-                y: 62
+                x: 34
+                y: 54
                 width: 80
                 height: 80
                 segmentCount: 11
@@ -231,23 +221,22 @@ Item {
             Rectangle {
                 id: scribbleLcd
                 objectName: "xTouchOneLcd"
-                x: 28
-                y: 152
-                width: 98
+                x: 24
+                y: 142
+                width: 100
                 height: 54
-                radius: 4
+                radius: 4.5
                 color: root.lcdColor
                 border.width: root.selectedControlId === "lcd" ? 2 : 1.2
-                border.color: root.selectedControlId === "lcd" ? "#38BDF8" : "#0C0E12"
+                border.color: root.selectedControlId === "lcd" ? "#4A90FF" : "#0A0C10"
 
-                // Subtle LCD glass highlight
                 Rectangle {
                     anchors.fill: parent
-                    radius: 3
+                    radius: 3.5
                     gradient: Gradient {
                         GradientStop { position: 0.0; color: "#28000000" }
                         GradientStop { position: 0.45; color: "#00000000" }
-                        GradientStop { position: 1.0; color: "#18FFFFFF" }
+                        GradientStop { position: 1.0; color: "#1AFFFFFF" }
                     }
                 }
 
@@ -265,7 +254,7 @@ Item {
                         font.pixelSize: 13
                         font.bold: true
                         font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-                        color: root.lcdUseLightText ? "#F2F6FA" : "#111419"
+                        color: root.lcdUseLightText ? "#F6F9FC" : "#101318"
                     }
 
                     Rectangle {
@@ -283,7 +272,7 @@ Item {
                         font.pixelSize: 13
                         font.bold: true
                         font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-                        color: root.lcdUseLightText ? "#E6EEF7" : "#15191F"
+                        color: root.lcdUseLightText ? "#E8F0F8" : "#14181F"
                     }
                 }
 
@@ -295,29 +284,29 @@ Item {
 
             // Top-Right: 12-Digit 7-Segment Timecode & Assignment Display
             Item {
-                x: 154
-                y: 60
-                width: 380
+                x: 144
+                y: 52
+                width: 332
                 height: 80
 
-                // Upper timecode field silkscreen
+                // Upper timecode field silkscreen (10px crisp)
                 Row {
-                    x: 84
+                    x: 70
                     y: 0
                     spacing: 4
-                    Text { width: 78; horizontalAlignment: Text.AlignHCenter; text: "HOURS"; font.pixelSize: 8; font.bold: true; color: "#8C95A4" }
-                    Text { width: 58; horizontalAlignment: Text.AlignHCenter; text: "MINUTES"; font.pixelSize: 8; font.bold: true; color: "#8C95A4" }
-                    Text { width: 62; horizontalAlignment: Text.AlignHCenter; text: "SECONDS"; font.pixelSize: 8; font.bold: true; color: "#8C95A4" }
-                    Text { width: 82; horizontalAlignment: Text.AlignHCenter; text: "FRAMES"; font.pixelSize: 8; font.bold: true; color: "#8C95A4" }
+                    Text { width: 66; horizontalAlignment: Text.AlignHCenter; text: "HOURS"; font.pixelSize: 10; font.bold: true; color: "#A2ACBC" }
+                    Text { width: 54; horizontalAlignment: Text.AlignHCenter; text: "MIN"; font.pixelSize: 10; font.bold: true; color: "#A2ACBC" }
+                    Text { width: 54; horizontalAlignment: Text.AlignHCenter; text: "SEC"; font.pixelSize: 10; font.bold: true; color: "#A2ACBC" }
+                    Text { width: 72; horizontalAlignment: Text.AlignHCenter; text: "FRAMES"; font.pixelSize: 10; font.bold: true; color: "#A2ACBC" }
                 }
 
                 SevenSegmentDisplay {
                     id: timecodeDisplay
                     objectName: "xTouchOneSevenSeg"
                     x: 0
-                    y: 14
-                    width: 380
-                    height: 46
+                    y: 15
+                    width: 332
+                    height: 44
                     digitCount: 12
                     text: root.sevenSegText
                     segmentColor: "#FFA62B"
@@ -331,31 +320,31 @@ Item {
                     }
                 }
 
-                // Lower BARS / BEATS / SUB / TICKS silkscreen pills
+                // Lower BARS / BEATS / SUB / TICKS silkscreen pills (10px bold)
                 Row {
-                    x: 6
-                    y: 64
-                    spacing: 6
+                    x: 2
+                    y: 63
+                    spacing: 5
                     Rectangle {
-                        width: 64; height: 12; radius: 2; color: "#6D7480"
-                        Text { anchors.centerIn: parent; text: "ASSIGNMENT"; font.pixelSize: 7; font.bold: true; color: "#12151B" }
+                        width: 58; height: 15; radius: 2.5; color: "#C5CDD9"
+                        Text { anchors.centerIn: parent; text: "ASSIGN"; font.pixelSize: 10; font.bold: true; color: "#101318" }
                     }
-                    Item { width: 8; height: 12 }
+                    Item { width: 6; height: 15 }
                     Rectangle {
-                        width: 72; height: 12; radius: 2; color: "#6D7480"
-                        Text { anchors.centerIn: parent; text: "BARS"; font.pixelSize: 7; font.bold: true; color: "#12151B" }
-                    }
-                    Rectangle {
-                        width: 56; height: 12; radius: 2; color: "#6D7480"
-                        Text { anchors.centerIn: parent; text: "BEATS"; font.pixelSize: 7; font.bold: true; color: "#12151B" }
+                        width: 60; height: 15; radius: 2.5; color: "#C5CDD9"
+                        Text { anchors.centerIn: parent; text: "BARS"; font.pixelSize: 10; font.bold: true; color: "#101318" }
                     }
                     Rectangle {
-                        width: 66; height: 12; radius: 2; color: "#6D7480"
-                        Text { anchors.centerIn: parent; text: "SUB DIV"; font.pixelSize: 7; font.bold: true; color: "#12151B" }
+                        width: 56; height: 15; radius: 2.5; color: "#C5CDD9"
+                        Text { anchors.centerIn: parent; text: "BEATS"; font.pixelSize: 10; font.bold: true; color: "#101318" }
                     }
                     Rectangle {
-                        width: 74; height: 12; radius: 2; color: "#6D7480"
-                        Text { anchors.centerIn: parent; text: "TICKS"; font.pixelSize: 7; font.bold: true; color: "#12151B" }
+                        width: 56; height: 15; radius: 2.5; color: "#C5CDD9"
+                        Text { anchors.centerIn: parent; text: "SUB"; font.pixelSize: 10; font.bold: true; color: "#101318" }
+                    }
+                    Rectangle {
+                        width: 64; height: 15; radius: 2.5; color: "#C5CDD9"
+                        Text { anchors.centerIn: parent; text: "TICKS"; font.pixelSize: 10; font.bold: true; color: "#101318" }
                     }
                 }
             }
@@ -363,23 +352,23 @@ Item {
             // Left Channel Strip: Motorized Fader + 8-segment Vertical LED Peak Meter
             Item {
                 x: 20
-                y: 230
-                width: 114
-                height: 422
+                y: 218
+                width: 108
+                height: 404
 
                 MotorFaderControl {
                     id: xtoFader
                     objectName: "xTouchOneFader"
                     x: 0
-                    y: 4
+                    y: 2
                     width: 82
-                    height: 412
+                    height: 398
                     showPlate: false
                     label: "CH 1"
                     position: root.faderPosition
                     targetPosition: root.faderTarget
                     touched: root.faderTouched
-                    selected: root.selectedControlId === "fader.0" || root.selectedControlId === "fader"
+                    selected: root.faderSelected
                     onInteracted: root.emitSelect("fader.0", "Motor Fader", root.faderPosition, "100mm Motorized Fader")
                     onTouchStateChanged: function(isTouched) {
                         if (root.controller && typeof root.controller.setFaderTouch === "function") {
@@ -397,30 +386,29 @@ Item {
                 Item {
                     id: peakMeter
                     objectName: "xTouchOneMeter"
-                    x: 84
-                    y: 52
+                    x: 80
+                    y: 44
                     width: 28
-                    height: 168
+                    height: 188
 
                     Text {
                         anchors.top: parent.top
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: "CLIP"
-                        font.pixelSize: 7
+                        font.pixelSize: 10
                         font.bold: true
-                        font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-                        color: root.meterLevel >= 8 ? "#EF4444" : "#8A94A3"
+                        color: root.meterLevel >= 8 ? "#EF4444" : "#9BA5B5"
                     }
 
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        y: 14
-                        width: 14
-                        height: 138
-                        radius: 7
-                        color: "#0C0E12"
+                        y: 18
+                        width: 15
+                        height: 148
+                        radius: 7.5
+                        color: "#090B0E"
                         border.width: 1
-                        border.color: "#292E38"
+                        border.color: "#2B313D"
 
                         Column {
                             anchors.centerIn: parent
@@ -433,8 +421,8 @@ Item {
                                     readonly property int segLevel: 8 - index
                                     readonly property bool lit: root.meterLevel >= segLevel
                                     readonly property color segColor: segLevel === 8 ? "#EF4444" : (segLevel >= 6 ? "#FFA62B" : "#34D399")
-                                    width: 8
-                                    height: 10
+                                    width: 9
+                                    height: 11
 
                                     Rectangle {
                                         visible: lit
@@ -442,13 +430,13 @@ Item {
                                         anchors.margins: -2
                                         radius: 4
                                         color: segColor
-                                        opacity: 0.40
+                                        opacity: 0.42
                                     }
 
                                     Rectangle {
                                         anchors.fill: parent
                                         radius: 3
-                                        color: lit ? segColor : Qt.rgba(segColor.r, segColor.g, segColor.b, 0.16)
+                                        color: lit ? segColor : Qt.rgba(segColor.r, segColor.g, segColor.b, 0.18)
                                     }
                                 }
                             }
@@ -459,20 +447,19 @@ Item {
                         anchors.bottom: parent.bottom
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: "SIG"
-                        font.pixelSize: 7
+                        font.pixelSize: 10
                         font.bold: true
-                        font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-                        color: root.meterLevel >= 1 ? "#34D399" : "#8A94A3"
+                        color: root.meterLevel >= 1 ? "#34D399" : "#9BA5B5"
                     }
                 }
             }
 
-            // Right Control Deck Row 1: CHANNEL (BPM/TIME, MASTER, SELECT, MUTE, SOLO, REC)
-            Text { x: 156; y: 157; text: "CHANNEL"; font.pixelSize: 9; font.bold: true; font.letterSpacing: 0.8; color: "#8F99A8" }
+            // Right Control Deck Row 1: CHANNEL (BPM, MASTER, SELECT, MUTE, SOLO, REC)
+            Text { x: 146; y: 148; text: "CHANNEL"; font.pixelSize: 10; font.bold: true; font.letterSpacing: 0.9; color: "#A2ACBC" }
             Row {
-                x: 156
-                y: 171
-                spacing: 8
+                x: 145
+                y: 164
+                spacing: 6
 
                 Repeater {
                     model: [
@@ -486,7 +473,7 @@ Item {
                     delegate: LedButtonControl {
                         required property var modelData
                         objectName: "xTouchOne_" + modelData.label
-                        width: 56; height: 36
+                        width: 50; height: 34
                         compact: true
                         label: root.buttonLabelFor(modelData.id, modelData.label, modelData.aliases)
                         rgbColor: modelData.color
@@ -499,11 +486,11 @@ Item {
             }
 
             // Right Control Deck Row 2: FUNCTION (F1..F6)
-            Text { x: 156; y: 227; text: "FUNCTION"; font.pixelSize: 9; font.bold: true; font.letterSpacing: 0.8; color: "#8F99A8" }
+            Text { x: 146; y: 216; text: "FUNCTION"; font.pixelSize: 10; font.bold: true; font.letterSpacing: 0.9; color: "#A2ACBC" }
             Row {
-                x: 156
-                y: 241
-                spacing: 8
+                x: 145
+                y: 232
+                spacing: 6
 
                 Repeater {
                     model: [
@@ -516,7 +503,7 @@ Item {
                     ]
                     delegate: LedButtonControl {
                         required property var modelData
-                        width: 56; height: 36
+                        width: 50; height: 34
                         compact: true
                         label: root.buttonLabelFor(modelData.id, modelData.label, modelData.aliases)
                         rgbColor: "#FFA62B"
@@ -528,12 +515,12 @@ Item {
                 }
             }
 
-            // Right Control Deck Row 3: UTILITY / AUTOMATION / TRANSPORT MODES + TRANSPORT
-            Text { x: 156; y: 297; text: "AUTOMATION · UTILITY · TRANSPORT"; font.pixelSize: 9; font.bold: true; font.letterSpacing: 0.8; color: "#8F99A8" }
+            // Right Control Deck Row 3: UTILITY / AUTOMATION / TRANSPORT
+            Text { x: 146; y: 284; text: "AUTOMATION · UTILITY · TRANSPORT"; font.pixelSize: 10; font.bold: true; font.letterSpacing: 0.9; color: "#A2ACBC" }
             Row {
-                x: 156
-                y: 311
-                spacing: 6
+                x: 144
+                y: 300
+                spacing: 5
 
                 Repeater {
                     model: [
@@ -547,7 +534,7 @@ Item {
                     ]
                     delegate: LedButtonControl {
                         required property var modelData
-                        width: 49; height: 32
+                        width: 43; height: 30
                         compact: true
                         label: modelData.label
                         rgbColor: modelData.color
@@ -561,24 +548,25 @@ Item {
 
             // Transport 5 wide illuminated keys (REW, FWD, STOP, PLAY, RECORD)
             Row {
-                x: 156
-                y: 353
-                spacing: 9
+                x: 145
+                y: 340
+                spacing: 6
 
                 Repeater {
                     model: [
-                        { id: "button.91", label: "REW", sym: "◄◄", aliases: ["rew", "rewind"], color: "#F1F5F9" },
-                        { id: "button.92", label: "FWD", sym: "►►", aliases: ["fwd", "fastforward", "ff"], color: "#F1F5F9" },
-                        { id: "button.93", label: "STOP", sym: "■", aliases: ["stop"], color: "#FFA62B" },
-                        { id: "button.94", label: "PLAY", sym: "▶", aliases: ["play"], color: "#34D399" },
-                        { id: "button.95", label: "RECORD", sym: "●", aliases: ["record", "rec"], color: "#EF4444" }
+                        { id: "button.91", label: "REW", sym: "◄◄", aliases: ["rew", "rewind"], color: "#F1F5F9", symColor: "transparent" },
+                        { id: "button.92", label: "FWD", sym: "►►", aliases: ["fwd", "fastforward", "ff"], color: "#F1F5F9", symColor: "transparent" },
+                        { id: "button.93", label: "STOP", sym: "■", aliases: ["stop"], color: "#FFA62B", symColor: "transparent" },
+                        { id: "button.94", label: "PLAY", sym: "▶", aliases: ["play"], color: "#34D399", symColor: "transparent" },
+                        { id: "button.95", label: "RECORD", sym: "●", aliases: ["record", "rec"], color: "#EF4444", symColor: "#EF4444" }
                     ]
                     delegate: LedButtonControl {
                         required property var modelData
                         objectName: "xTouchOne_" + modelData.label
-                        width: 68; height: 42
+                        width: 61; height: 42
                         darkCap: true
                         symbolText: modelData.sym
+                        symbolColor: modelData.symColor
                         label: modelData.label
                         rgbColor: modelData.color
                         ledOn: root.buttonLedOn(modelData.id, modelData.aliases)
@@ -591,107 +579,116 @@ Item {
 
             // Lower-Left: Fader Bank / Channel + Directional Cursor Cross
             Item {
-                x: 152
-                y: 416
-                width: 152
-                height: 242
+                x: 138
+                y: 400
+                width: 138
+                height: 228
 
                 Text {
-                    x: 0; y: 0; width: 144; horizontalAlignment: Text.AlignHCenter
+                    x: 0; y: 0; width: 138; horizontalAlignment: Text.AlignHCenter
                     text: "FADER BANK"
-                    font.pixelSize: 8; font.bold: true; color: "#8C95A4"
+                    font.pixelSize: 10; font.bold: true; color: "#A2ACBC"
                 }
                 Row {
-                    x: 14; y: 14; spacing: 18
+                    x: 9; y: 15; spacing: 8
                     LedButtonControl {
-                        width: 48; height: 28; compact: true; label: "◀ BNK"
+                        width: 56; height: 28; compact: true; label: "◀ BNK"
                         rgbColor: "#F1F5F9"
                         ledOn: root.buttonLedOn("button.46", ["bank <", "bankleft"])
                         pressed: root.buttonPressed("button.46", ["bank <", "bankleft"])
+                        selected: root.selectedControlId === root.buttonIdFor("button.46", ["bank <", "bankleft"])
                         onPressStateChanged: function(down) { root.emitButton("button.46", "BANK <", ["bank <", "bankleft"], down) }
                     }
                     LedButtonControl {
-                        width: 48; height: 28; compact: true; label: "BNK ▶"
+                        width: 56; height: 28; compact: true; label: "BNK ▶"
                         rgbColor: "#F1F5F9"
                         ledOn: root.buttonLedOn("button.47", ["bank >", "bankright"])
                         pressed: root.buttonPressed("button.47", ["bank >", "bankright"])
+                        selected: root.selectedControlId === root.buttonIdFor("button.47", ["bank >", "bankright"])
                         onPressStateChanged: function(down) { root.emitButton("button.47", "BANK >", ["bank >", "bankright"], down) }
                     }
                 }
 
                 Text {
-                    x: 0; y: 48; width: 144; horizontalAlignment: Text.AlignHCenter
+                    x: 0; y: 49; width: 138; horizontalAlignment: Text.AlignHCenter
                     text: "CHANNEL"
-                    font.pixelSize: 8; font.bold: true; color: "#8C95A4"
+                    font.pixelSize: 10; font.bold: true; color: "#A2ACBC"
                 }
                 Row {
-                    x: 14; y: 62; spacing: 18
+                    x: 9; y: 64; spacing: 8
                     LedButtonControl {
-                        width: 48; height: 28; compact: true; label: "◀ CH"
+                        width: 56; height: 28; compact: true; label: "◀ CH"
                         rgbColor: "#F1F5F9"
                         ledOn: root.buttonLedOn("button.48", ["ch <", "channelleft"])
                         pressed: root.buttonPressed("button.48", ["ch <", "channelleft"])
+                        selected: root.selectedControlId === root.buttonIdFor("button.48", ["ch <", "channelleft"])
                         onPressStateChanged: function(down) { root.emitButton("button.48", "CH <", ["ch <", "channelleft"], down) }
                     }
                     LedButtonControl {
-                        width: 48; height: 28; compact: true; label: "CH ▶"
+                        width: 56; height: 28; compact: true; label: "CH ▶"
                         rgbColor: "#F1F5F9"
                         ledOn: root.buttonLedOn("button.49", ["ch >", "channelright"])
                         pressed: root.buttonPressed("button.49", ["ch >", "channelright"])
+                        selected: root.selectedControlId === root.buttonIdFor("button.49", ["ch >", "channelright"])
                         onPressStateChanged: function(down) { root.emitButton("button.49", "CH >", ["ch >", "channelright"], down) }
                     }
                 }
 
                 // Directional Cursor Cross (UP / LEFT / ZOOM / RIGHT / DOWN)
                 Item {
-                    x: 8
-                    y: 108
-                    width: 130
-                    height: 130
+                    x: 7
+                    y: 102
+                    width: 124
+                    height: 124
 
                     Rectangle {
                         anchors.centerIn: parent
-                        width: 96
-                        height: 96
-                        radius: 48
+                        width: 92
+                        height: 92
+                        radius: 46
                         color: "transparent"
-                        border.width: 1.2
-                        border.color: "#525A68"
+                        border.width: 1.3
+                        border.color: "#555F70"
                     }
 
                     LedButtonControl {
-                        x: 47; y: 4; width: 36; height: 36; compact: true; symbolText: "▲"; label: "UP"
+                        x: 44; y: 2; width: 36; height: 36; compact: true; symbolText: "▲"; label: "UP"
                         rgbColor: "#38BDF8"
                         ledOn: root.buttonLedOn("button.96", ["up"])
                         pressed: root.buttonPressed("button.96", ["up"])
+                        selected: root.selectedControlId === root.buttonIdFor("button.96", ["up"])
                         onPressStateChanged: function(down) { root.emitButton("button.96", "UP", ["up"], down) }
                     }
                     LedButtonControl {
-                        x: 4; y: 47; width: 36; height: 36; compact: true; symbolText: "◀"; label: "LEFT"
+                        x: 2; y: 44; width: 36; height: 36; compact: true; symbolText: "◀"; label: "LEFT"
                         rgbColor: "#38BDF8"
                         ledOn: root.buttonLedOn("button.98", ["left"])
                         pressed: root.buttonPressed("button.98", ["left"])
+                        selected: root.selectedControlId === root.buttonIdFor("button.98", ["left"])
                         onPressStateChanged: function(down) { root.emitButton("button.98", "LEFT", ["left"], down) }
                     }
                     LedButtonControl {
-                        x: 47; y: 47; width: 36; height: 36; compact: true; label: "ZOOM"
+                        x: 44; y: 44; width: 36; height: 36; compact: true; label: "ZOOM"
                         rgbColor: "#38BDF8"
                         ledOn: root.buttonLedOn("button.100", ["zoom"])
                         pressed: root.buttonPressed("button.100", ["zoom"])
+                        selected: root.selectedControlId === root.buttonIdFor("button.100", ["zoom"])
                         onPressStateChanged: function(down) { root.emitButton("button.100", "ZOOM", ["zoom"], down) }
                     }
                     LedButtonControl {
-                        x: 90; y: 47; width: 36; height: 36; compact: true; symbolText: "▶"; label: "RIGHT"
+                        x: 86; y: 44; width: 36; height: 36; compact: true; symbolText: "▶"; label: "RIGHT"
                         rgbColor: "#38BDF8"
                         ledOn: root.buttonLedOn("button.99", ["right"])
                         pressed: root.buttonPressed("button.99", ["right"])
+                        selected: root.selectedControlId === root.buttonIdFor("button.99", ["right"])
                         onPressStateChanged: function(down) { root.emitButton("button.99", "RIGHT", ["right"], down) }
                     }
                     LedButtonControl {
-                        x: 47; y: 90; width: 36; height: 36; compact: true; symbolText: "▼"; label: "DOWN"
+                        x: 44; y: 86; width: 36; height: 36; compact: true; symbolText: "▼"; label: "DOWN"
                         rgbColor: "#38BDF8"
                         ledOn: root.buttonLedOn("button.97", ["down"])
                         pressed: root.buttonPressed("button.97", ["down"])
+                        selected: root.selectedControlId === root.buttonIdFor("button.97", ["down"])
                         onPressStateChanged: function(down) { root.emitButton("button.97", "DOWN", ["down"], down) }
                     }
                 }
@@ -700,10 +697,10 @@ Item {
             // SCRUB key above Jog Wheel
             LedButtonControl {
                 objectName: "xTouchOneScrubButton"
-                x: 482
-                y: 416
-                width: 56
-                height: 34
+                x: 422
+                y: 400
+                width: 60
+                height: 32
                 compact: true
                 label: "SCRUB"
                 rgbColor: "#EF4444"
@@ -717,57 +714,57 @@ Item {
             Item {
                 id: jogWheel
                 objectName: "xTouchOneJogWheel"
-                x: 318
-                y: 454
-                width: 204
-                height: 204
+                x: 290
+                y: 438
+                width: 186
+                height: 186
 
-                // Deep recessed outer well
+                // Deep recessed outer well with bright-blue selection ring
                 Rectangle {
                     anchors.fill: parent
                     radius: width / 2
-                    color: "#0E1014"
+                    color: "#0C0E12"
                     border.width: root.selectedControlId === "jog" ? 2 : 1.5
-                    border.color: root.selectedControlId === "jog" ? "#38BDF8" : "#2D333E"
+                    border.color: root.selectedControlId === "jog" ? "#4A90FF" : "#2E3542"
                 }
 
                 // Brushed aluminum rim
                 Rectangle {
                     anchors.fill: parent
-                    anchors.margins: 8
+                    anchors.margins: 7
                     radius: width / 2
                     border.width: 2
-                    border.color: "#A4AEBC"
+                    border.color: "#A8B2C2"
                     gradient: Gradient {
-                        GradientStop { position: 0.0; color: "#77808E" }
-                        GradientStop { position: 0.3; color: "#BCC4D0" }
-                        GradientStop { position: 0.7; color: "#505763" }
-                        GradientStop { position: 1.0; color: "#8C95A3" }
+                        GradientStop { position: 0.0; color: "#7D8796" }
+                        GradientStop { position: 0.3; color: "#C5CDD9" }
+                        GradientStop { position: 0.7; color: "#525A68" }
+                        GradientStop { position: 1.0; color: "#909AA8" }
                     }
                 }
 
                 // Illuminated white halo ring
                 Rectangle {
                     anchors.fill: parent
-                    anchors.margins: 15
+                    anchors.margins: 14
                     radius: width / 2
                     color: "transparent"
-                    border.width: 3
-                    border.color: "#E8F0FA"
-                    opacity: 0.85
+                    border.width: 2.8
+                    border.color: "#EBF2FB"
+                    opacity: 0.88
                 }
 
                 // Dark matte central platter
                 Rectangle {
                     anchors.fill: parent
-                    anchors.margins: 21
+                    anchors.margins: 19
                     radius: width / 2
                     border.width: 1
-                    border.color: "#5E6673"
+                    border.color: "#606978"
                     gradient: Gradient {
-                        GradientStop { position: 0.0; color: "#2D323B" }
-                        GradientStop { position: 0.5; color: "#1E2229" }
-                        GradientStop { position: 1.0; color: "#13161B" }
+                        GradientStop { position: 0.0; color: "#2E343E" }
+                        GradientStop { position: 0.5; color: "#1E232A" }
+                        GradientStop { position: 1.0; color: "#12151B" }
                     }
                 }
 
@@ -779,25 +776,25 @@ Item {
 
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        y: 36
-                        width: 42
-                        height: 42
-                        radius: 21
+                        y: 32
+                        width: 38
+                        height: 38
+                        radius: 19
                         border.width: 1
-                        border.color: "#090B0E"
+                        border.color: "#080A0D"
                         gradient: Gradient {
-                            GradientStop { position: 0.0; color: "#14171D" }
-                            GradientStop { position: 1.0; color: "#383F4B" }
+                            GradientStop { position: 0.0; color: "#12151B" }
+                            GradientStop { position: 1.0; color: "#3A4250" }
                         }
                     }
 
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        y: 23
+                        y: 21
                         width: 4
                         height: 8
                         radius: 2
-                        color: "#38BDF8"
+                        color: "#4A90FF"
                     }
                 }
 
@@ -805,10 +802,10 @@ Item {
                     anchors.centerIn: parent
                     anchors.verticalCenterOffset: 24
                     text: "JOG / SHUTTLE"
-                    font.pixelSize: 8
+                    font.pixelSize: 10
                     font.bold: true
                     font.letterSpacing: 1.0
-                    color: "#6C7585"
+                    color: "#8B95A6"
                 }
 
                 MouseArea {
