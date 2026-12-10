@@ -104,6 +104,7 @@ ALLOWED = {
     },
     "BCRSurfaceDomain": {
         "BCRFoundation",
+        "ConsoleCoreMIDI",
         "SurfacePluginContracts",
         "SurfaceDeviceContracts",
         "SurfaceBindingContext",

@@ -28,7 +28,7 @@
 - [x] **Phase 2**：抽出 `packages/ConsoleAppKit`（含跨平台 `ConsoleWorkspace` 与 macOS SwiftUI 壳）并迁移 `faderport`、`xtouch-one`，三组快照比对零退化。
 - [x] **Phase 3**：抽出 `packages/ConsoleSurfaceHost`（MCP stdio、HardwareRuntime、Capture Review CLI、Monitor & JSON Control Session）并迁移 `faderport`、`xtouch-one`，新增 `configs/new_device.py` 脚手架并完成端到端构建测试闭环。
 - [x] **Phase 4**：`devices/xtouch-compact` 收敛接入公共层：`CompactState` 推子待发/挂起/提议状态统一到 `ControlSurfaceKit` 的 `FeedbackRequestState`，`MIDI1UMPCodec` 接入 `ConsoleCoreMIDI`，`XTouchCompactApp/Theme.swift` 接入 `ConsoleAppKit`，重复 Python 校验/mtime 脚本提升到根 `configs/`；全部 205 项 `ControllerRegressionAcceptance` 与 211 项 `BuildWorkflowTests` 全绿。
-- [ ] **Phase 5**：`devices/bcr2000` 瘦身、CI 提速与历史兼容层清理。
+- [x] **Phase 5**：`devices/bcr2000` 收敛接入公共层（`BCRSurfaceDomain` 接入 `ConsoleCoreMIDI`、`BCRAgentConsole/Theme.swift` 接入 `ConsoleAppKit`、全四台设备统一复用根 `configs/validate_repo_commands.py` 与 `configs/restore_git_mtimes.py`、`.github/workflows/ci.yml` 增加 PR 并发取消、保留 Provider 1.0 兼容层）；全仓 6 个共享包 + 4 台设备与便携切片全绿。
 
 ### 历史最近两轮（多仓时期）
 

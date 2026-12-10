@@ -35,6 +35,17 @@ public enum MIDIUniversalPackets {
             | (UInt32(channel & 0xF) << 16) | (UInt32(data1 & 0x7F) << 8) | UInt32(data2 & 0x7F)
     }
 
+    /// Number of 32-bit words occupied by a Universal MIDI Packet starting with `word`.
+    public static func wordCount(forFirstWord word: UInt32) -> Int {
+        switch UInt8((word >> 28) & 0x0F) {
+        case 0x00, 0x01, 0x02, 0x06, 0x07: 1
+        case 0x03, 0x04, 0x08, 0x09, 0x0A: 2
+        case 0x0B, 0x0C: 3
+        case 0x05, 0x0D, 0x0E, 0x0F: 4
+        default: 1
+        }
+    }
+
     /// Words for one complete channel message or System Exclusive message on group 0.
     public static func words(for message: [UInt8]) -> [UInt32]? {
         guard let status = message.first else { return nil }
