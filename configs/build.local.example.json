@@ -1,0 +1,9 @@
+{
+  "environment": {
+    "GEOCONTROLS_SOURCE_ROOT": "",
+    "ASTROCONTROLLER_QT_PREFIX": "",
+    "VCPKG_ROOT": "",
+    "CMAKE_PREFIX_PATH": ""
+  },
+  "path": []
+}

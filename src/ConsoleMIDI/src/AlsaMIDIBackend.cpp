@@ -1,0 +1,536 @@
+#include "AstroController/ConsoleMIDI/MIDITransport.h"
+
+#include <QDateTime>
+
+#include <atomic>
+#include <mutex>
+#include <thread>
+#include <vector>
+
+#if defined(ASTRO_HAVE_ALSA) && ASTRO_HAVE_ALSA
+#include <alsa/asoundlib.h>
+#include <poll.h>
+#endif
+
+namespace astro::midi
+{
+
+namespace
+{
+
+#if defined(ASTRO_HAVE_ALSA) && ASTRO_HAVE_ALSA
+
+bool parseAlsaPortId(const QString& id, int* clientOut, int* portOut)
+{
+    const QStringList parts = id.split(QLatin1Char(':'));
+    if (parts.size() != 2)
+    {
+        return false;
+    }
+    bool okClient = false;
+    bool okPort = false;
+    const int client = parts[0].toInt(&okClient);
+    const int port = parts[1].toInt(&okPort);
+    if (!okClient || !okPort || client < 0 || port < 0)
+    {
+        return false;
+    }
+    *clientOut = client;
+    *portOut = port;
+    return true;
+}
+
+class AlsaMIDIBackend final : public IMIDITransport
+{
+public:
+    AlsaMIDIBackend()
+    {
+        if (snd_seq_open(&seq_, "default", SND_SEQ_OPEN_DUPLEX, SND_SEQ_NONBLOCK) == 0)
+        {
+            snd_seq_set_client_name(seq_, "AstroController");
+            selfClientId_ = snd_seq_client_id(seq_);
+        }
+        else
+        {
+            seq_ = nullptr;
+        }
+    }
+
+    ~AlsaMIDIBackend() override
+    {
+        closeAll();
+        if (seq_ != nullptr)
+        {
+            snd_seq_close(seq_);
+            seq_ = nullptr;
+        }
+    }
+
+    std::vector<MIDIEndpointInfo> listEndpoints() const override
+    {
+        std::vector<MIDIEndpointInfo> endpoints;
+        std::lock_guard<std::mutex> lock(stateMutex_);
+        if (seq_ == nullptr)
+        {
+            return endpoints;
+        }
+
+        snd_seq_client_info_t* cinfo = nullptr;
+        snd_seq_port_info_t* pinfo = nullptr;
+        snd_seq_client_info_alloca(&cinfo);
+        snd_seq_port_info_alloca(&pinfo);
+
+        snd_seq_client_info_set_client(cinfo, -1);
+        while (snd_seq_query_next_client(seq_, cinfo) >= 0)
+        {
+            const int clientId = snd_seq_client_info_get_client(cinfo);
+            if (clientId == SND_SEQ_CLIENT_SYSTEM || clientId == selfClientId_)
+            {
+                continue;
+            }
+            const bool isKernel = (snd_seq_client_info_get_type(cinfo) == SND_SEQ_KERNEL_CLIENT);
+            const QString clientName = QString::fromUtf8(snd_seq_client_info_get_name(cinfo));
+
+            snd_seq_port_info_set_client(pinfo, clientId);
+            snd_seq_port_info_set_port(pinfo, -1);
+            while (snd_seq_query_next_port(seq_, pinfo) >= 0)
+            {
+                const unsigned int caps = snd_seq_port_info_get_capability(pinfo);
+                const unsigned int type = snd_seq_port_info_get_type(pinfo);
+                if ((type & SND_SEQ_PORT_TYPE_MIDI_GENERIC) == 0)
+                {
+                    continue;
+                }
+
+                const int portId = snd_seq_port_info_get_port(pinfo);
+                const QString portName = QString::fromUtf8(snd_seq_port_info_get_name(pinfo));
+                const QString fullId = QStringLiteral("%1:%2").arg(clientId).arg(portId);
+
+                if ((caps & (SND_SEQ_PORT_CAP_READ | SND_SEQ_PORT_CAP_SUBS_READ))
+                    == (SND_SEQ_PORT_CAP_READ | SND_SEQ_PORT_CAP_SUBS_READ))
+                {
+                    MIDIEndpointInfo ep;
+                    ep.id = fullId;
+                    ep.name = portName;
+                    ep.manufacturer = clientName;
+                    ep.model = portName;
+                    ep.direction = MIDIDirection::Input;
+                    ep.isVirtual = !isKernel;
+                    ep.isHardware = isKernel;
+                    ep.isOffline = false;
+                    endpoints.push_back(std::move(ep));
+                }
+
+                if ((caps & (SND_SEQ_PORT_CAP_WRITE | SND_SEQ_PORT_CAP_SUBS_WRITE))
+                    == (SND_SEQ_PORT_CAP_WRITE | SND_SEQ_PORT_CAP_SUBS_WRITE))
+                {
+                    MIDIEndpointInfo ep;
+                    ep.id = fullId;
+                    ep.name = portName;
+                    ep.manufacturer = clientName;
+                    ep.model = portName;
+                    ep.direction = MIDIDirection::Output;
+                    ep.isVirtual = !isKernel;
+                    ep.isHardware = isKernel;
+                    ep.isOffline = false;
+                    endpoints.push_back(std::move(ep));
+                }
+            }
+        }
+
+        return endpoints;
+    }
+
+    bool openInput(const QString& endpointId, QString* errorOut = nullptr) override
+    {
+        int remoteClient = -1;
+        int remotePort = -1;
+        if (!parseAlsaPortId(endpointId, &remoteClient, &remotePort))
+        {
+            if (errorOut != nullptr)
+            {
+                *errorOut = QStringLiteral("Invalid ALSA endpoint ID: %1").arg(endpointId);
+            }
+            return false;
+        }
+
+        stopPollThread();
+
+        std::lock_guard<std::mutex> lock(stateMutex_);
+        if (seq_ == nullptr)
+        {
+            if (errorOut != nullptr)
+            {
+                *errorOut = QStringLiteral("ALSA sequencer is not open");
+            }
+            return false;
+        }
+
+        closeInputPortLocked();
+
+        const int localPort = snd_seq_create_simple_port(
+            seq_,
+            "AstroControllerInput",
+            SND_SEQ_PORT_CAP_WRITE | SND_SEQ_PORT_CAP_SUBS_WRITE,
+            SND_SEQ_PORT_TYPE_MIDI_GENERIC | SND_SEQ_PORT_TYPE_APPLICATION);
+        if (localPort < 0)
+        {
+            if (errorOut != nullptr)
+            {
+                *errorOut = QStringLiteral("Failed to create ALSA input port");
+            }
+            return false;
+        }
+
+        if (snd_seq_connect_from(seq_, localPort, remoteClient, remotePort) < 0)
+        {
+            snd_seq_delete_simple_port(seq_, localPort);
+            if (errorOut != nullptr)
+            {
+                *errorOut = QStringLiteral("Failed to connect ALSA input %1").arg(endpointId);
+            }
+            return false;
+        }
+
+        localInputPort_ = localPort;
+        remoteInputClient_ = remoteClient;
+        remoteInputPort_ = remotePort;
+        openedInputId_ = endpointId;
+
+        pollRunning_.store(true, std::memory_order_release);
+        pollThread_ = std::thread([this, endpointId]() { pollLoop(endpointId); });
+        return true;
+    }
+
+    bool openOutput(const QString& endpointId, QString* errorOut = nullptr) override
+    {
+        int remoteClient = -1;
+        int remotePort = -1;
+        if (!parseAlsaPortId(endpointId, &remoteClient, &remotePort))
+        {
+            if (errorOut != nullptr)
+            {
+                *errorOut = QStringLiteral("Invalid ALSA endpoint ID: %1").arg(endpointId);
+            }
+            return false;
+        }
+
+        std::lock_guard<std::mutex> lock(stateMutex_);
+        if (seq_ == nullptr)
+        {
+            if (errorOut != nullptr)
+            {
+                *errorOut = QStringLiteral("ALSA sequencer is not open");
+            }
+            return false;
+        }
+
+        closeOutputPortLocked();
+
+        const int localPort = snd_seq_create_simple_port(
+            seq_,
+            "AstroControllerOutput",
+            SND_SEQ_PORT_CAP_READ | SND_SEQ_PORT_CAP_SUBS_READ,
+            SND_SEQ_PORT_TYPE_MIDI_GENERIC | SND_SEQ_PORT_TYPE_APPLICATION);
+        if (localPort < 0)
+        {
+            if (errorOut != nullptr)
+            {
+                *errorOut = QStringLiteral("Failed to create ALSA output port");
+            }
+            return false;
+        }
+
+        if (snd_seq_connect_to(seq_, localPort, remoteClient, remotePort) < 0)
+        {
+            snd_seq_delete_simple_port(seq_, localPort);
+            if (errorOut != nullptr)
+            {
+                *errorOut = QStringLiteral("Failed to connect ALSA output %1").arg(endpointId);
+            }
+            return false;
+        }
+
+        localOutputPort_ = localPort;
+        remoteOutputClient_ = remoteClient;
+        remoteOutputPort_ = remotePort;
+        openedOutputId_ = endpointId;
+        return true;
+    }
+
+    void closeAll() override
+    {
+        stopPollThread();
+        std::lock_guard<std::mutex> lock(stateMutex_);
+        closeInputPortLocked();
+        closeOutputPortLocked();
+    }
+
+    bool send(const QByteArray& bytes, QString* errorOut = nullptr) override
+    {
+        if (bytes.isEmpty())
+        {
+            if (errorOut != nullptr)
+            {
+                *errorOut = QStringLiteral("Cannot send empty MIDI payload");
+            }
+            return false;
+        }
+
+        std::lock_guard<std::mutex> lock(stateMutex_);
+        if (seq_ == nullptr || localOutputPort_ < 0 || openedOutputId_.isEmpty())
+        {
+            if (errorOut != nullptr)
+            {
+                *errorOut = QStringLiteral("No ALSA output endpoint is open");
+            }
+            return false;
+        }
+
+        snd_midi_event_t* encoder = nullptr;
+        if (snd_midi_event_new(static_cast<std::size_t>(bytes.size()) + 16U, &encoder) < 0)
+        {
+            if (errorOut != nullptr)
+            {
+                *errorOut = QStringLiteral("Failed to allocate ALSA MIDI encoder");
+            }
+            return false;
+        }
+
+        snd_seq_event_t ev;
+        snd_seq_ev_clear(&ev);
+        snd_seq_ev_set_source(&ev, static_cast<unsigned char>(localOutputPort_));
+        snd_seq_ev_set_subs(&ev);
+        snd_seq_ev_set_direct(&ev);
+
+        const long encoded = snd_midi_event_encode(
+            encoder,
+            reinterpret_cast<const unsigned char*>(bytes.constData()),
+            static_cast<long>(bytes.size()),
+            &ev);
+        snd_midi_event_free(encoder);
+
+        if (encoded <= 0 || ev.type == SND_SEQ_EVENT_NONE)
+        {
+            if (errorOut != nullptr)
+            {
+                *errorOut = QStringLiteral("Failed to encode MIDI message for ALSA");
+            }
+            return false;
+        }
+
+        if (snd_seq_event_output_direct(seq_, &ev) < 0)
+        {
+            if (errorOut != nullptr)
+            {
+                *errorOut = QStringLiteral("snd_seq_event_output_direct failed");
+            }
+            return false;
+        }
+
+        return true;
+    }
+
+    void setReceiveCallback(ReceiveCallback callback) override
+    {
+        std::lock_guard<std::mutex> lock(callbackMutex_);
+        receiveCallback_ = std::move(callback);
+    }
+
+    bool isInputOpen() const override
+    {
+        std::lock_guard<std::mutex> lock(stateMutex_);
+        return localInputPort_ >= 0 && !openedInputId_.isEmpty();
+    }
+
+    bool isOutputOpen() const override
+    {
+        std::lock_guard<std::mutex> lock(stateMutex_);
+        return localOutputPort_ >= 0 && !openedOutputId_.isEmpty();
+    }
+
+    QString openedInputId() const override
+    {
+        std::lock_guard<std::mutex> lock(stateMutex_);
+        return openedInputId_;
+    }
+
+    QString openedOutputId() const override
+    {
+        std::lock_guard<std::mutex> lock(stateMutex_);
+        return openedOutputId_;
+    }
+
+private:
+    void stopPollThread()
+    {
+        pollRunning_.store(false, std::memory_order_release);
+        if (pollThread_.joinable())
+        {
+            pollThread_.join();
+        }
+    }
+
+    void closeInputPortLocked()
+    {
+        if (seq_ != nullptr && localInputPort_ >= 0)
+        {
+            snd_seq_disconnect_from(seq_, localInputPort_, remoteInputClient_, remoteInputPort_);
+            snd_seq_delete_simple_port(seq_, localInputPort_);
+        }
+        localInputPort_ = -1;
+        remoteInputClient_ = -1;
+        remoteInputPort_ = -1;
+        openedInputId_.clear();
+    }
+
+    void closeOutputPortLocked()
+    {
+        if (seq_ != nullptr && localOutputPort_ >= 0)
+        {
+            snd_seq_disconnect_to(seq_, localOutputPort_, remoteOutputClient_, remoteOutputPort_);
+            snd_seq_delete_simple_port(seq_, localOutputPort_);
+        }
+        localOutputPort_ = -1;
+        remoteOutputClient_ = -1;
+        remoteOutputPort_ = -1;
+        openedOutputId_.clear();
+    }
+
+    void pollLoop(const QString& endpointId)
+    {
+        snd_midi_event_t* decoder = nullptr;
+        if (snd_midi_event_new(512, &decoder) < 0)
+        {
+            return;
+        }
+        snd_midi_event_no_status(decoder, 1);
+
+        const int npfd = snd_seq_poll_descriptors_count(seq_, POLLIN);
+        std::vector<struct pollfd> pfds(static_cast<std::size_t>(std::max(0, npfd)));
+        if (npfd > 0)
+        {
+            snd_seq_poll_descriptors(seq_, pfds.data(), static_cast<unsigned int>(npfd), POLLIN);
+        }
+
+        unsigned char buffer[512];
+        while (pollRunning_.load(std::memory_order_acquire))
+        {
+            if (pfds.empty())
+            {
+                break;
+            }
+            const int ready = ::poll(pfds.data(), pfds.size(), 50);
+            if (ready <= 0)
+            {
+                continue;
+            }
+
+            snd_seq_event_t* ev = nullptr;
+            while (pollRunning_.load(std::memory_order_acquire)
+                   && snd_seq_event_input(seq_, &ev) >= 0 && ev != nullptr)
+            {
+                const long len = snd_midi_event_decode(decoder, buffer, sizeof(buffer), ev);
+                snd_seq_free_event(ev);
+                if (len <= 0)
+                {
+                    continue;
+                }
+
+                ReceiveCallback cbCopy;
+                {
+                    std::lock_guard<std::mutex> cbLock(callbackMutex_);
+                    cbCopy = receiveCallback_;
+                }
+                if (cbCopy)
+                {
+                    MIDIMessage msg;
+                    msg.data = QByteArray(reinterpret_cast<const char*>(buffer), static_cast<qsizetype>(len));
+                    msg.timestampMs = QDateTime::currentMSecsSinceEpoch();
+                    msg.endpointId = endpointId;
+                    msg.isHardwareOrigin = true;
+                    cbCopy(msg);
+                }
+            }
+        }
+
+        snd_midi_event_free(decoder);
+    }
+
+    mutable std::mutex stateMutex_;
+    std::mutex callbackMutex_;
+    snd_seq_t* seq_ = nullptr;
+    int selfClientId_ = -1;
+    int localInputPort_ = -1;
+    int localOutputPort_ = -1;
+    int remoteInputClient_ = -1;
+    int remoteInputPort_ = -1;
+    int remoteOutputClient_ = -1;
+    int remoteOutputPort_ = -1;
+    QString openedInputId_;
+    QString openedOutputId_;
+    ReceiveCallback receiveCallback_;
+    std::atomic<bool> pollRunning_{false};
+    std::thread pollThread_;
+};
+
+#else
+
+class AlsaStubBackend final : public IMIDITransport
+{
+public:
+    std::vector<MIDIEndpointInfo> listEndpoints() const override { return {}; }
+
+    bool openInput(const QString&, QString* errorOut = nullptr) override
+    {
+        if (errorOut != nullptr)
+        {
+            *errorOut = QStringLiteral("ALSA backend is not enabled in this build");
+        }
+        return false;
+    }
+
+    bool openOutput(const QString&, QString* errorOut = nullptr) override
+    {
+        if (errorOut != nullptr)
+        {
+            *errorOut = QStringLiteral("ALSA backend is not enabled in this build");
+        }
+        return false;
+    }
+
+    void closeAll() override {}
+
+    bool send(const QByteArray&, QString* errorOut = nullptr) override
+    {
+        if (errorOut != nullptr)
+        {
+            *errorOut = QStringLiteral("ALSA backend is not enabled in this build");
+        }
+        return false;
+    }
+
+    void setReceiveCallback(ReceiveCallback) override {}
+    bool isInputOpen() const override { return false; }
+    bool isOutputOpen() const override { return false; }
+    QString openedInputId() const override { return {}; }
+    QString openedOutputId() const override { return {}; }
+};
+
+#endif
+
+} // namespace
+
+namespace detail
+{
+
+#if defined(ASTRO_HAVE_ALSA) && ASTRO_HAVE_ALSA
+std::unique_ptr<IMIDITransport> createAlsaMIDITransport()
+{
+    return std::make_unique<AlsaMIDIBackend>();
+}
+#endif
+
+} // namespace detail
+
+} // namespace astro::midi

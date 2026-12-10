@@ -1,0 +1,259 @@
+#pragma once
+
+#include "AstroController/ConsoleCapture/CaptureSession.h"
+#include "AstroController/ConsoleMIDI/MIDITransport.h"
+#include "AstroController/ConsoleWorkspace/ConsoleWorkspace.h"
+#include "AstroController/Devices/BCR2000/BCR2000Device.h"
+#include "AstroController/Devices/FaderPort/FaderPortDevice.h"
+#include "AstroController/Devices/XTouchCompact/XTouchCompactDevice.h"
+#include "AstroController/Devices/XTouchOne/XTouchOneDevice.h"
+#include "AstroController/SurfacePlugins/BusinessPlugins.h"
+
+#include <QElapsedTimer>
+#include <QMap>
+#include <QObject>
+#include <QString>
+#include <QVariantList>
+#include <QVariantMap>
+
+#include <deque>
+#include <memory>
+#include <optional>
+#include <vector>
+
+namespace astro::ui
+{
+
+/// Central desktop UI controller bridging QML panels/shell to all four device adapters,
+/// ConsoleWorkspace, AgentPlugin, CaptureWriter, and platform MIDI transport.
+///
+/// Safety invariants:
+/// - Defaults to mode = "mock", listenOnly = true, motorRecallEnabled = false.
+/// - NEVER opens MIDI endpoints or sends MIDI bytes automatically on startup or connect.
+/// - Dispatches background CoreMIDI/ALSA/WinMM callbacks onto the Qt main thread via QueuedConnection.
+class ConsoleAppController : public QObject
+{
+    Q_OBJECT
+
+    Q_PROPERTY(QString activeDeviceId READ activeDeviceId WRITE selectDevice NOTIFY activeDeviceChanged)
+    Q_PROPERTY(QString activeDeviceTitle READ activeDeviceTitle NOTIFY activeDeviceChanged)
+    Q_PROPERTY(QVariantList availableDevices READ availableDevices CONSTANT)
+
+    Q_PROPERTY(QString mode READ mode WRITE setMode NOTIFY modeChanged)
+    Q_PROPERTY(bool listenOnly READ listenOnly WRITE setListenOnly NOTIFY safetyStateChanged)
+    Q_PROPERTY(bool motorRecallEnabled READ motorRecallEnabled WRITE setMotorRecallEnabled NOTIFY safetyStateChanged)
+
+    Q_PROPERTY(bool connected READ connected NOTIFY connectionChanged)
+    Q_PROPERTY(QString connectionSummary READ connectionSummary NOTIFY connectionChanged)
+    Q_PROPERTY(QVariantList midiInputEndpoints READ midiInputEndpoints NOTIFY midiEndpointsChanged)
+    Q_PROPERTY(QVariantList midiOutputEndpoints READ midiOutputEndpoints NOTIFY midiEndpointsChanged)
+    Q_PROPERTY(QString selectedInputEndpointId READ selectedInputEndpointId NOTIFY connectionChanged)
+    Q_PROPERTY(QString selectedOutputEndpointId READ selectedOutputEndpointId NOTIFY connectionChanged)
+
+    Q_PROPERTY(QString activeTab READ activeTab WRITE setActiveTab NOTIFY activeTabChanged)
+
+    Q_PROPERTY(QString selectedControlId READ selectedControlId NOTIFY selectedControlChanged)
+    Q_PROPERTY(QString selectedControlLabel READ selectedControlLabel NOTIFY selectedControlChanged)
+    Q_PROPERTY(double selectedControlValue READ selectedControlValue NOTIFY selectedControlChanged)
+    Q_PROPERTY(QString selectedControlMeta READ selectedControlMeta NOTIFY selectedControlChanged)
+
+    Q_PROPERTY(QVariantList midiLog READ midiLog NOTIFY midiLogChanged)
+    Q_PROPERTY(QVariantList parameterList READ parameterList NOTIFY parameterListChanged)
+    Q_PROPERTY(QVariantList agentSlots READ agentSlots NOTIFY agentSlotsChanged)
+    Q_PROPERTY(QVariantList workspaceBindings READ workspaceBindings NOTIFY workspaceChanged)
+    Q_PROPERTY(QVariantList workspaceScenes READ workspaceScenes NOTIFY workspaceChanged)
+
+    Q_PROPERTY(bool captureActive READ captureActive NOTIFY captureChanged)
+    Q_PROPERTY(QString capturePath READ capturePath NOTIFY captureChanged)
+    Q_PROPERTY(int captureRecordCount READ captureRecordCount NOTIFY captureChanged)
+
+    Q_PROPERTY(QVariantMap faderPortState READ faderPortState NOTIFY faderPortStateChanged)
+    Q_PROPERTY(QVariantMap xTouchOneState READ xTouchOneState NOTIFY xTouchOneStateChanged)
+    Q_PROPERTY(QVariantMap xTouchCompactState READ xTouchCompactState NOTIFY xTouchCompactStateChanged)
+    Q_PROPERTY(QVariantMap bcr2000State READ bcr2000State NOTIFY bcr2000StateChanged)
+
+public:
+    explicit ConsoleAppController(
+        std::unique_ptr<astro::midi::IMIDITransport> transport = nullptr,
+        QObject* parent = nullptr);
+    ~ConsoleAppController() override;
+
+    QString activeDeviceId() const { return activeDeviceId_; }
+    QString activeDeviceTitle() const;
+    QVariantList availableDevices() const { return availableDevices_; }
+
+    QString mode() const { return mode_; }
+    bool listenOnly() const { return listenOnly_; }
+    bool motorRecallEnabled() const { return motorRecallEnabled_; }
+
+    bool connected() const;
+    QString connectionSummary() const;
+    QVariantList midiInputEndpoints() const { return midiInputEndpoints_; }
+    QVariantList midiOutputEndpoints() const { return midiOutputEndpoints_; }
+    QString selectedInputEndpointId() const { return selectedInputEndpointId_; }
+    QString selectedOutputEndpointId() const { return selectedOutputEndpointId_; }
+
+    QString activeTab() const { return activeTab_; }
+
+    QString selectedControlId() const { return selectedControlId_; }
+    QString selectedControlLabel() const { return selectedControlLabel_; }
+    double selectedControlValue() const { return selectedControlValue_; }
+    QString selectedControlMeta() const { return selectedControlMeta_; }
+
+    QVariantList midiLog() const;
+    QVariantList parameterList() const { return parameterList_; }
+    QVariantList agentSlots() const { return agentSlots_; }
+    QVariantList workspaceBindings() const { return workspaceBindings_; }
+    QVariantList workspaceScenes() const { return workspaceScenes_; }
+
+    bool captureActive() const { return captureActive_; }
+    QString capturePath() const { return capturePath_; }
+    int captureRecordCount() const { return captureRecordCount_; }
+
+    QVariantMap faderPortState() const { return faderPortState_; }
+    QVariantMap xTouchOneState() const { return xTouchOneState_; }
+    QVariantMap xTouchCompactState() const { return xTouchCompactState_; }
+    QVariantMap bcr2000State() const { return bcr2000State_; }
+
+    Q_INVOKABLE void selectDevice(const QString& deviceId);
+    Q_INVOKABLE void setMode(const QString& mode);
+    Q_INVOKABLE void setListenOnly(bool enabled);
+    Q_INVOKABLE void setMotorRecallEnabled(bool enabled);
+    Q_INVOKABLE void setActiveTab(const QString& tab);
+    Q_INVOKABLE void selectControl(
+        const QString& controlId,
+        const QString& label,
+        double value,
+        const QString& meta);
+
+    Q_INVOKABLE void pressButton(const QString& buttonId, bool pressed);
+    Q_INVOKABLE void toggleButtonLed(const QString& buttonId);
+    Q_INVOKABLE void setFader(int index, double value01);
+    Q_INVOKABLE void setFaderTouch(int index, bool touched);
+    Q_INVOKABLE void recallMotor(int index, double target01);
+    Q_INVOKABLE void nudgeEncoder(int index, double delta);
+    Q_INVOKABLE void pushEncoder(int index, bool pressed);
+    Q_INVOKABLE void nudgeJog(double delta);
+    Q_INVOKABLE void setActiveLayer(const QString& layer);
+    Q_INVOKABLE void setEncoderGroup(int group);
+
+    Q_INVOKABLE void refreshMidiEndpoints();
+    Q_INVOKABLE bool connectHardware(const QString& inputId, const QString& outputId);
+    Q_INVOKABLE bool autoConnectHardware();
+    Q_INVOKABLE void disconnectHardware();
+
+    Q_INVOKABLE void clearMidiLog();
+    Q_INVOKABLE void triggerAgentState(int slotIndex, const QString& state);
+    Q_INVOKABLE void saveCurrentScene(const QString& name);
+    Q_INVOKABLE void recallScene(const QString& sceneId);
+    Q_INVOKABLE void toggleCapture();
+    Q_INVOKABLE void resetDeviceState();
+
+signals:
+    void activeDeviceChanged();
+    void modeChanged();
+    void safetyStateChanged();
+    void connectionChanged();
+    void midiEndpointsChanged();
+    void activeTabChanged();
+    void selectedControlChanged();
+    void midiLogChanged();
+    void parameterListChanged();
+    void agentSlotsChanged();
+    void workspaceChanged();
+    void captureChanged();
+    void faderPortStateChanged();
+    void xTouchOneStateChanged();
+    void xTouchCompactStateChanged();
+    void bcr2000StateChanged();
+
+private:
+    static constexpr std::size_t kMaxMidiLogEntries = 200;
+
+    qint64 nowMs() const;
+    void setupAvailableDevices();
+    void loadDeviceWorkspace(const QString& deviceId);
+    void saveDeviceWorkspaceSnapshot();
+    void syncSafetyToSimulators();
+    void rebuildDeviceState(const QString& deviceId);
+    void rebuildAllDeviceStates();
+    void rebuildFaderPortState();
+    void rebuildXTouchOneState();
+    void rebuildXTouchCompactState();
+    void rebuildBcr2000State();
+    void rebuildParameterList();
+    void rebuildWorkspaceLists();
+    void rebuildAgentSlots();
+
+    void appendMidiLog(const QString& direction, const QByteArray& bytes, const QString& summary);
+    bool sendHardwareBytesIfAllowed(
+        const QByteArray& bytes,
+        bool isMotorCommand,
+        const QString& summary);
+    void handleHardwareMidiMessage(const astro::midi::MIDIMessage& message);
+    void updateWorkspaceValue(const QString& key, double value01);
+
+    std::optional<astro::devices::faderport::FaderPortButton> resolveFaderPortButton(
+        const QString& buttonId) const;
+    std::optional<astro::devices::xtouch_one::XTouchOneButton> resolveXTouchOneButton(
+        const QString& buttonId) const;
+    std::optional<int> resolveIndexedButton(
+        const QString& buttonId,
+        int maxCount) const;
+
+    QElapsedTimer clock_;
+    QString activeDeviceId_ = QStringLiteral("faderport");
+    QVariantList availableDevices_;
+    QString mode_ = QStringLiteral("mock");
+    bool listenOnly_ = true;
+    bool motorRecallEnabled_ = false;
+    QString activeTab_ = QStringLiteral("values");
+
+    QString selectedControlId_;
+    QString selectedControlLabel_;
+    double selectedControlValue_ = 0.0;
+    QString selectedControlMeta_;
+
+    std::unique_ptr<astro::midi::IMIDITransport> transport_;
+    std::vector<astro::midi::MIDIEndpointInfo> cachedEndpoints_;
+    QVariantList midiInputEndpoints_;
+    QVariantList midiOutputEndpoints_;
+    QString selectedInputEndpointId_;
+    QString selectedOutputEndpointId_;
+    QString lastConnectionNote_;
+
+    astro::devices::faderport::FaderPortSimulator faderPort_;
+    astro::devices::xtouch_one::XTouchOneSimulator xTouchOne_;
+    astro::devices::xtouch_compact::XTouchCompactSimulator xTouchCompact_;
+    astro::devices::bcr2000::BCR2000Simulator bcr2000_;
+
+    double faderPortEncoder01_ = 0.5;
+    double xTouchOneJogAngle_ = 0.0;
+
+    astro::workspace::ConsoleWorkspace workspace_;
+    QMap<QString, astro::workspace::ConsoleConfiguration> savedConfigurations_;
+    QMap<QString, QMap<QString, double>> savedValues_;
+    int nextSceneCounter_ = 1;
+
+    std::optional<astro::plugins::AgentPlugin> agentPlugin_;
+
+    astro::capture::CaptureWriter captureWriter_;
+    bool captureActive_ = false;
+    QString capturePath_;
+    int captureRecordCount_ = 0;
+
+    std::deque<QVariantMap> midiLog_;
+    qint64 midiLogSeq_ = 0;
+
+    QVariantList parameterList_;
+    QVariantList agentSlots_;
+    QVariantList workspaceBindings_;
+    QVariantList workspaceScenes_;
+
+    QVariantMap faderPortState_;
+    QVariantMap xTouchOneState_;
+    QVariantMap xTouchCompactState_;
+    QVariantMap bcr2000State_;
+};
+
+} // namespace astro::ui

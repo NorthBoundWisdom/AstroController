@@ -1,0 +1,863 @@
+#include "AstroController/ConsoleCapture/CaptureSession.h"
+#include "AstroController/ConsoleMIDI/DeviceMatcher.h"
+#include "AstroController/ConsoleWorkspace/WorkspaceModels.h"
+#include "AstroController/ControlSurfaceKit/FeedbackPlanning.h"
+#include "AstroController/Devices/BCR2000/BCR2000Device.h"
+#include "AstroController/Devices/FaderPort/FaderPortDevice.h"
+#include "AstroController/Devices/XTouchCompact/XTouchCompactDevice.h"
+#include "AstroController/Devices/XTouchOne/XTouchOneDevice.h"
+#include "AstroController/SurfacePlugins/BusinessPlugins.h"
+#include "AstroController/SurfacePlugins/SurfaceControlSession.h"
+
+#include <QByteArray>
+#include <QObject>
+#include <QTest>
+
+#include <cmath>
+#include <cstdint>
+#include <limits>
+
+namespace
+{
+
+QByteArray bytes3(uint8_t b0, uint8_t b1, uint8_t b2)
+{
+    QByteArray out(3, '\0');
+    out[0] = static_cast<char>(b0);
+    out[1] = static_cast<char>(b1);
+    out[2] = static_cast<char>(b2);
+    return out;
+}
+
+QByteArray bytes2(uint8_t b0, uint8_t b1)
+{
+    QByteArray out(2, '\0');
+    out[0] = static_cast<char>(b0);
+    out[1] = static_cast<char>(b1);
+    return out;
+}
+
+} // namespace
+
+class TestDevices final : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    // --- PreSonus FaderPort v2 ---
+    void testFaderPortProtocolDecodeEncode();
+    void testFaderPortMotorGateSafetyAndRemoteRefusal();
+    void testFaderPortProfilesValid();
+
+    // --- Behringer X-Touch One ---
+    void testXTouchOneProtocolDecodeEncode();
+    void testXTouchOneMotorGateSafetyAndRemoteRefusal();
+    void testXTouchOneProfilesValid();
+
+    // --- Behringer X-Touch Compact ---
+    void testXTouchCompactFactoryLayerMapAndUnknownLayer();
+    void testXTouchCompactD32TouchReleaseAndLayerMismatch();
+    void testXTouchCompactD35RemoteForbiddenAndD5AgentLeds();
+    void testXTouchCompactProfilesValid();
+
+    // --- Behringer BCR2000 ---
+    void testBCR2000ProtocolEncodersButtonsSevenSeg();
+    void testBCR2000D5AgentLedValues();
+    void testBCR2000BCLPresetAndAlignmentPreview();
+    void testBCR2000CoalescingD33EchoWindowAndD35DualGate();
+    void testBCR2000ProfilesValid();
+};
+
+void TestDevices::testFaderPortProtocolDecodeEncode()
+{
+    using namespace astro::devices::faderport;
+
+    const auto& catalog = buttonCatalog();
+    QVERIFY(catalog.size() >= 24);
+
+    // Every catalog button encodes and decodes cleanly (press & release)
+    for (const auto& info : catalog)
+    {
+        const QByteArray pressMsg = encodeButtonInput(info.button, true);
+        QCOMPARE(pressMsg.size(), 3);
+        const auto decodedPress = decodeMIDI(pressMsg);
+        QVERIFY(decodedPress.has_value());
+        QCOMPARE(decodedPress->kind, FaderPortDecodedEvent::Kind::Button);
+        QCOMPARE(decodedPress->button, info.button);
+        QCOMPARE(decodedPress->controlId, info.id);
+        QVERIFY(decodedPress->pressed);
+
+        const QByteArray releaseMsg = encodeButtonInput(info.button, false);
+        const auto decodedRelease = decodeMIDI(releaseMsg);
+        QVERIFY(decodedRelease.has_value());
+        QCOMPARE(decodedRelease->kind, FaderPortDecodedEvent::Kind::Button);
+        QVERIFY(!decodedRelease->pressed);
+
+        if (info.hasLed)
+        {
+            const QByteArray ledOn = encodeLed(info.button, true);
+            QCOMPARE(ledOn, bytes3(kStatusNoteOn, info.note, kLedOn));
+            const QByteArray ledFlash = encodeLed(info.button, FaderPortLedState::Flash);
+            QCOMPARE(ledFlash, bytes3(kStatusNoteOn, info.note, kLedFlash));
+            const QByteArray ledOff = encodeLed(info.button, false);
+            QCOMPARE(ledOff, bytes3(kStatusNoteOn, info.note, kLedOff));
+        }
+        else
+        {
+            QVERIFY(encodeLed(info.button, true).isEmpty());
+        }
+    }
+
+    // RGB LED encoding: Bypass is RGB (3 messages on ch 1..3), Solo is non-RGB (empty)
+    const auto rgbMsgs = encodeRgbLed(FaderPortButton::Bypass, 127, 64, 10);
+    QCOMPARE(rgbMsgs.size(), std::size_t{3});
+    QCOMPARE(rgbMsgs[0], bytes3(kStatusRedLed, static_cast<uint8_t>(FaderPortButton::Bypass), 127));
+    QCOMPARE(rgbMsgs[1], bytes3(kStatusGreenLed, static_cast<uint8_t>(FaderPortButton::Bypass), 64));
+    QCOMPARE(rgbMsgs[2], bytes3(kStatusBlueLed, static_cast<uint8_t>(FaderPortButton::Bypass), 10));
+    QVERIFY(encodeRgbLed(FaderPortButton::Solo, 100, 100, 100).empty());
+
+    // Encoder relative CW (+3) and CCW (-4)
+    const QByteArray encCw = encodeEncoderDelta(3);
+    const auto decCw = decodeMIDI(encCw);
+    QVERIFY(decCw.has_value());
+    QCOMPARE(decCw->kind, FaderPortDecodedEvent::Kind::EncoderTurn);
+    QCOMPARE(decCw->relativeDelta, 3);
+
+    const QByteArray encCcw = encodeEncoderDelta(-4);
+    const auto decCcw = decodeMIDI(encCcw);
+    QVERIFY(decCcw.has_value());
+    QCOMPARE(decCcw->kind, FaderPortDecodedEvent::Kind::EncoderTurn);
+    QCOMPARE(decCcw->relativeDelta, -4);
+
+    // 14-bit Pitch Bend fader encode/decode
+    const QByteArray faderMid = encodeMotorFaderRaw(8192);
+    QVERIFY(isMotorMessage(faderMid));
+    QVERIFY(astro::capture::isMotorOutputMessage(faderMid));
+    const auto decFader = decodeMIDI(faderMid);
+    QVERIFY(decFader.has_value());
+    QCOMPARE(decFader->kind, FaderPortDecodedEvent::Kind::FaderMove);
+    QCOMPARE(decFader->raw14Bit, uint16_t{8192});
+    QVERIFY(std::abs(decFader->normalizedValue - (8192.0 / 16383.0)) < 1e-6);
+    QVERIFY(encodeMotorFader(std::numeric_limits<double>::quiet_NaN()).isEmpty());
+
+    // Fader touch & foot switch
+    const auto decTouch = decodeMIDI(encodeFaderTouch(true));
+    QVERIFY(decTouch.has_value());
+    QCOMPARE(decTouch->kind, FaderPortDecodedEvent::Kind::FaderTouch);
+    QVERIFY(decTouch->pressed);
+
+    const auto decFoot = decodeMIDI(bytes3(kStatusNoteOn, kNoteFootSwitch, 0x7F));
+    QVERIFY(decFoot.has_value());
+    QCOMPARE(decFoot->kind, FaderPortDecodedEvent::Kind::FootSwitch);
+    QVERIFY(decFoot->pressed);
+}
+
+void TestDevices::testFaderPortMotorGateSafetyAndRemoteRefusal()
+{
+    using namespace astro::devices::faderport;
+
+    FaderPortMotorGate gate;
+    // Default-off: recall MUST be disabled by default
+    QVERIFY(!gate.isRecallEnabled());
+    {
+        const auto res = gate.requestLocalRecall(0.5, 1000);
+        QCOMPARE(res.decision, MotorGateDecision::BlockedDisabled);
+        QVERIFY(!res.allowed());
+    }
+
+    gate.setRecallEnabled(true);
+
+    // Touch blocks motor unconditionally
+    gate.setTouched(true);
+    {
+        const auto res = gate.requestLocalRecall(0.5, 1100);
+        QCOMPARE(res.decision, MotorGateDecision::BlockedTouched);
+        QVERIFY(!res.allowed());
+    }
+    gate.setTouched(false);
+
+    // First local recall accepted
+    gate.updateObservedPosition(0.1);
+    {
+        const auto res = gate.requestLocalRecall(0.5, 1200);
+        QCOMPARE(res.decision, MotorGateDecision::Allowed);
+        QVERIFY(res.allowed());
+        QVERIFY(isMotorMessage(res.midiBytes));
+    }
+
+    // Rate limit suppresses within minIntervalMs (100 ms default)
+    {
+        const auto res = gate.requestLocalRecall(0.8, 1250);
+        QCOMPARE(res.decision, MotorGateDecision::SuppressedRateLimit);
+        QVERIFY(!res.allowed());
+    }
+
+    // Deadband suppresses tiny movement (<= 128/16383 ~= 0.0078)
+    {
+        const auto res = gate.requestLocalRecall(0.502, 1400);
+        QCOMPARE(res.decision, MotorGateDecision::SuppressedDeadband);
+        QVERIFY(!res.allowed());
+    }
+
+    // Reversal hysteresis suppresses small opposite-direction move (between deadband and 256/16383 ~= 0.0156)
+    {
+        const auto res = gate.requestLocalRecall(0.5 - 0.010, 1600);
+        QCOMPARE(res.decision, MotorGateDecision::SuppressedHysteresis);
+        QVERIFY(!res.allowed());
+    }
+
+    // Large reversal beyond hysteresis and rate limit is allowed
+    {
+        const auto res = gate.requestLocalRecall(0.2, 1800);
+        QCOMPARE(res.decision, MotorGateDecision::Allowed);
+        QVERIFY(res.allowed());
+    }
+
+    // Remote motor refusal (D35): even when recallEnabled == true, remote motor is ALWAYS forbidden
+    {
+        const auto motorRes =
+            gate.encodeSafeFeedback(FaderPortFeedbackCommand::makeMotorFader(0.75), true, 2000);
+        QCOMPARE(motorRes.decision, MotorGateDecision::BlockedRemoteForbidden);
+        QVERIFY(!motorRes.allowed());
+        QVERIFY(motorRes.messages.empty());
+
+        const auto rawRes = gate.encodeSafeFeedback(
+            FaderPortFeedbackCommand::makeRawMidi(encodeMotorFader(0.75)),
+            true,
+            2200);
+        QCOMPARE(rawRes.decision, MotorGateDecision::BlockedRemoteForbidden);
+        QVERIFY(!rawRes.allowed());
+    }
+
+    // Remote display-only LED feedback is allowed and never motor
+    {
+        const auto ledRes = gate.encodeSafeFeedback(
+            FaderPortFeedbackCommand::makeButtonLed(FaderPortButton::Play, true),
+            true,
+            2400);
+        QCOMPARE(ledRes.decision, MotorGateDecision::Allowed);
+        QVERIFY(ledRes.allowed());
+        QCOMPARE(ledRes.messages.size(), std::size_t{1});
+        QVERIFY(!isMotorMessage(ledRes.messages.front()));
+    }
+}
+
+void TestDevices::testFaderPortProfilesValid()
+{
+    using namespace astro::devices::faderport;
+
+    const auto simProfile = makeFaderPortControlProfile(false);
+    QVERIFY(simProfile.validate().isOk());
+    QVERIFY(simProfile.capabilities.contains(QStringLiteral("simulation")));
+
+    const auto hwProfile = makeFaderPortControlProfile(true);
+    QVERIFY(hwProfile.validate().isOk());
+    QVERIFY(hwProfile.capabilities.contains(QStringLiteral("hardware")));
+    for (const auto& ctrl : hwProfile.controls)
+    {
+        QVERIFY(ctrl.acceptsInput.has_value());
+        QVERIFY(!*ctrl.acceptsInput);
+        QVERIFY(!ctrl.hold.has_value());
+    }
+
+    const auto wsProfile = makeFaderPortWorkspaceProfile();
+    QVERIFY(wsProfile.isValid());
+    QCOMPARE(wsProfile.deviceId, QStringLiteral("faderport-v2"));
+}
+
+void TestDevices::testXTouchOneProtocolDecodeEncode()
+{
+    using namespace astro::devices::xtouch_one;
+
+    // Exactly 35 MC buttons
+    const auto& catalog = buttonCatalog();
+    QCOMPARE(catalog.size(), std::size_t{35});
+
+    for (const auto& info : catalog)
+    {
+        const QByteArray press = encodeButtonInput(info.button, true);
+        const auto dec = decodeMIDI(press);
+        QVERIFY(dec.has_value());
+        QCOMPARE(dec->kind, XTouchOneDecodedEvent::Kind::Button);
+        QCOMPARE(dec->button, info.button);
+        QVERIFY(dec->pressed);
+
+        if (info.hasLed)
+        {
+            const QByteArray led = encodeLed(info.button, XTouchOneLedState::On);
+            QCOMPARE(led, bytes3(kStatusNoteOn, info.note, kLedOn));
+        }
+        else
+        {
+            QVERIFY(encodeLed(info.button, XTouchOneLedState::On).isEmpty());
+        }
+    }
+
+    // Encoder turn + 11-segment LED ring (CC 48)
+    const auto decEnc = decodeMIDI(encodeEncoderDelta(-2));
+    QVERIFY(decEnc.has_value());
+    QCOMPARE(decEnc->kind, XTouchOneDecodedEvent::Kind::EncoderTurn);
+    QCOMPARE(decEnc->relativeDelta, -2);
+
+    const QByteArray ring = encodeEncoderRing(6, XTouchOneRingMode::BoostCut, true);
+    QCOMPARE(ring.size(), 3);
+    QCOMPARE(static_cast<uint8_t>(ring[0]), kStatusControlChange);
+    QCOMPARE(static_cast<uint8_t>(ring[1]), kCcEncoderRing);
+
+    // Jog wheel (CC 60)
+    const auto decJog = decodeMIDI(encodeJogDelta(5));
+    QVERIFY(decJog.has_value());
+    QCOMPARE(decJog->kind, XTouchOneDecodedEvent::Kind::JogTurn);
+    QCOMPARE(decJog->relativeDelta, 5);
+
+    // 12-digit 7-segment display (CC 75..64)
+    const auto sevenSegMsgs = encodeSevenSeg(QStringLiteral("001020304050"));
+    QCOMPARE(sevenSegMsgs.size(), std::size_t{kSevenSegDigitCount});
+    QCOMPARE(static_cast<uint8_t>(sevenSegMsgs.front()[1]), kCcSevenSegLast);
+    QCOMPARE(static_cast<uint8_t>(sevenSegMsgs.back()[1]), kCcSevenSegFirst);
+
+    // 2-line RGB LCD scribble strip SysEx
+    const auto lcdMsgs = encodeScribbleStrip(
+        QStringLiteral("TRACK 1"),
+        QStringLiteral("-6.0 dB"),
+        static_cast<uint8_t>(XTouchOneLcdColor::Cyan));
+    QCOMPARE(lcdMsgs.size(), std::size_t{3});
+    for (const QByteArray& sysex : lcdMsgs)
+    {
+        QVERIFY(sysex.size() >= 8);
+        QCOMPARE(static_cast<uint8_t>(sysex.front()), uint8_t{0xF0});
+        QCOMPARE(static_cast<uint8_t>(sysex.back()), uint8_t{0xF7});
+        QCOMPARE(static_cast<uint8_t>(sysex[1]), uint8_t{0x00});
+        QCOMPARE(static_cast<uint8_t>(sysex[2]), uint8_t{0x00});
+        QCOMPARE(static_cast<uint8_t>(sysex[3]), uint8_t{0x66});
+        QCOMPARE(static_cast<uint8_t>(sysex[4]), uint8_t{0x14});
+    }
+    QCOMPARE(static_cast<uint8_t>(lcdMsgs[0][5]), uint8_t{0x12});
+    QCOMPARE(static_cast<uint8_t>(lcdMsgs[0][6]), kLcdTopOffset);
+    QCOMPARE(static_cast<uint8_t>(lcdMsgs[1][5]), uint8_t{0x12});
+    QCOMPARE(static_cast<uint8_t>(lcdMsgs[1][6]), kLcdBottomOffset);
+    QCOMPARE(static_cast<uint8_t>(lcdMsgs[2][5]), uint8_t{0x72});
+
+    // 8-segment LED meter (Channel Pressure 0xD0)
+    const QByteArray meterMsg = encodeMeter(6, false);
+    QCOMPARE(meterMsg.size(), 2);
+    QCOMPARE(static_cast<uint8_t>(meterMsg[0]), kStatusChannelPressure);
+
+    // Fader & fader touch
+    const QByteArray faderBytes = encodeMotorFader(0.75);
+    QVERIFY(isMotorMessage(faderBytes));
+    const auto decFader = decodeMIDI(faderBytes);
+    QVERIFY(decFader.has_value());
+    QCOMPARE(decFader->kind, XTouchOneDecodedEvent::Kind::FaderMove);
+    QVERIFY(std::abs(decFader->normalizedValue - 0.75) < 1e-3);
+
+    const auto decTouch = decodeMIDI(encodeFaderTouch(true));
+    QVERIFY(decTouch.has_value());
+    QCOMPARE(decTouch->kind, XTouchOneDecodedEvent::Kind::FaderTouch);
+    QVERIFY(decTouch->pressed);
+}
+
+void TestDevices::testXTouchOneMotorGateSafetyAndRemoteRefusal()
+{
+    using namespace astro::devices::xtouch_one;
+
+    XTouchOneMotorGate gate;
+    QVERIFY(!gate.isRecallEnabled());
+    QCOMPARE(gate.requestLocalRecall(0.5, 1000).decision, MotorGateDecision::BlockedDisabled);
+
+    gate.setRecallEnabled(true);
+    gate.setTouched(true);
+    QCOMPARE(gate.requestLocalRecall(0.5, 1100).decision, MotorGateDecision::BlockedTouched);
+
+    gate.setTouched(false);
+    gate.updateObservedPosition(0.0);
+    QCOMPARE(gate.requestLocalRecall(0.5, 1200).decision, MotorGateDecision::Allowed);
+    QCOMPARE(gate.requestLocalRecall(0.9, 1250).decision, MotorGateDecision::SuppressedRateLimit);
+    QCOMPARE(gate.requestLocalRecall(0.502, 1400).decision, MotorGateDecision::SuppressedDeadband);
+    QCOMPARE(
+        gate.requestLocalRecall(0.5 - 0.010, 1600).decision,
+        MotorGateDecision::SuppressedHysteresis);
+
+    // Remote motor & raw Pitch Bend / Program Change unconditionally refused (D35)
+    {
+        const auto resMotor =
+            gate.encodeSafeFeedback(XTouchOneFeedbackCommand::makeMotorFader(0.4), true, 2000);
+        QCOMPARE(resMotor.decision, MotorGateDecision::BlockedRemoteForbidden);
+        QVERIFY(resMotor.messages.empty());
+
+        const auto resRawPb = gate.encodeSafeFeedback(
+            XTouchOneFeedbackCommand::makeRawMidi(encodeMotorFader(0.4)),
+            true,
+            2200);
+        QCOMPARE(resRawPb.decision, MotorGateDecision::BlockedRemoteForbidden);
+        QVERIFY(resRawPb.messages.empty());
+
+        const auto resRawPc = gate.encodeSafeFeedback(
+            XTouchOneFeedbackCommand::makeRawMidi(bytes2(0xC0, 0x01)),
+            true,
+            2400);
+        QCOMPARE(resRawPc.decision, MotorGateDecision::BlockedRemoteForbidden);
+        QVERIFY(resRawPc.messages.empty());
+    }
+
+    // Remote safe display feedback allowed (LED, ring, 7-seg, LCD, meter)
+    {
+        QVERIFY(gate.encodeSafeFeedback(
+                        XTouchOneFeedbackCommand::makeButtonLed(XTouchOneButton::Play, true),
+                        true,
+                        2500)
+                    .allowed());
+        QVERIFY(gate.encodeSafeFeedback(XTouchOneFeedbackCommand::makeEncoderRing(5), true, 2600)
+                    .allowed());
+        QVERIFY(gate.encodeSafeFeedback(
+                        XTouchOneFeedbackCommand::makeSevenSeg(QStringLiteral("123456789012")),
+                        true,
+                        2700)
+                    .allowed());
+        QVERIFY(gate.encodeSafeFeedback(
+                        XTouchOneFeedbackCommand::makeScribbleStrip(
+                            QStringLiteral("CH 01"),
+                            QStringLiteral("READY")),
+                        true,
+                        2800)
+                    .allowed());
+        QVERIFY(gate.encodeSafeFeedback(XTouchOneFeedbackCommand::makeMeter(4), true, 2900)
+                    .allowed());
+    }
+}
+
+void TestDevices::testXTouchOneProfilesValid()
+{
+    using namespace astro::devices::xtouch_one;
+
+    const auto simProfile = makeXTouchOneControlProfile(false);
+    QVERIFY(simProfile.validate().isOk());
+    QVERIFY(simProfile.capabilities.contains(QStringLiteral("simulation")));
+
+    const auto hwProfile = makeXTouchOneControlProfile(true);
+    QVERIFY(hwProfile.validate().isOk());
+    QVERIFY(hwProfile.capabilities.contains(QStringLiteral("hardware")));
+    for (const auto& ctrl : hwProfile.controls)
+    {
+        QVERIFY(ctrl.acceptsInput.has_value());
+        QVERIFY(!*ctrl.acceptsInput);
+    }
+
+    const auto wsProfile = makeXTouchOneWorkspaceProfile();
+    QVERIFY(wsProfile.isValid());
+    QCOMPARE(wsProfile.deviceId, QStringLiteral("xtouch-one"));
+}
+
+void TestDevices::testXTouchCompactFactoryLayerMapAndUnknownLayer()
+{
+    using namespace astro::devices::xtouch_compact;
+
+    // Layer A vs Layer B disjoint TX addresses
+    const auto faderA1 = decodeMIDI(bytes3(0xB0, kLayerAFaderCCBase, 100), 0);
+    QVERIFY(faderA1.has_value());
+    QCOMPARE(faderA1->kind, ControlKind::Fader);
+    QCOMPARE(faderA1->index, 1);
+    QCOMPARE(faderA1->layer, Layer::LayerA);
+    QCOMPARE(faderA1->controlId(), QStringLiteral("a.fader.1"));
+
+    const auto faderB9 = decodeMIDI(bytes3(0xB0, kLayerBFaderCCBase + 8, 50), 0);
+    QVERIFY(faderB9.has_value());
+    QCOMPARE(faderB9->kind, ControlKind::Fader);
+    QCOMPARE(faderB9->index, 9);
+    QCOMPARE(faderB9->layer, Layer::LayerB);
+    QCOMPARE(faderB9->controlId(), QStringLiteral("b.fader.9"));
+
+    const auto touchB2 = decodeMIDI(bytes3(0xB0, kLayerBFaderTouchCCBase + 1, 127), 0);
+    QVERIFY(touchB2.has_value());
+    QCOMPARE(touchB2->kind, ControlKind::FaderTouch);
+    QCOMPARE(touchB2->index, 2);
+    QCOMPARE(touchB2->layer, Layer::LayerB);
+    QCOMPARE(touchB2->isPressed, std::optional<bool>(true));
+
+    const auto encA16 = decodeMIDI(bytes3(0xB0, kLayerAEncoderCCBase + 15, 64), 0);
+    QVERIFY(encA16.has_value());
+    QCOMPARE(encA16->kind, ControlKind::Encoder);
+    QCOMPARE(encA16->index, 16);
+    QCOMPARE(encA16->layer, Layer::LayerA);
+
+    const auto pushB1 = decodeMIDI(bytes3(0x90, kLayerBEncoderPushNoteBase, 127), 0);
+    QVERIFY(pushB1.has_value());
+    QCOMPARE(pushB1->kind, ControlKind::EncoderPush);
+    QCOMPARE(pushB1->index, 1);
+    QCOMPARE(pushB1->layer, Layer::LayerB);
+
+    const auto btnA39 = decodeMIDI(bytes3(0x90, kLayerAButtonNoteBase + 38, 127), 0);
+    QVERIFY(btnA39.has_value());
+    QCOMPARE(btnA39->kind, ControlKind::Button);
+    QCOMPARE(btnA39->index, 39);
+    QCOMPARE(btnA39->layer, Layer::LayerA);
+
+    const auto btnB39 = decodeMIDI(bytes3(0x90, kLayerBButtonNoteBase + 38, 0), 0);
+    QVERIFY(btnB39.has_value());
+    QCOMPARE(btnB39->kind, ControlKind::Button);
+    QCOMPARE(btnB39->index, 39);
+    QCOMPARE(btnB39->layer, Layer::LayerB);
+    QCOMPARE(btnB39->isPressed, std::optional<bool>(false));
+
+    // Unknown layer stays Unknown until confirmed by observation!
+    MotorGateConfig strictCfg;
+    strictCfg.recallEnabled = true;
+    strictCfg.requireObservedLayer = true;
+    XTouchCompactMotorGate gate(strictCfg);
+    QCOMPARE(gate.observedLayer(), Layer::Unknown);
+
+    gate.setDesiredLayer(Layer::LayerA);
+    QCOMPARE(gate.observedLayer(), Layer::Unknown);
+    const auto unknownDecision = gate.evaluateMotorCommand(1, 80, 1000, false);
+    QCOMPARE(unknownDecision.kind, MotorDecisionKind::DeniedUnknownLayer);
+    QVERIFY(!unknownDecision.allowed);
+
+    // Once LayerA input is observed, observedLayer becomes LayerA and motor is allowed
+    gate.observeInput(*faderA1);
+    QCOMPARE(gate.observedLayer(), Layer::LayerA);
+    const auto allowedDecision = gate.evaluateMotorCommand(1, 80, 1200, false);
+    QCOMPARE(allowedDecision.kind, MotorDecisionKind::Allowed);
+    QVERIFY(allowedDecision.allowed);
+}
+
+void TestDevices::testXTouchCompactD32TouchReleaseAndLayerMismatch()
+{
+    using namespace astro::devices::xtouch_compact;
+
+    MotorGateConfig cfg;
+    cfg.recallEnabled = true;
+    XTouchCompactMotorGate gate(cfg);
+    gate.setDesiredLayer(Layer::LayerA);
+
+    // Observe Layer B touch press -> causes layerMismatch == true
+    gate.setTouchState(1, true, Layer::LayerB);
+    QCOMPARE(gate.observedLayer(), Layer::LayerB);
+    QVERIFY(gate.layerMismatch());
+    QVERIFY(gate.isTouched(1));
+
+    // Decision D32: touch gate MUST deny layer assertion while any fader is touched!
+    const auto touchedSwitch = gate.requestLayerAssertion(Layer::LayerA, false);
+    QCOMPARE(touchedSwitch.kind, MotorDecisionKind::DeniedTouched);
+    QVERIFY(!touchedSwitch.allowed);
+
+    // Decision D32: releasing touch (even if tagged LayerA!) MUST NOT clear layerMismatch!
+    gate.setTouchState(1, false, Layer::LayerA);
+    QVERIFY(!gate.isTouched(1));
+    QVERIFY(gate.layerMismatch());
+
+    // A button release on LayerA also MUST NOT clear layerMismatch (D32)!
+    DecodedInput btnReleaseA;
+    btnReleaseA.kind = ControlKind::Button;
+    btnReleaseA.index = 1;
+    btnReleaseA.layer = Layer::LayerA;
+    btnReleaseA.value = 0;
+    btnReleaseA.isPressed = false;
+    gate.observeInput(btnReleaseA);
+    QVERIFY(gate.layerMismatch());
+
+    // Motor command while layerMismatch == true is denied
+    const auto mismatchMotor = gate.evaluateMotorCommand(1, 64, 2000, false);
+    QCOMPARE(mismatchMotor.kind, MotorDecisionKind::DeniedLayerMismatch);
+    QVERIFY(!mismatchMotor.allowed);
+
+    // Confirmed active LayerA input (press or fader move) clears mismatch
+    DecodedInput btnPressA = btnReleaseA;
+    btnPressA.value = 127;
+    btnPressA.isPressed = true;
+    gate.observeInput(btnPressA);
+    QVERIFY(!gate.layerMismatch());
+    QCOMPARE(gate.observedLayer(), Layer::LayerA);
+}
+
+void TestDevices::testXTouchCompactD35RemoteForbiddenAndD5AgentLeds()
+{
+    using namespace astro::devices::xtouch_compact;
+
+    // Decision D35: remote path forbids motor CCs (CC 1..9) and Program Change (0xC0)
+    for (int fader = 1; fader <= kFaderCount; ++fader)
+    {
+        const QByteArray motorBytes = encodeMotorFader(fader, 64, 0);
+        QVERIFY(isForbiddenRemoteMessage(motorBytes));
+    }
+    QVERIFY(isForbiddenRemoteMessage(encodeLayerChange(Layer::LayerA, 0)));
+    QVERIFY(isForbiddenRemoteMessage(encodeLayerChange(Layer::LayerB, 0)));
+    QVERIFY(isForbiddenRemoteMessage(bytes3(0xE0, 0x00, 0x40))); // Pitch Bend
+    QVERIFY(isForbiddenRemoteMessage(bytes3(0xB0, kRxModeSwitchCC, 0))); // Mode switch
+
+    // Safe remote feedback: button LED & encoder ring are allowed
+    const QByteArray btnLed = encodeButtonLed(1, ButtonLight::On, 0, ButtonLightProtocol::Manual);
+    QVERIFY(!isForbiddenRemoteMessage(btnLed));
+    const QByteArray ring = encodeEncoderRing(1, RingDisplay::position(7), 0);
+    QVERIFY(!isForbiddenRemoteMessage(ring));
+
+    // Gate enforces D35 on evaluateMotorCommand & requestLayerAssertion
+    MotorGateConfig cfg;
+    cfg.recallEnabled = true;
+    XTouchCompactMotorGate gate(cfg);
+    QCOMPARE(gate.evaluateMotorCommand(1, 64, 1000, true).kind, MotorDecisionKind::DeniedRemote);
+    QCOMPARE(gate.requestLayerAssertion(Layer::LayerB, true).kind, MotorDecisionKind::DeniedRemote);
+    QVERIFY(!gate.validateOutboundMessage(encodeMotorFader(1, 64, 0), true));
+    QVERIFY(!gate.validateOutboundMessage(encodeLayerChange(Layer::LayerB, 0), true));
+    QVERIFY(gate.validateOutboundMessage(btnLed, true));
+
+    // Decision D5: X-Touch Compact Agent LED mapping
+    using astro::plugins::AgentRunState;
+    using astro::plugins::IndicatorSemantic;
+    QCOMPARE(agentIndicatorLight(AgentRunState::Running), ButtonLight::On);
+    QCOMPARE(agentIndicatorLight(AgentRunState::WaitingApproval), ButtonLight::Blink);
+    QCOMPARE(agentIndicatorLight(AgentRunState::Idle), ButtonLight::Off);
+    QCOMPARE(agentIndicatorLight(AgentRunState::Paused), ButtonLight::Off);
+    QCOMPARE(agentIndicatorLight(AgentRunState::Completed), ButtonLight::Off);
+    QCOMPARE(agentIndicatorLight(AgentRunState::Failed), ButtonLight::Off);
+    QCOMPARE(agentIndicatorLight(AgentRunState::Offline), ButtonLight::Off);
+
+    QCOMPARE(agentIndicatorLight(IndicatorSemantic::Active), ButtonLight::On);
+    QCOMPARE(agentIndicatorLight(IndicatorSemantic::Attention), ButtonLight::Blink);
+    QCOMPARE(agentIndicatorLight(IndicatorSemantic::Idle), ButtonLight::Off);
+    QCOMPARE(agentIndicatorLight(IndicatorSemantic::Queued), ButtonLight::Off);
+    QCOMPARE(agentIndicatorLight(IndicatorSemantic::Done), ButtonLight::Off);
+    QCOMPARE(agentIndicatorLight(IndicatorSemantic::Fault), ButtonLight::Off);
+    QCOMPARE(agentIndicatorLight(IndicatorSemantic::Stopped), ButtonLight::Off);
+}
+
+void TestDevices::testXTouchCompactProfilesValid()
+{
+    using namespace astro::devices::xtouch_compact;
+
+    const auto profile = makeXTouchCompactControlProfile();
+    QVERIFY(profile.validate().isOk());
+    QVERIFY(profile.capabilities.contains(QStringLiteral("hardware")));
+    for (const auto& ctrl : profile.controls)
+    {
+        QVERIFY(ctrl.acceptsInput.has_value());
+        QVERIFY(!*ctrl.acceptsInput);
+    }
+
+    const auto wsProfile = makeXTouchCompactWorkspaceProfile();
+    QVERIFY(wsProfile.isValid());
+    QCOMPARE(wsProfile.deviceId, QStringLiteral("xtouch-compact"));
+}
+
+void TestDevices::testBCR2000ProtocolEncodersButtonsSevenSeg()
+{
+    using namespace astro::devices::bcr2000;
+
+    // 4 groups x 8 top push encoders = 32 logical top encoders (CC 1..32)
+    for (int g = 1; g <= kEncoderGroupCount; ++g)
+    {
+        for (int idx = 1; idx <= kTopEncoderPerGroupCount; ++idx)
+        {
+            const int logical = (g - 1) * kTopEncoderPerGroupCount + idx;
+            const QByteArray msg = encodeEncoderValue(logical, 77, 0);
+            QCOMPARE(msg.size(), 3);
+            const auto dec = decodeMIDI(msg, 0);
+            QVERIFY(dec.has_value());
+            QCOMPARE(dec->section, Section::PushEncoder);
+            QCOMPARE(dec->groupOrRow, g);
+            QCOMPARE(dec->index, idx);
+            QCOMPARE(dec->value, uint8_t{77});
+            QCOMPARE(dec->controlId(), QStringLiteral("pushEncoder.%1.%2").arg(g).arg(idx));
+        }
+    }
+
+    // 24 lower encoders = 3 rows x 8 (CC 81..104)
+    for (int r = 1; r <= kLowerEncoderRowCount; ++r)
+    {
+        for (int idx = 1; idx <= kLowerEncoderPerRowCount; ++idx)
+        {
+            const int logical = kTopEncoderLogicalCount + (r - 1) * kLowerEncoderPerRowCount + idx;
+            const QByteArray msg = encodeEncoderValue(logical, 99, 0);
+            const auto dec = decodeMIDI(msg, 0);
+            QVERIFY(dec.has_value());
+            QCOMPARE(dec->section, Section::Encoder);
+            QCOMPARE(dec->groupOrRow, r);
+            QCOMPARE(dec->index, idx);
+            QCOMPARE(dec->value, uint8_t{99});
+            QCOMPARE(dec->controlId(), QStringLiteral("encoder.%1.%2").arg(r).arg(idx));
+        }
+    }
+
+    // 20 buttons (16 top CC 65..80 + 4 function CC 105..108)
+    for (int b = 1; b <= kButtonCount; ++b)
+    {
+        const QByteArray msg = encodeButtonLed(b, true, 0);
+        const auto dec = decodeMIDI(msg, 0);
+        QVERIFY(dec.has_value());
+        QCOMPARE(dec->value, uint8_t{127});
+        QVERIFY(isButtonLedLit(dec->value));
+        if (b <= kTopButtonCount)
+        {
+            QCOMPARE(dec->section, Section::Button);
+        }
+        else
+        {
+            QCOMPARE(dec->section, Section::UserButton);
+        }
+    }
+
+    // 4-digit 7-segment masks & Behringer BCR2000 SysEx display encoding
+    const auto masks = sevenSegmentMasks(QStringLiteral("P-01"));
+    QCOMPARE(masks.size(), std::size_t{kSevenSegmentDigits});
+    QVERIFY(masks[0] != 0);
+
+    const QByteArray sysex = encodeDisplayText(QStringLiteral("P-01"), 0);
+    QVERIFY(sysex.size() >= 10);
+    QCOMPARE(static_cast<uint8_t>(sysex.front()), uint8_t{0xF0});
+    QCOMPARE(static_cast<uint8_t>(sysex[1]), kSysExManufacturer0);
+    QCOMPARE(static_cast<uint8_t>(sysex[2]), kSysExManufacturer1);
+    QCOMPARE(static_cast<uint8_t>(sysex[3]), kSysExManufacturer2);
+    QCOMPARE(static_cast<uint8_t>(sysex[5]), kSysExModelBCR2000);
+    QCOMPARE(static_cast<uint8_t>(sysex.back()), uint8_t{0xF7});
+}
+
+void TestDevices::testBCR2000D5AgentLedValues()
+{
+    using namespace astro::devices::bcr2000;
+    using astro::plugins::AgentRunState;
+    using astro::plugins::IndicatorSemantic;
+
+    // Decision D5 exact 7-state values: 0 / 40 / 127 / 96 / 72 / 20 / 8
+    QCOMPARE(agentIndicatorValue(AgentRunState::Idle), uint8_t{0});
+    QCOMPARE(agentIndicatorValue(AgentRunState::Paused), uint8_t{40});
+    QCOMPARE(agentIndicatorValue(AgentRunState::Running), uint8_t{127});
+    QCOMPARE(agentIndicatorValue(AgentRunState::WaitingApproval), uint8_t{96});
+    QCOMPARE(agentIndicatorValue(AgentRunState::Completed), uint8_t{72});
+    QCOMPARE(agentIndicatorValue(AgentRunState::Offline), uint8_t{20});
+    QCOMPARE(agentIndicatorValue(AgentRunState::Failed), uint8_t{8});
+
+    QCOMPARE(agentIndicatorValue(IndicatorSemantic::Idle), uint8_t{0});
+    QCOMPARE(agentIndicatorValue(IndicatorSemantic::Queued), uint8_t{40});
+    QCOMPARE(agentIndicatorValue(IndicatorSemantic::Active), uint8_t{127});
+    QCOMPARE(agentIndicatorValue(IndicatorSemantic::Attention), uint8_t{96});
+    QCOMPARE(agentIndicatorValue(IndicatorSemantic::Done), uint8_t{72});
+    QCOMPARE(agentIndicatorValue(IndicatorSemantic::Stopped), uint8_t{20});
+    QCOMPARE(agentIndicatorValue(IndicatorSemantic::Fault), uint8_t{8});
+}
+
+void TestDevices::testBCR2000BCLPresetAndAlignmentPreview()
+{
+    using namespace astro::devices::bcr2000;
+
+    const QString validBcl = QStringLiteral(
+        "$rev R1\n"
+        "$preset\n"
+        "  .name 'ASTRO DEFAULT'\n"
+        "  .egroups 4\n"
+        "$encoder 1\n"
+        "  .easypar CC 1 1 0 127 absolute\n"
+        "  .mode 1dot\n"
+        "$encoder 33\n"
+        "  .easypar CC 1 81 0 127 absolute\n"
+        "  .mode fan\n"
+        "$button 1\n"
+        "  .easypar CC 1 65 0 127 toggleon\n"
+        "$end\n");
+
+    const BCLPreset preset = parseBCLPreset(validBcl);
+    QVERIFY2(preset.valid, qPrintable(preset.errors.join(QStringLiteral("; "))));
+    QCOMPARE(preset.name, QStringLiteral("ASTRO DEFAULT"));
+    QCOMPARE(preset.encoderGroups, 4);
+    QCOMPARE(preset.encoderCount(), 2);
+    QCOMPARE(preset.buttonCount(), 1);
+    QVERIFY(!preset.hasDuplicateAddresses());
+
+    const QString preview = preset.alignmentPreview();
+    QVERIFY(!preview.isEmpty());
+    QVERIFY(preview.contains(QStringLiteral("ASTRO DEFAULT")));
+
+    // Invalid empty BCL must fail cleanly without throwing
+    const BCLPreset emptyPreset = parseBCLPreset(QString());
+    QVERIFY(!emptyPreset.valid);
+    QVERIFY(!emptyPreset.errors.isEmpty());
+}
+
+void TestDevices::testBCR2000CoalescingD33EchoWindowAndD35DualGate()
+{
+    using namespace astro::devices::bcr2000;
+
+    // Decision D35: dual-gated hardware display feedback (requires Write AND displayPermission)
+    FeedbackPolicy policy;
+    QCOMPARE(policy.hardwareOutput, HardwareOutputMode::Observe);
+    QVERIFY(!policy.displayPermission);
+    QVERIFY(!policy.canWriteHardwareDisplay());
+
+    BCR2000FeedbackController ctrl(policy);
+    QVERIFY(!ctrl.isHardwareDisplayAllowed());
+    QCOMPARE(
+        ctrl.enqueueFeedback(QStringLiteral("encoder.1.1"), 0, 81, 50, false),
+        BCR2000FeedbackController::EnqueueResult::DeniedObserveOnly);
+
+    // Observe + displayPermission=true is STILL denied
+    ctrl.setDisplayPermission(true);
+    QVERIFY(!ctrl.isHardwareDisplayAllowed());
+    QCOMPARE(
+        ctrl.enqueueFeedback(QStringLiteral("encoder.1.1"), 0, 81, 50, false),
+        BCR2000FeedbackController::EnqueueResult::DeniedObserveOnly);
+
+    // Write + displayPermission=false is STILL denied
+    ctrl.setHardwareOutputMode(HardwareOutputMode::Write);
+    ctrl.setDisplayPermission(false);
+    QVERIFY(!ctrl.isHardwareDisplayAllowed());
+    QCOMPARE(
+        ctrl.enqueueFeedback(QStringLiteral("encoder.1.1"), 0, 81, 50, false),
+        BCR2000FeedbackController::EnqueueResult::DeniedNoDisplayPermission);
+
+    // ONLY Write && displayPermission allows queuing hardware display feedback
+    ctrl.setDisplayPermission(true);
+    QVERIFY(ctrl.isHardwareDisplayAllowed());
+
+    // Coalescing: multiple updates to the same control collapse to latest value
+    QCOMPARE(
+        ctrl.enqueueFeedback(QStringLiteral("encoder.1.1"), 0, 81, 10, false),
+        BCR2000FeedbackController::EnqueueResult::Queued);
+    QCOMPARE(
+        ctrl.enqueueFeedback(QStringLiteral("encoder.1.1"), 0, 81, 64, false),
+        BCR2000FeedbackController::EnqueueResult::Queued);
+    QCOMPARE(
+        ctrl.enqueueFeedback(QStringLiteral("encoder.1.1"), 0, 81, 112, false),
+        BCR2000FeedbackController::EnqueueResult::Queued);
+    QCOMPARE(ctrl.pendingCount(), qsizetype{1});
+
+    // Decision D33: enqueueing does NOT record echo evidence
+    QVERIFY(!ctrl.isFeedbackEcho(0, 81, 112, 1000, false));
+
+    // Draining does NOT record echo evidence either!
+    const auto drained = ctrl.drain(1000);
+    QCOMPARE(drained.size(), qsizetype{1});
+    QCOMPARE(drained.first().value, uint8_t{112});
+    QVERIFY(!ctrl.isFeedbackEcho(0, 81, 112, 1010, false));
+
+    // Transport failure activates cooldown and STILL does NOT record echo evidence
+    QVERIFY(ctrl.noteTransportFailure(1010));
+    QVERIFY(!ctrl.isFeedbackEcho(0, 81, 112, 1020, false));
+
+    // ONLY after transport accepts send (`recordAcceptedSend`) is echo recorded!
+    ctrl.recordAcceptedSend(drained.first(), 1050);
+    QVERIFY(ctrl.isFeedbackEcho(0, 81, 112, 1100, false));
+    // Outside echoWindowMs (180 ms default), no longer treated as echo
+    QVERIFY(!ctrl.isFeedbackEcho(0, 81, 112, 1300, false));
+    // Buttons are NEVER suppressed as echoes (firmware 1.10)
+    ctrl.recordAcceptedSend(0, 65, 127, 1050, true);
+    QVERIFY(!ctrl.isFeedbackEcho(0, 65, 127, 1060, true));
+}
+
+void TestDevices::testBCR2000ProfilesValid()
+{
+    using namespace astro::devices::bcr2000;
+
+    const auto profileNoDisplay = makeBCR2000ControlProfile(false);
+    QVERIFY(profileNoDisplay.validate().isOk());
+    QVERIFY(profileNoDisplay.capabilities.contains(QStringLiteral("hardware")));
+
+    const auto profileDisplay = makeBCR2000ControlProfile(true);
+    QVERIFY(profileDisplay.validate().isOk());
+    QVERIFY(profileDisplay.capabilities.contains(QStringLiteral("feedback.value")));
+    QVERIFY(profileDisplay.capabilities.contains(QStringLiteral("feedback.indicator")));
+
+    const auto wsProfile = makeBCR2000WorkspaceProfile();
+    QVERIFY(wsProfile.isValid());
+    QCOMPARE(wsProfile.deviceId, QStringLiteral("bcr2000"));
+}
+
+QTEST_MAIN(TestDevices)
+#include "test_devices.moc"
