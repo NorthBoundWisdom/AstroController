@@ -1,18 +1,17 @@
 #if canImport(CoreMIDI)
+import ConsoleCoreMIDI
 import Darwin
 import Dispatch
 import Foundation
 import SurfaceControlContracts
+import SurfaceFeedbackPlanning
 import SurfacePluginContracts
-import XTouchOneAdapter
-import ConsoleCoreMIDI
-import XTouchOnePanel
-import XTouchOneSurface
 
-/// Local stdio projection of the existing hardware adapter. No command here can address a fader motor.
+/// Local stdio projection of a hardware surface adapter. No command here can address a fader motor.
 @MainActor
-final class HardwareRuntime {
-    private var surface: XTouchOneHardwareSurface
+public final class ConsoleHardwareSurfaceRuntime<Hardware: ConsoleHardwareSurfaceBackend> {
+    private var surface: Hardware
+    private let matcher: MIDIDeviceMatcher
     private let outputID: Int32?
     private let outputDeviceID: Int32?
     private var monitor: ConsoleMIDISourceMonitor?
@@ -20,26 +19,28 @@ final class HardwareRuntime {
     private var lastWriteAt: Double?
     private(set) var error: (any Error)?
 
-    init(profile: XTouchOneMIDIProfile, inputID: Int32, outputID: Int32?) throws {
+    public init(
+        surface: Hardware,
+        matcher: MIDIDeviceMatcher,
+        clientName: String,
+        inputID: Int32,
+        outputID: Int32?
+    ) throws {
+        self.surface = surface
+        self.matcher = matcher
         self.outputID = outputID
         if let outputID {
             guard
                 let endpoint = ConsoleMIDIEndpoint.all(.destination).first(where: {
-                    $0.uniqueID == outputID && !$0.isOffline && $0.matches(MIDIDeviceMatcher(manufacturer: "Behringer", models: ["X-Touch One"]))
+                    $0.uniqueID == outputID && !$0.isOffline && $0.matches(matcher)
                 }), let owner = endpoint.deviceID
             else { throw ControlContractError("invalid_argument") }
             outputDeviceID = owner
-            output = try ConsoleMIDIOutput(destinationUniqueID: outputID, clientName: "xtouch-one-surface")
+            output = try ConsoleMIDIOutput(destinationUniqueID: outputID, clientName: clientName)
         } else {
             outputDeviceID = nil
         }
-
-        surface = try XTouchOneHardwareSurface(
-            instanceID: UUID().uuidString, epoch: UUID().uuidString, profile: profile,
-            displayRate: XTouchOneConsole.hardwareDisplayRate, outputPolicy: outputID == nil ? .observe : .write,
-            hardwareWriterID: "hardware.input", remoteWriterID: "hardware.stdio")
-        monitor = try ConsoleMIDISourceMonitor(sourceUniqueID: inputID, clientName: "xtouch-one-surface") {
-            [weak self] event in
+        monitor = try ConsoleMIDISourceMonitor(sourceUniqueID: inputID, clientName: clientName) { [weak self] event in
             self?.receive(event)
         }
     }
@@ -50,43 +51,45 @@ final class HardwareRuntime {
         do {
             switch event {
             case .connected(let endpoint):
-                guard endpoint.matches(MIDIDeviceMatcher(manufacturer: "Behringer", models: ["X-Touch One"])), let owner = endpoint.deviceID,
+                guard endpoint.matches(matcher), let owner = endpoint.deviceID,
                     outputDeviceID == nil || outputDeviceID == owner
                 else { throw ControlContractError("invalid_argument") }
-                let route = try XTouchOneRoute(
-                    inputID: String(endpoint.uniqueID), outputID: outputID.map(String.init) ?? "not-opened",
-                    deviceID: String(owner), transportOrigin: .physicalUSB)
-                try surface.transition(epoch: UUID().uuidString, route: route, at: now)
+                try surface.transition(
+                    epoch: UUID().uuidString,
+                    inputID: String(endpoint.uniqueID),
+                    outputID: outputID.map(String.init) ?? "not-opened",
+                    deviceID: String(owner),
+                    at: now)
             case .disconnected:
                 output = nil
-                try surface.transition(epoch: UUID().uuidString, route: nil, at: now)
+                try surface.disconnect(epoch: UUID().uuidString, at: now)
             case .input(let message):
                 try surface.receive(message, at: now)
             }
         } catch { self.error = error }
     }
 
-    var failure: (any Error)? { error ?? monitor?.connectionError }
+    public var failure: (any Error)? { error ?? monitor?.connectionError }
 
-    func stop() {
+    public func stop() {
         monitor?.stop()
         output = nil
     }
 
-    func call(_ request: ControlToolRequest) throws -> JSONValue {
+    public func call(_ request: ControlToolRequest) throws -> JSONValue {
         if let failure { throw failure }
         let time = now
         if output?.isCurrent == false { output = nil }
         switch request {
         case .discover:
-            return try .encoded(surface.controls.discovery())
+            return try encode(surface.controls.discovery())
         case .snapshot(let instanceID):
             guard instanceID == surface.controls.expected.instance_id else {
                 throw ControlContractError("instance_mismatch")
             }
-            return try .encoded(surface.controls.snapshot(at: time))
+            return try encode(surface.controls.snapshot(at: time))
         case .events(let instanceID, let epoch, let sequence, let limit):
-            return try .encoded(
+            return try encode(
                 surface.controls.events(
                     instanceID: instanceID, epoch: epoch, afterSequence: sequence, limit: limit, at: time))
         case .input, .renew, .reset:
@@ -99,25 +102,30 @@ final class HardwareRuntime {
             guard lastWriteAt.map({ time - $0 >= 0.02 }) ?? true else { throw ControlContractError("rate_limited") }
             let send = try surface.issueDisplay(update, allowed: true, at: time)
             guard surface.preflight(send) == .permitted else {
-                return try .encoded(
-                    surface.completeDisplay(send, for: update, result: .notAttempted(reason: "not permitted"), at: time)
-                )
+                return try encode(
+                    surface.completeDisplay(
+                        send, for: update, result: .notAttempted(reason: "not permitted"), at: time))
             }
             lastWriteAt = time
             do {
-                try output.write(send.bytes)
+                try output.write(surface.sendBytes(send))
             } catch {
-                return try .encoded(
-                    surface.completeDisplay(send, for: update, result: .rejected(reason: "transport failed"), at: time))
+                return try encode(
+                    surface.completeDisplay(
+                        send, for: update, result: .rejected(reason: "transport failed"), at: time))
             }
-            return try .encoded(surface.completeDisplay(send, for: update, result: .accepted, at: time))
+            return try encode(surface.completeDisplay(send, for: update, result: .accepted, at: time))
         }
+    }
+
+    private func encode<T: Encodable>(_ value: T) throws -> JSONValue {
+        try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(value))
     }
 }
 
 /// Drain stdin on the CoreMIDI actor without blocking delivery of physical input.
 @MainActor
-func runHardwareRequests(handle: @escaping (String) throws -> Void, failure: () -> (any Error)?) throws {
+public func runConsoleHardwareRequests(handle: @escaping (String) throws -> Void, failure: () -> (any Error)?) throws {
     let reader = DispatchSource.makeReadSource(fileDescriptor: STDIN_FILENO, queue: .main)
     var bytes = [UInt8](repeating: 0, count: 4096)
     var line: [UInt8] = []
@@ -134,7 +142,9 @@ func runHardwareRequests(handle: @escaping (String) throws -> Void, failure: () 
             }
             do {
                 if count == 0 {
-                    if !line.isEmpty || oversized { try handle(oversized ? "" : String(decoding: line, as: UTF8.self)) }
+                    if !line.isEmpty || oversized {
+                        try handle(oversized ? "" : String(decoding: line, as: UTF8.self))
+                    }
                     done = true
                 } else {
                     for byte in bytes.prefix(count) {

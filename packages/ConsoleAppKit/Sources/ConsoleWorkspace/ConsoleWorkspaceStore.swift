@@ -45,8 +45,17 @@ public struct ConsoleWorkspaceStore: Sendable {
     public init(url: URL) { self.url = url }
 
     public static func standard(directoryName: String) -> Self {
+        #if os(macOS)
         let support = URL.applicationSupportDirectory
-        return Self(url: support.appending(path: "\(directoryName)/workspace.json"))
+        return Self(url: support.appendingPathComponent(directoryName, isDirectory: true).appendingPathComponent("workspace.json"))
+        #else
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        return Self(
+            url: home
+                .appendingPathComponent(".config", isDirectory: true)
+                .appendingPathComponent(directoryName, isDirectory: true)
+                .appendingPathComponent("workspace.json"))
+        #endif
     }
 
     public func load(

@@ -97,9 +97,15 @@ def run_self_test() -> int:
     assert only_one == ["xtouch-one"], f"Expected ['xtouch-one'], got {only_one}"
 
     kit_change = [t["id"] for t in select_targets(["packages/ControlSurfaceKit/Sources/Foo.swift"], manifest)]
-    assert kit_change == ["control-surface-kit", "console-appkit", "bcr2000", "xtouch-compact", "xtouch-one", "faderport"], (
-        f"Unexpected kit fanout: {kit_change}"
-    )
+    assert kit_change == [
+        "control-surface-kit",
+        "console-appkit",
+        "console-surface-host",
+        "bcr2000",
+        "xtouch-compact",
+        "xtouch-one",
+        "faderport",
+    ], f"Unexpected kit fanout: {kit_change}"
 
     ci_change = [t["id"] for t in select_targets([".github/workflows/ci.yml"], manifest)]
     assert ci_change == all_ids, f"Expected all targets for CI change, got {ci_change}"

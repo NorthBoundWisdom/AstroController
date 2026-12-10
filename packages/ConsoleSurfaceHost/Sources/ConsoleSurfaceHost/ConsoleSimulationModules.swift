@@ -10,18 +10,18 @@ import RobotPlugin
 import RobotRemoteBinding
 import SurfacePluginContracts
 
-enum SimulationModule: String {
+public enum ConsoleSimulationModule: String, CaseIterable, Sendable {
     case agent = "--agent-sim"
     case robot = "--robot-sim"
     case chassis = "--chassis-sim"
     case output = "--output-sim"
 }
 
-struct SimulationModules {
+public struct ConsoleSimulationModules {
     private var registry: RemoteRegistry
     private let instanceIDs: [String]
 
-    init(_ selections: [SimulationModule]) throws {
+    public init(_ selections: [ConsoleSimulationModule]) throws {
         let lifetime = UUID().uuidString.lowercased()
         var registry = try RemoteRegistry(epoch: lifetime)
         var ids: [String] = []
@@ -57,9 +57,9 @@ struct SimulationModules {
         instanceIDs = ids
     }
 
-    var tools: [RemoteToolDescriptor] { instanceIDs.isEmpty ? [] : registry.tools }
+    public var tools: [RemoteToolDescriptor] { instanceIDs.isEmpty ? [] : registry.tools }
 
-    mutating func call(_ name: String, arguments: JSONValue, at time: Double) throws -> JSONValue {
+    public mutating func call(_ name: String, arguments: JSONValue, at time: Double) throws -> JSONValue {
         for id in instanceIDs { _ = try registry.handle(instanceID: id, input: .advance, at: time) }
         return try registry.call(
             name, arguments: arguments,

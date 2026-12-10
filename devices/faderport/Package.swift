@@ -34,6 +34,7 @@ let package = Package(
         .package(path: "../../packages/ConsoleCoreMIDI"),
         .package(path: "../../packages/ConsoleCapture"),
         .package(path: "../../packages/ConsoleAppKit"),
+        .package(path: "../../packages/ConsoleSurfaceHost"),
     ],
     targets: [
         .target(name: "FaderPortAdapter", dependencies: kit),
@@ -77,23 +78,22 @@ let package = Package(
                 "FaderPortAdapter", "FaderPortCapture", "FaderPortPanel",
                 .product(name: "ConsoleCoreMIDI", package: "ConsoleCoreMIDI"),
                 .product(name: "ConsoleCapture", package: "ConsoleCapture"),
+                .product(name: "ConsoleSurfaceHost", package: "ConsoleSurfaceHost"),
             ] + kit),
-        .executableTarget(name: "faderport-review", dependencies: ["FaderPortCapture"]),
+        .executableTarget(
+            name: "faderport-review",
+            dependencies: [
+                "FaderPortCapture",
+                .product(name: "ConsoleSurfaceHost", package: "ConsoleSurfaceHost"),
+            ]),
         .executableTarget(
             name: "faderport-surface",
             dependencies: [
                 "FaderPortAdapter", "FaderPortSurface", "FaderPortPanel",
                 .product(name: "ConsoleCoreMIDI", package: "ConsoleCoreMIDI"),
-                .product(name: "RemoteToolContracts", package: "SurfacePlugins"),
-                .product(name: "AgentPlugin", package: "SurfacePlugins"),
-                .product(name: "AgentRemoteBinding", package: "SurfacePlugins"),
-                .product(name: "RobotPlugin", package: "SurfacePlugins"),
-                .product(name: "RobotRemoteBinding", package: "SurfacePlugins"),
-                .product(name: "ChassisPlugin", package: "SurfacePlugins"),
-                .product(name: "ChassisRemoteBinding", package: "SurfacePlugins"),
-                .product(name: "ParameterOutputPlugin", package: "SurfacePlugins"),
-                .product(name: "OutputRemoteBinding", package: "SurfacePlugins"),
-            ] + contracts),
+                .product(name: "ConsoleWorkspace", package: "ConsoleAppKit"),
+                .product(name: "ConsoleSurfaceHost", package: "ConsoleSurfaceHost"),
+            ] + kit + contracts),
         .testTarget(
             name: "FaderPortCaptureTests", dependencies: ["FaderPortAdapter", "FaderPortCapture", "FaderPortSimulator"]),
         .testTarget(name: "FaderPortSimulatorTests", dependencies: ["FaderPortAdapter", "FaderPortSimulator"] + kit),

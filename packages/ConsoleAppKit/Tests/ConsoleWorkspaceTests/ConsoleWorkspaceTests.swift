@@ -41,9 +41,9 @@ struct ConsoleWorkspaceTests {
     }
 
     @Test func storeRoundTripsSavedWorkspace() throws {
-        let dir = FileManager.default.temporaryDirectory.appending(path: "console-ws-\(UUID().uuidString)")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("console-ws-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
-        let store = ConsoleWorkspaceStore(url: dir.appending(path: "workspace.json"))
+        let store = ConsoleWorkspaceStore(url: dir.appendingPathComponent("workspace.json"))
         let saved = SavedConsoleWorkspace(
             configuration: Self.testProfile.standardConfiguration,
             values: ["level": 42, "encoder": 7],
