@@ -64,13 +64,10 @@ caches/mtimes, still verifies all managed sources, and runs both complete comman
 within each existing five-minute macOS/Linux job. Whole workflow time, including
 queue/cold/post-processing, must also meet the workspace budget.
 
-Hosts acquire this repository using the same managed, clean, atomically populated
-full-SHA lock mechanism as SurfacePlugins. Development checkouts are acquisition
-sources only. Push order: SurfacePlugins → ControlSurfaceKit → hosts; verify each
-exact remote SHA's CI before dependent locks advance. The remote is
-`https://github.com/NorthBoundWisdom/ControlSurfaceKit.git`, created by the user.
-The initial remote commit is preserved; pushes require supervisor review and
-exact-SHA CI.
+In the AstroController monorepo, devices and mid-layer packages reference this package directly via
+relative SwiftPM paths (`.package(path: "../../packages/ControlSurfaceKit")`), enforced by the
+monorepo root `configs/check_boundaries.py` and `.github/workflows/ci.yml` (macOS + Linux).
+Run checks from the monorepo root with `python3 -B configs/workflow.py check control-surface-kit`.
 
 See [field-by-field contract mapping and shadow procedure](docs/neutral-contract-mapping.md),
 [unchanged scenario interface](docs/controller-regression.md),

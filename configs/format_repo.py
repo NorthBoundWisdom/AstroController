@@ -47,7 +47,18 @@ def main() -> int:
             print(f"{tool} is required to format the monorepo.", file=sys.stderr)
             return 2
 
-    swift_cmd = ["swiftformat", *SHARED_SWIFT_TARGETS, "--config", str(SWIFT_CONFIG), "--quiet"]
+    tracked_swift = subprocess.check_output(
+        [
+            "git",
+            "ls-files",
+            "--",
+            *[f"{t}/*.swift" for t in SHARED_SWIFT_TARGETS],
+            *[f"{t}/**/*.swift" for t in SHARED_SWIFT_TARGETS],
+        ],
+        cwd=ROOT,
+        text=True,
+    ).splitlines()
+    swift_cmd = ["swiftformat", *tracked_swift, "--config", str(SWIFT_CONFIG), "--quiet"]
     if args.check:
         swift_cmd.append("--lint")
     run(swift_cmd)

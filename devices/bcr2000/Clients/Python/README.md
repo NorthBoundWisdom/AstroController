@@ -24,10 +24,10 @@ Examples use only this SDK and `BCR_PROVIDER_URL` / `BCR_PROVIDER_TOKEN` / `BCR_
 
 ## Optional Surface control SDK
 
-The generic `surface_control` SDK (1.1.0) is not maintained in this repository. Its only source is the
-locked SurfacePlugins package (`clients/python/surface_control/`, materialized at
-`build/seed/SurfacePlugins`), which also holds its unit tests and the Pipe integration example. The
-provider delivery ships it unchanged as `surface-control-sdk-1.1.0.zip`, with its file hash and
-shared revision recorded in `manifest.json`. To pin this provider's identity, pass both
-`provider_id` and `provider_header="BCR-Provider-Id"` to `surface_control.Client`. In the provider package, see
+The generic `surface_control` SDK is not maintained in this device directory. Its only source is the
+in-tree `SurfacePlugins` package (`../../packages/SurfacePlugins/clients/python/surface_control/`),
+which also holds its unit tests. The provider delivery ships it unchanged as
+`surface-control-sdk-<version>.zip`, with its file hash and shared revision recorded in
+`manifest.json`. To pin this provider's identity, pass both `provider_id` and
+`provider_header="BCR-Provider-Id"` to `surface_control.Client`. In the provider package, see
 `SURFACE_SIMULATION.md`. This Provider SDK (`bcr_provider` 1.0.0) is unchanged.

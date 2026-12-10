@@ -1,48 +1,24 @@
 # 共享插件与 BCR 兼容边界
 
-更新：2026-11-12。BCR 与 XTouch 已接入同一共享固定提交，Agent 参考序列与独立共享注册表相符；
-机器人、底盘、输出、安全门与示例数据均使用共享核心，新 `surface_` 合同已装配。正式推送/发布与实机验收仍独立。
+更新：2026-12-11。BCR 已在 `AstroController` 单仓内直接引用同仓 `../../packages/` 下的共享包（`SurfacePlugins`、`ControlSurfaceKit`、`ConsoleCoreMIDI`、`ConsoleAppKit`），Agent、机器人、底盘、输出安全门与示例数据均使用共享核心，`surface_` 合同与 Provider 1.0 兼容层同时保留。
 
 ## 依赖与本地构建
 
-`configs/surface_plugins.lock.json` 提交 HTTPS remote 与完整40位 commit revision。
-`Package.swift` 只引用固定 `build/seed/SurfacePlugins`，不通过 SwiftPM 解析远端或标签。
-Python stdlib + Git 的 `configs/surface_plugins_dependency.py` 将锁定提交物化到该路径；不依赖 FreeCM。
-
-锁定提交已推送到 HTTPS 远端。Config 将其获取到 `build/seed/SurfacePlugins`，并将依赖编译产物写入
-`build/seed-build/SurfacePlugins`，避免污染受管源码。Build 构建主仓库应用：
+在单仓结构中，[Package.swift](../../Package.swift) 直接通过相对路径引用 `../../packages/`，不再使用跨仓 `*.lock.json` 或拉锁脚本；由根目录 `configs/check_boundaries.py` 与本目录 `configs/check_domain_boundaries.py` 强制校验依赖边界：
 
 ```bash
-python3 configs/setup_local_project.py
-swift test --build-path build/swiftpm
-python3 configs/check_domain_boundaries.py
-python3 configs/macos_workflow.py build
+# 从单仓根目录运行
+python3 -B configs/check_boundaries.py
+python3 -B configs/workflow.py check bcr2000
+
+# 或在 devices/bcr2000/ 内运行
+python3 -B configs/setup_local_project.py
+swift test --scratch-path build/swiftpm
+python3 -B configs/check_domain_boundaries.py
+python3 -B configs/macos_workflow.py build
 ```
 
-不安装 FreeCM 的直接入口（2026-11-12 在无 `freecm` 可执行文件的环境核实）：
-
-```bash
-python3 configs/surface_plugins_dependency.py ensure   # 只用 stdlib+Git 物化到 build/seed/SurfacePlugins
-swift build --package-path build/seed/SurfacePlugins --build-path build/seed-build/SurfacePlugins
-swift test --build-path build/swiftpm                  # Package.swift 只读 verify，不获取/不联网
-```
-
-`python3 configs/setup_local_project.py` 等价地执行上述 ensure 与 seed 编译，并写 `build/configured.json`；
-它只用到仓库内 vendored 的 MIT 命令清单校验器，不调用 FreeCM。`configs/freecm.commands.jsonc` 的 Config 命令
-仅是把同一脚本暴露给可选的 FreeCM 插件，不是必经入口。`macos_workflow.py build/test/package` 也自行先 ensure。
-
-`SURFACE_PLUGINS_SOURCE` 仅是 Git 获取源，不是编译路径；不会复制工作树中的未提交改动。
-旧 `SURFACE_PLUGINS_PATH` 兼容解释为获取源，两个变量不一致时报错。也可在 ignored `build.local.json`
-的 `environment` 中配置 SOURCE，构建/测试/配置/Provider打包入口会加载后先ensure；直接helper CLI使用shell环境。
-锁文件升级后，已有干净且manager-owned缓存须显式运行 `python3 configs/surface_plugins_dependency.py update`。
-普通ensure和只读verify对错SHA、dirty（含ignored文件）、非manager目录或symlink拒绝，不reset/clean任何源码目录。
-
-缓存命中只检查本地对象/HEAD/dirty，不再次联网。物化使用独立staging、文件锁和原子rename；
-Package执行只读verify，因此直跑Swift也不能绕过缓存检查，且清单验证不获取依赖/不联网。
-所有编译都从build内锁定提交进行，不直接编译并列副本。两个宿主复制同一helper与锁格式，各自独立物化；
-不依赖另一个宿主源码。CI构建入口先ensure；本机已验证从HTTPS远端获取当前锁定SHA。
-
-共享库当前锁定提交已按用户授权推送；宿主修复仍只作本地提交，不创建标签。用户决定版本发布时机；
+FreeCM 不是构建或测试的必经入口；`configs/validate_repo_commands.py` 委托至根目录唯一一份 `configs/_vendor/freecm/` 执行校验。发布标签与实机验收仍由用户单独决定。
 锁定commit不依赖标签是否存在，不提交虚构的 `Package.resolved`。
 
 ## 归属与运行

@@ -5,13 +5,11 @@ SwiftPM 在 Linux 上编译 Foundation 领域逻辑、Mock、Provider 路由和�
 ## 本地验证
 
 ```bash
-python3 configs/surface_plugins_dependency.py ensure
-python3 configs/control_surface_kit_dependency.py ensure
-python3 configs/check_portable_targets.py
-BCR_PORTABLE_BUILD=1 python3 configs/check_domain_boundaries.py
-BCR_PORTABLE_BUILD=1 swift test --build-path build/swiftpm-portable list > build/portable-inventory.txt
-BCR_PORTABLE_BUILD=1 swift test --build-path build/swiftpm-portable --skip-build > build/portable-tests.log 2>&1
-python3 configs/verify_portable_tests.py --inventory build/portable-inventory.txt --log build/portable-tests.log
+python3 -B configs/check_portable_targets.py
+BCR_PORTABLE_BUILD=1 python3 -B configs/check_domain_boundaries.py
+BCR_PORTABLE_BUILD=1 swift test --scratch-path build/swiftpm-portable list > build/portable-inventory.txt
+BCR_PORTABLE_BUILD=1 swift test --scratch-path build/swiftpm-portable --skip-build > build/portable-tests.log 2>&1
+python3 -B configs/verify_portable_tests.py --inventory build/portable-inventory.txt --log build/portable-tests.log
 ```
 
 在 Linux 上可省略 `BCR_PORTABLE_BUILD`。实际 CI 平台见 [CI 配置](ci-coverage.md)。

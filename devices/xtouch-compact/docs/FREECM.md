@@ -52,37 +52,32 @@ production distribution builds. No release, upload or tag is created.
 
 `configs/source_root_workflow.py` supplies FreeCM's Init repo and Update
 entry points (`--initrepo`, `--update`), both running local setup. `--init` is
-accepted for older plugins. `--initlock` reports the committed SurfacePlugins lock.
-Setup materializes its full Git SHA in build/dependencies; FreeCM itself is not a
-dependency manager for this source.
+accepted for older plugins. Shared packages are consumed directly in-tree under
+`../../packages/`; FreeCM is not a dependency manager.
 
 The adapter's explicit cleanup supports previews:
 
 ```sh
-python3 configs/source_root_workflow.py --cleanbuild --dry-run
-python3 configs/source_root_workflow.py --cleanbuild
+python3 -B configs/source_root_workflow.py --cleanbuild --dry-run
+python3 -B configs/source_root_workflow.py --cleanbuild
 ```
 
 It removes only `build/configured.json`, `build/swiftpm`, `build/app` and
 `build/package`, `build/icons` and `build/screenshots`. Other files and local settings survive; symlinked build roots
-are rejected. FreeCM's own **Clean Build** implementation may remove all build
-children except its dependency seed/source directories. Neither cleanup removes
-the separate `.build/` cache. Run Config again after cleanup.
+are rejected. Neither cleanup removes the separate `.build/` cache. Run Config again after cleanup.
 
 ## Headless validation
 
 ```sh
-python3 configs/validate_repo_commands.py .
-python3 -m unittest discover -s Tests/BuildWorkflowTests -v
-python3 configs/surface_plugins_dependency.py ensure
-swift test --jobs 2
-swift build
+python3 -B configs/validate_repo_commands.py .
+python3 -B -m unittest discover -s Tests/BuildWorkflowTests -q
+swift test --scratch-path build/swiftpm
 git diff --check
 ```
 
-The private MIT-licensed validator snapshot under `configs/_vendor/` is copied
-from BCR2000Dev with provenance. It is used for configuration checks, never by
-the app. Linux CI exercises the portable scripts and Swift core; macOS CI also
-builds the native ad-hoc app bundle.
+The single MIT-licensed validator snapshot lives at monorepo root `../../configs/_vendor/freecm/`
+(delegated through `configs/validate_repo_commands.py`). It is used for configuration checks, never
+by the app. Linux CI exercises the portable scripts and Swift core; macOS CI also builds the native
+ad-hoc app bundle.
 
 The Release ZIP + DMG variant now explicitly selects `--architecture universal`; the direct packaging CLI still defaults to native. Each final artifact has a build record and checksum and is verified from its extracted payload. See [packaging](PACKAGING.md).

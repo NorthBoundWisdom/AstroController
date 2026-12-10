@@ -6,25 +6,25 @@ AstroController 的 PreSonus FaderPort v2（`PreSonus FP2`，2018 单推子款�
 
 ## 构建与测试
 
-使用 Swift 6、Python 3 和 Git。最低 macOS 版本为 14，CI 也在 Linux 上运行。
+使用 Swift 6、Python 3 和 Git。最低 macOS 版本为 14，CI 也在 Linux 上运行。本设备位于 AstroController 单仓 `devices/faderport/`，直接通过相对路径引用同仓 `packages/` 中的公共包（无需跨仓锁文件或拉锁脚本）：
 
 ```sh
-python3 -B configs/control_surface_kit_dependency.py ensure
-python3 -B configs/surface_plugins_dependency.py ensure
+# 从单仓根目录运行完整测试与集成校验
+python3 -B configs/workflow.py check faderport
+
+# 或在 devices/faderport/ 内直接运行
 swift test --scratch-path build/swiftpm
 ```
 
-`ensure` 从锁指定的 Git remote 获取完整 SHA，并将干净检出物化到 `build/dependencies/` 下。`CONTROL_SURFACE_KIT_SOURCE`、`SURFACE_PLUGINS_SOURCE` 可指定含该提交的本地 Git 仓库作为获取源。
-
-| 目标 | 内容 | 平台 |
+| 目标 / 公共包 | 内容 | 平台 |
 |---|---|---|
 | `FaderPortAdapter` | 编解码、能力声明、分帧、覆盖统计、推子保护与会话 | macOS、Linux |
 | `FaderPortSurface` | 接到 SurfacePlugins 控制合同的实体与模拟 surface | macOS、Linux |
-| `FaderPortCapture`、`faderport-review` | 录制文件格式与离线审查 | macOS、Linux |
-| `FaderPortCoreMIDI`、`faderport-monitor` | 数据包编解码（全平台）、CoreMIDI 端点与监听/会话命令（仅 macOS） | 见左 |
-| `faderport-surface` | 标准输入输出上的 MCP 模拟与实体 Surface 服务 | 模拟 macOS、Linux；实体 macOS |
-| `FaderPortPanel` | 面板布局、应用背后的控制台状态与工作区 | macOS、Linux |
-| `FaderPortApp` | SwiftUI 面板应用 | 仅 macOS |
+| `FaderPortCapture`、`faderport-review` | 设备捕获规格（复用 `ConsoleCapture` 与 `ConsoleSurfaceHost`） | macOS、Linux |
+| `faderport-monitor` | 端点列出、监听、录制与 JSON 会话 CLI（复用 `ConsoleCoreMIDI`、`ConsoleSurfaceHost`） | 仅 macOS |
+| `faderport-surface` | 标准输入输出上的 MCP 模拟与实体 Surface 服务（复用 `ConsoleSurfaceHost`） | 模拟 macOS、Linux；实体 macOS |
+| `FaderPortPanel` | 面板布局、应用背后的控制台状态与工作区（复用 `ConsoleWorkspace`） | macOS、Linux |
+| `FaderPortApp` | SwiftUI 面板应用（复用 `ConsoleAppKit` 外壳） | 仅 macOS |
 | `FaderPortSimulator` | 按文档独立实现的设备模型，供测试和应用的模拟来源使用 | macOS、Linux |
 
 ## 离线适配器与协议
@@ -72,7 +72,7 @@ macOS 实体入口：
 build/swiftpm/debug/faderport-surface --mode Native --hardware-input <id> [--hardware-output <id> --write]
 ```
 
-CoreMIDI 回环测试仅使用测试自建的虚拟端点，默认跳过，用 `FADERPORT_COREMIDI_TESTS=1` 开启。
+CoreMIDI 回环测试仅使用测试自建的虚拟端点，默认跳过，可通过 `python3 -B configs/workflow.py test --coremidi-loopback`（内部以 `CONSOLE_COREMIDI_TESTS=1` 运行 `ConsoleCoreMIDITests`）开启。
 
 ## 在场实机验证记录（2026-12-10，macOS）
 

@@ -1,6 +1,6 @@
 # ControlSurfaceKit integration
 
-The BCR host builds the revision in its [ControlSurfaceKit lock](../../configs/control_surface_kit.lock.json). The dependency manager materializes the committed source under `build/seed/ControlSurfaceKit`. The [package manifest](../../Package.swift) declares the modules used by the host.
+The BCR host consumes the in-tree `ControlSurfaceKit` package at `../../packages/ControlSurfaceKit` (and `ConsoleCoreMIDI` / `ConsoleAppKit` under `../../packages/`), enforced by root `configs/check_boundaries.py`. The [package manifest](../../Package.swift) declares the modules used by the host.
 
 | Concern | Shared implementation | BCR host responsibility |
 | --- | --- | --- |

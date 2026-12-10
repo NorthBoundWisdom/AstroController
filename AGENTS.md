@@ -1,6 +1,6 @@
 # AstroController 工作区指导
 
-更新：2026-12-10（Monorepo 单仓化与 Phase 0–5 全量重构完成）。监督维护。[完整归档](reports/AGENTS_ARCHIVE_2026-11-13.md)非现行规则；索引省略的技术细则仍按归档同编号执行，历史排期/授权不延续，新决定优先。
+更新：2026-12-11（Monorepo 单仓化与 Phase 0–5 全量重构完成）。监督维护。[完整归档](reports/AGENTS_ARCHIVE_2026-11-13.md)非现行规则；索引省略的技术细则仍按归档同编号执行，历史排期/授权不延续，新决定优先。
 
 ## 目标与边界
 
@@ -24,7 +24,7 @@
 |devices/xtouch-compact/|Behringer X-Touch Compact 宿主、模拟器与硬件服务|
 |devices/xtouch-one/|Behringer X-Touch One 适配、面板与服务|
 |devices/faderport/|PreSonus FaderPort v2 适配、面板与服务|
-|configs/|统一注册表 `manifest.json`、工作流 `workflow.py`、边界守卫 `check_boundaries.py`、CI 选择器 `select_ci_targets.py`、新设备脚手架 `new_device.py`、公共校验/mtime 脚本与唯一一份 `_vendor/freecm/`|
+|configs/|统一注册表 `manifest.json`、工作流 `workflow.py`、边界守卫 `check_boundaries.py`、CI 选择器 `select_ci_targets.py`、新设备脚手架 `new_device.py`、全仓格式化 `format_repo.py`、公共校验/mtime 脚本与唯一一份 `_vendor/freecm/`|
 |deliveries/|冻结交付件（本地未追踪二进制）；仅跟踪 `INDEX.json` 库存|
 |prompts/|只放现行任务书|
 |reports/|交接报告、监督 REVIEW 及签收|
@@ -55,7 +55,7 @@
 
 ## 决定索引（技术细则见归档同编号）
 
-已结束的单轮授权原文见 [2026-11-18 决定归档](archive/AGENTS_DECISIONS_2026-11-18.md)，不延续为当前授权。
+已结束的单轮授权原文见 [2026-11-18 决定归档](archive/AGENTS_DECISIONS_2026-11-18.md)，不延续为当前授权。注：单仓化后，以下条目中原涉及“跨仓锁文件 / 分仓推送顺序”的工程机制（D2、D9、D20、D38 中的拉锁部分）已被单仓同树 `packages/` + `configs/check_boundaries.py` 取代，其余合同、安全与架构边界继续有效。
 
 |编号|至今有效的要点|
 |---|---|
@@ -96,7 +96,7 @@
 
 ## 当前状态
 
-现状和后续计划见 [TODO.md](TODO.md) 与 [REFACTOR_PROMPT.md](REFACTOR_PROMPT.md)。仓库已完成单仓化与 Phase 0–5 全量重构：中层公共包（`ConsoleCoreMIDI`、`ConsoleCapture`、`ConsoleAppKit`、`ConsoleSurfaceHost`）与新设备脚手架 `configs/new_device.py` 已就位，四台硬件宿主均已收敛接入公共层并通过 `configs/check_boundaries.py` 与全量测试。Pipe 继续固定 F 件；联合实机验收仍由用户另行安排。
+现状和后续计划见 [TODO.md](TODO.md)（已完成的单仓重构任务书已归档至 [archive/REFACTOR_PROMPT_2026-12-10.md](archive/REFACTOR_PROMPT_2026-12-10.md)）。仓库已完成单仓化与 Phase 0–5 全量重构：中层公共包（`ConsoleCoreMIDI`、`ConsoleCapture`、`ConsoleAppKit`、`ConsoleSurfaceHost`）、新设备脚手架 `configs/new_device.py` 与全仓格式化入口 `configs/format_repo.py` 已就位，四台硬件宿主均已收敛接入公共层并通过 `configs/check_boundaries.py` 与全量测试。Pipe 继续固定 F 件；联合实机验收仍由用户另行安排。
 
 ## 文档地图
 

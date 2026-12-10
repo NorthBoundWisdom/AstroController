@@ -7,7 +7,7 @@
 - Provider scope is documented in `docs/provider/api-v1.md`, and module ownership in `docs/architecture/shared-plugins.md`; real actuator connections and public releases remain separately authorized.
 - The current product milestone is a SwiftUI/CoreMIDI MVP with a deterministic Mock Agent.
 - `BCRFoundation` contains host value contracts/localization. `BCRSurfaceDomain` owns surface state; ProviderApplication uses shared RobotPlugin/ChassisPlugin/SimulationContracts values directly. Host UUID creation and legacy Provider error presentation remain at the application/foundation boundary. Shared AgentPlugin owns Mock state/timing; ConfigurationAdapter owns the explicit UI projection and PersistenceAdapter its old archive codec. The retired domain wrapper targets are removed.
-- `SurfacePlugins` is a separate MIT package, not a clone of this host. Commit an HTTPS remote/full-revision JSON lock; the stdlib/Git manager materializes only committed objects to `build/seed/SurfacePlugins`. `SURFACE_PLUGINS_SOURCE` selects an acquisition source, never a compilation path; legacy `SURFACE_PLUGINS_PATH` is acquisition-only. It has no host/device/localization assumptions. See `docs/architecture/shared-plugins.md`.
+- Shared packages (`SurfacePlugins`, `ControlSurfaceKit`, `ConsoleCoreMIDI`, `ConsoleAppKit`) live in-tree at `../../packages/` in the `AstroController` monorepo, enforced by root `configs/check_boundaries.py`. There are no cross-repo lock files or fetch scripts. See `docs/architecture/shared-plugins.md`.
 - OutputController directly uses shared ParameterOutputPlugin values and MotionLimit. Date observations, localized OutputDecisionPresentation and explicit BCR OSC prefixes remain outer host adapters; BCRExamples translates shared ExampleParameterSets. There is no second safety gate or codec implementation.
 - `BCRPluginRuntime` owns the one canonical RemoteRegistry, epoch and trusted monotonic clock per host. ProviderApplication, Mock host and OutputController inject the same owner; typed updates commit the value and journal event together. `BCRPluginHost` is only the Agent adapter/driver. Temporary independent PluginRegistry was removed. `BCRConfigurationAdapter` owns old binding translation, legacy feedback API extensions and BCR indicator presentation. Shared MCP tools use each binding's strict schemas and raw object result, while all legacy tools retain their data envelope/errors. Domain control/reset/manual-clock policies apply to both old and new calls; output remote enable is denied by default. Both GUI and headless composition inject neutral bindings; the surface engine stores feedback only by `IndicatorID`.
 - Workspace D8 retains `agentPrimaryAction`, `triggerAgent`, `onTriggerAgent` and uninjected legacy fallback for old enum patterns. Production routes generic `triggerAction`. External exhaustive `SurfaceEffect` switches must add the new case; old disk JSON and Provider 1.0 remain unchanged.
@@ -27,10 +27,7 @@
 - Keep classes `final`, dependencies explicit, and failures visible. Do not add silent fallbacks.
 - Any new state transition or MIDI message shape needs a focused unit test.
 - Keep secrets, absolute user paths, generated app bundles, MIDI captures, and local mappings out of git. The designated P1 reference preset and learned map live in `presets/p1-golden/`.
-- Develop and verify only in the `main` working tree: no branches, no `git worktree`, no extra clones
-  (unless the user explicitly asks). After each verified change, commit with a Conventional Commit
-  message and push to `origin/main`; never force-push `main`.
-- During the authorized shared-plugin integration, the parent workspace D6 overrides automatic pushing: one local commit per task, no push/tag/remote creation. Publishing the planned dependency version remains the user's decision.
+- Develop and verify in the `main` working tree following root [AGENTS.md](../../AGENTS.md): commit with a Conventional Commit message and verify `configs/check_boundaries.py` and CI on `origin/main`; never force-push `main`.
 - The working tree may be shared with other developers/agents: check `git status` first and never
   overwrite, stash, reset, or commit someone else's uncommitted changes without confirming.
 - Version tags and releases are created or pushed only when explicitly requested.
@@ -39,25 +36,26 @@
 ## Development Commands
 
 ```bash
-python3 configs/setup_local_project.py
-python3 configs/macos_workflow.py build
-python3 configs/macos_workflow.py test
-python3 configs/macos_workflow.py run
+# From the monorepo root:
+python3 -B configs/check_boundaries.py
+python3 -B configs/workflow.py check bcr2000
+
+# Inside devices/bcr2000/:
+python3 -B configs/setup_local_project.py
+python3 -B configs/macos_workflow.py build
+python3 -B configs/macos_workflow.py test
+python3 -B configs/macos_workflow.py run
 ```
 
 Focused checks:
 
-Use `SURFACE_PLUGINS_SOURCE=../SurfacePlugins` in shell or ignored `build.local.json` while locked commits are unpushed.
-Run `python3 configs/surface_plugins_dependency.py ensure` before direct Swift commands; workflow build/test/package/setup
-ensure automatically. The manifest only verifies the clean fixed build path and never fetches. For a lock upgrade,
-explicit `update` may replace only a manager-owned clean old cache. No source reset/clean and no FreeCM dependency.
-
 ```bash
-python3 -m compileall -q configs
-python3 configs/source_root_workflow.py --help
-python3 configs/validate_repo_commands.py .
-python3 -m unittest discover -s Tests/BuildWorkflowTests -v
-swift test --build-path build/swiftpm  # 单独运行须检查全部测试包，或改用上面的 workflow test
+python3 -B -m compileall -q configs
+python3 -B configs/source_root_workflow.py --help
+python3 -B configs/validate_repo_commands.py .
+python3 -B configs/check_domain_boundaries.py
+python3 -B -m unittest discover -s Tests/BuildWorkflowTests -q
+swift test --scratch-path build/swiftpm  # 单独运行须检查全部测试包，或改用上面的 workflow test
 git diff --check
 ```
 
@@ -66,7 +64,8 @@ git diff --check
 - FreeCM is not a submodule or build dependency. Do not restore checkout or refresh behavior.
 - Preserve optional Config/Build/Run/Test/Package wiring in `configs/freecm.commands.jsonc`.
   `configs/source_root_workflow.py` is only a setup/cleanup adapter, without dependency locks.
-- Only the MIT-licensed command validator is vendored under `configs/_vendor/`, with provenance.
+- The single MIT-licensed command validator lives at monorepo root `../../configs/_vendor/freecm/`,
+  delegated via `configs/validate_repo_commands.py`.
 - Version defaults live in `configs/app_build.json`; ignored `build.local.json` holds local
   environment/PATH and signing overrides. Setup creates it only when missing.
 - Packaging uses `configs/macos_workflow.py`: signed `.app`, ZIP/DMG, checksums and build records.
