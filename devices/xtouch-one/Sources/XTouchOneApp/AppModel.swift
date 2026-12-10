@@ -1,10 +1,15 @@
 #if os(macOS)
+import AgentPlugin
+import ConsoleAppKit
+import ConsoleCapture
+import ConsoleCoreMIDI
+import ConsoleWorkspace
 import Foundation
-import SurfacePluginContracts
 import Observation
 import SurfaceFeedbackPlanning
+import SurfacePluginContracts
 import XTouchOneAdapter
-import ConsoleCoreMIDI
+import XTouchOneCapture
 import XTouchOnePanel
 
 /// What the inspector shows. Keys are identified by their address.
@@ -12,40 +17,32 @@ enum PanelSelection: Hashable {
     case key(UInt8), fader, encoder, jog, meter, lcd, segments
 }
 
-/// The three states of the mode strip. Picking hardware always lands on listening.
-enum ConsoleMode: Hashable { case mock, hardwareListen, hardwareSend }
-
-enum WorkspaceTab: String, CaseIterable, Identifiable {
-    case values, lights, monitor, parameters, organize, agents, capture
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .values: "数值"
-        case .lights: "按键灯"
-        case .monitor: "MIDI 监视"
-        case .parameters: "参数"
-        case .organize: "组织"
-        case .agents: "Agent"
-        case .capture: "录制"
-        }
-    }
-    var systemImage: String {
-        switch self {
-        case .values: "slider.horizontal.3"
-        case .lights: "lightbulb"
-        case .monitor: "waveform"
-        case .parameters: "slider.horizontal.2.square"
-        case .organize: "rectangle.3.group"
-        case .agents: "person.crop.circle"
-        case .capture: "record.circle"
-        }
-    }
-}
-
 /// Owns the console value and the CoreMIDI objects on the main actor.
 @MainActor
 @Observable
-final class AppModel {
+final class AppModel: ConsoleAppHost {
+    var deviceBannerTitle: String { "X-TOUCH ONE CONSOLE" }
+    var deviceStatusName: String { "X-TOUCH ONE" }
+    var autoConnectDeviceLabel: String { "X-Touch One" }
+    var exportDefaultFilename: String { "X-Touch-One" }
+    var modeSendHelp: String { "允许应用向设备发送按键灯、灯环、电平表、LCD 与数码管。电机召回另有单独的开关。" }
+    var modeSendExplanation: String { "发送已开启。面板上的灯和屏幕是已发送的内容，不是设备的实际显示。" }
+    var demoLinksHelp: String { "按下按键时切换自己的灯，转动编码器或拨轮时更新灯环和数码管。全部走正常的显示路径。" }
+    var monitorLogLimit: Int { XTouchOneConsole.logLimit }
+    var linkKind: ConsoleLinkKind { link == .mock ? .mock : .hardware }
+    var sessionGeneration: UInt64 { console.session.generation }
+    var agents: AgentPlugin? { console.agents }
+    var captureRecording: Bool { recording }
+    var captureEventsCount: Int { captureEvents }
+    var monitorEntries: [ConsoleLogEntry] {
+        console.log.map { entry in
+            ConsoleLogEntry(
+                id: entry.id,
+                kind: entry.kind == .input ? .input : entry.kind == .output ? .output : .lifecycle,
+                bytes: entry.bytes, text: entry.text, time: entry.at, generation: entry.generation)
+        }
+    }
+
     private(set) var console: XTouchOneConsole
     private(set) var link = XTouchOneConsole.Link.mock
     private(set) var mode = XTouchOneMIDIMode.midi
@@ -56,18 +53,18 @@ final class AppModel {
     private(set) var autoConnectPaused = false
     private(set) var sources: [ConsoleMIDIEndpoint] = []
     private(set) var destinations: [ConsoleMIDIEndpoint] = []
-    private(set) var lastError: String?
+    var lastError: String?
     private(set) var configurationLibrary: [String: XTouchOneConfiguration] = [:]
     private(set) var storageError: String?
     private(set) var captureLocation: URL?
     private(set) var captureError: String?
     private(set) var captureEvents = 0
     private(set) var recording = false
-    @ObservationIgnored private var captureWriter: LiveCaptureWriter?
+    @ObservationIgnored private var captureWriter: ConsoleLiveCaptureWriter<XTouchOneCaptureSpec>?
     var sourceID: Int32? { didSet { if sourceID != oldValue { savePending = true } } }
     var destinationID: Int32? { didSet { if destinationID != oldValue { savePending = true } } }
     var selection: PanelSelection? = .fader
-    var tab = WorkspaceTab.values
+    var tab = ConsoleWorkspaceTab.values
     var highlightedGroup: String?
     var blink = false
     var showAddresses = true
@@ -92,24 +89,31 @@ final class AppModel {
     @ObservationIgnored private var lastAutomaticProbe = -Double.infinity
     @ObservationIgnored private let midiAccess: Bool
 
-    @ObservationIgnored private let workspaceStore: WorkspaceStore?
+    @ObservationIgnored private let workspaceStore: ConsoleWorkspaceStore?
     @ObservationIgnored private var diskWritable = true
     @ObservationIgnored private var savePending = false
     @ObservationIgnored private var lastSaveAt = 0.0
 
     init(persistent: Bool = false, midiAccess: Bool = true) {
-        let store = persistent ? WorkspaceStore.standard : nil
+        let store = persistent ? ConsoleWorkspaceStore.standard(directoryName: "XTouchOneConsole") : nil
         workspaceStore = store
         self.midiAccess = midiAccess
         var restored: XTouchOneWorkspace?
-        var savedMIDI: MIDISelection?
+        var savedMIDI: ConsoleMIDISelection?
         var profile = try! XTouchOneMIDIProfile(mode: .midi, channel: 1)
         do {
-            if let saved = try store?.load() {
+            if let saved = try store?.load(profile: XTouchOneWorkspaceProfile.profile, validateMIDI: { midi in
+                guard let parsed = XTouchOneMIDIMode(rawValue: midi.mode),
+                    midi.sourceID != 0, midi.destinationID != 0
+                else { throw ConsoleWorkspaceError.incompatibleConfiguration }
+                _ = try XTouchOneMIDIProfile(mode: parsed, channel: midi.channel)
+            }) {
                 restored = try XTouchOneWorkspace(configuration: saved.configuration, savedValues: saved.values)
                 configurationLibrary = saved.library
                 savedMIDI = saved.midi
-                profile = try saved.midi?.profile() ?? profile
+                if let midi = saved.midi, let parsed = XTouchOneMIDIMode(rawValue: midi.mode) {
+                    profile = try XTouchOneMIDIProfile(mode: parsed, channel: midi.channel)
+                }
             }
         } catch {
             diskWritable = false
@@ -394,22 +398,42 @@ final class AppModel {
         if savePending, now - lastSaveAt >= 1 { saveWorkspace() }
     }
 
-    func startCapture(at url: URL) {
+    func selectFader() { selection = .fader }
+    func setAllowRecall(_ enabled: Bool) { configure(allowRecall: enabled) }
+
+    func controlDisplayName(_ id: String) -> String {
+        if id == "fader" { return "推子" }
+        if id == "encoder.turn" { return "编码器" }
+        if id == "jog" { return "拨轮" }
+        if id == "foot-switch" { return "脚踏" }
+        if let address = UInt8(id.dropFirst(7)), let key = XTouchOnePanelLayout.key(at: address) {
+            return "B\(address) · \(key.label)"
+        }
+        return id
+    }
+
+    func startCapture(at url: URL) throws {
         guard !recording else { return }
-        do {
-            let writer = try LiveCaptureWriter(at: url, model: self)
-            captureWriter = writer
-            captureLocation = url
-            captureEvents = writer.events
-            captureError = nil
-            recording = true
-        } catch { captureError = String(describing: error) }
+        let header = XTouchOneCaptureHeader(
+            mode: mode, channel: channel, source: console.session.source.rawValue,
+            inputID: console.session.route?.inputID,
+            inputName: sources.first { $0.uniqueID == sourceID }?.name)
+        let writer = try ConsoleLiveCaptureWriter<XTouchOneCaptureSpec>(
+            url: url, header: header, startTime: now,
+            initialCursor: console.log.last?.id ?? 0,
+            initialGeneration: console.session.generation,
+            isConnected: isConnected)
+        captureWriter = writer
+        captureLocation = url
+        captureEvents = writer.events
+        captureError = nil
+        recording = true
     }
 
     private func collectCapture() {
         guard let captureWriter else { return }
         do {
-            try captureWriter.collect(console.log)
+            try captureWriter.collect(monitorEntries)
             captureEvents = captureWriter.events
         } catch {
             captureError = String(describing: error)
@@ -476,10 +500,10 @@ final class AppModel {
         lastSaveAt = now
         do {
             try workspaceStore.save(
-                SavedWorkspace(
+                SavedConsoleWorkspace(
                     configuration: workspace.configuration, values: workspace.values,
                     library: configurationLibrary,
-                    midi: .init(
+                    midi: ConsoleMIDISelection(
                         mode: mode.rawValue, channel: channel,
                         sourceID: sourceID, destinationID: destinationID,
                         autoConnect: autoConnect)))

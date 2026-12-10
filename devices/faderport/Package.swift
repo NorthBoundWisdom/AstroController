@@ -33,6 +33,7 @@ let package = Package(
         .package(path: "../../packages/SurfacePlugins"),
         .package(path: "../../packages/ConsoleCoreMIDI"),
         .package(path: "../../packages/ConsoleCapture"),
+        .package(path: "../../packages/ConsoleAppKit"),
     ],
     targets: [
         .target(name: "FaderPortAdapter", dependencies: kit),
@@ -51,20 +52,24 @@ let package = Package(
             name: "FaderPortPanel",
             dependencies: [
                 "FaderPortAdapter", "FaderPortSimulator", "FaderPortCapture",
+                .product(name: "ConsoleWorkspace", package: "ConsoleAppKit"),
                 .product(name: "AgentPlugin", package: "SurfacePlugins"),
             ] + kit + contracts),
         .testTarget(
             name: "FaderPortPanelTests",
-            dependencies: ["FaderPortAdapter", "FaderPortPanel", "FaderPortCapture"] + kit + contracts),
+            dependencies: [
+                "FaderPortAdapter", "FaderPortPanel", "FaderPortCapture",
+                .product(name: "ConsoleWorkspace", package: "ConsoleAppKit"),
+            ] + kit + contracts),
         .executableTarget(
             name: "FaderPortApp",
             dependencies: [
                 "FaderPortAdapter", "FaderPortPanel", "FaderPortSimulator", "FaderPortCapture",
                 .product(name: "ConsoleCoreMIDI", package: "ConsoleCoreMIDI"),
                 .product(name: "ConsoleCapture", package: "ConsoleCapture"),
+                .product(name: "ConsoleWorkspace", package: "ConsoleAppKit"),
+                .product(name: "ConsoleAppKit", package: "ConsoleAppKit"),
                 .product(name: "AgentPlugin", package: "SurfacePlugins"),
-                .product(name: "ExampleParameterSets", package: "SurfacePlugins"),
-                .product(name: "RobotPlugin", package: "SurfacePlugins"),
             ] + kit + contracts),
         .executableTarget(
             name: "faderport-monitor",

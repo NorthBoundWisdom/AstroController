@@ -1,4 +1,5 @@
 #if os(macOS)
+import ConsoleAppKit
 import SwiftUI
 import XTouchOneAdapter
 import XTouchOnePanel
