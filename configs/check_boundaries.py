@@ -1,178 +1,178 @@
 #!/usr/bin/env python3
-"""Enforce monorepo architectural boundaries, manifest consistency, and zero legacy residue."""
+"""Enforce AstroController Qt6 C++20 monorepo architectural boundaries."""
 
 from __future__ import annotations
 
-import json
 import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-MANIFEST_PATH = ROOT / "configs" / "manifest.json"
-PACKAGE_PATH_RE = re.compile(r'\.package\s*\(\s*path\s*:\s*"([^"]+)"\s*\)')
-BASE_PACKAGES = {"SurfacePlugins", "ControlSurfaceKit"}
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT / "configs") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "configs"))
 
-sys.path.insert(0, str(ROOT / "configs"))
 from _vendor.freecm.errors import RepoCommandManifestError  # noqa: E402
 from _vendor.freecm.repo_commands import validate_repo_command_manifest  # noqa: E402
 
+DEVICES = ("FaderPort", "XTouchOne", "XTouchCompact", "BCR2000")
+SHARED_LAYERS = (
+    "SurfacePlugins",
+    "ControlSurfaceKit",
+    "ConsoleMIDI",
+    "ConsoleCapture",
+    "ConsoleWorkspace",
+    "ConsoleSurfaceHost",
+)
 
-def _iter_tracked_dirs(parent: Path) -> set[str]:
-    if not parent.is_dir():
-        return set()
-    return {
-        child.name
-        for child in parent.iterdir()
-        if child.is_dir() and not child.name.startswith(".") and (child / "Package.swift").is_file()
+INCLUDE_RE = re.compile(r'^\s*#\s*include\s*[<"]([^">]+)[">]', re.MULTILINE)
+ASTRO_LINK_RE = re.compile(r"\bAstro::([A-Za-z0-9_]+)\b")
+
+
+def _iter_code_files(directory: Path) -> list[Path]:
+    if not directory.is_dir():
+        return []
+    exts = {".h", ".hpp", ".cpp", ".mm", ".cc"}
+    return sorted(p for p in directory.rglob("*") if p.is_file() and p.suffix in exts)
+
+
+def _check_layer_isolation(errors: list[str]) -> None:
+    rules: dict[str, set[str]] = {
+        "SurfacePlugins": {
+            "ControlSurfaceKit",
+            "ConsoleMIDI",
+            "ConsoleCapture",
+            "ConsoleWorkspace",
+            "ConsoleSurfaceHost",
+            "ConsoleUI",
+            *DEVICES,
+        },
+        "ControlSurfaceKit": {
+            "SurfacePlugins",
+            "ConsoleMIDI",
+            "ConsoleCapture",
+            "ConsoleWorkspace",
+            "ConsoleSurfaceHost",
+            "ConsoleUI",
+            *DEVICES,
+        },
+        "ConsoleMIDI": {
+            "SurfacePlugins",
+            "ControlSurfaceKit",
+            "ConsoleCapture",
+            "ConsoleWorkspace",
+            "ConsoleSurfaceHost",
+            "ConsoleUI",
+            *DEVICES,
+        },
+        "ConsoleCapture": {
+            "SurfacePlugins",
+            "ControlSurfaceKit",
+            "ConsoleWorkspace",
+            "ConsoleSurfaceHost",
+            "ConsoleUI",
+            *DEVICES,
+        },
+        "ConsoleWorkspace": {
+            "SurfacePlugins",
+            "ControlSurfaceKit",
+            "ConsoleMIDI",
+            "ConsoleCapture",
+            "ConsoleSurfaceHost",
+            "ConsoleUI",
+            *DEVICES,
+        },
+        "ConsoleSurfaceHost": {
+            "ConsoleUI",
+            *DEVICES,
+        },
     }
 
+    for layer, forbidden in rules.items():
+        layer_dir = REPO_ROOT / "src" / layer
+        cmake_file = layer_dir / "CMakeLists.txt"
+        if cmake_file.is_file():
+            text = cmake_file.read_text(encoding="utf-8")
+            for linked in ASTRO_LINK_RE.findall(text):
+                if linked in forbidden:
+                    errors.append(f"src/{layer}/CMakeLists.txt links forbidden target Astro::{linked}")
+        for code_file in _iter_code_files(layer_dir):
+            text = code_file.read_text(encoding="utf-8", errors="ignore")
+            for inc in INCLUDE_RE.findall(text):
+                for bad in forbidden:
+                    if f"AstroController/{bad}/" in inc or f"AstroController/Devices/{bad}/" in inc:
+                        rel = code_file.relative_to(REPO_ROOT)
+                        errors.append(f"{rel} includes forbidden header '{inc}'")
 
-def _package_deps(pkg_dir: Path) -> list[Path]:
-    manifest = pkg_dir / "Package.swift"
-    if not manifest.is_file():
-        return []
-    text = manifest.read_text(encoding="utf-8")
-    deps: list[Path] = []
-    for raw in PACKAGE_PATH_RE.findall(text):
-        deps.append((pkg_dir / raw).resolve())
-    return deps
 
-
-def check_manifest_and_dependencies() -> list[str]:
-    errors: list[str] = []
-    data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
-    packages = data.get("packages", [])
-    devices = data.get("devices", [])
-
-    pkg_by_dir: dict[str, dict] = {}
-    pkg_ids: set[str] = set()
-    for item in packages:
-        pkg_ids.add(item["id"])
-        p = Path(item["path"])
-        if len(p.parts) != 2 or p.parts[0] != "packages":
-            errors.append(f"Package '{item['id']}' has unexpected path '{item['path']}'")
-        else:
-            pkg_by_dir[p.parts[1]] = item
-
-    dev_by_dir: dict[str, dict] = {}
-    for item in devices:
-        p = Path(item["path"])
-        if len(p.parts) != 2 or p.parts[0] != "devices":
-            errors.append(f"Device '{item['id']}' has unexpected path '{item['path']}'")
-        else:
-            dev_by_dir[p.parts[1]] = item
-
-    actual_pkgs = _iter_tracked_dirs(ROOT / "packages")
-    actual_devs = _iter_tracked_dirs(ROOT / "devices")
-
-    if actual_pkgs != set(pkg_by_dir):
-        missing = sorted(actual_pkgs - set(pkg_by_dir))
-        extra = sorted(set(pkg_by_dir) - actual_pkgs)
-        errors.append(f"packages/ vs manifest.json mismatch: unregistered={missing}, missing_on_disk={extra}")
-
-    if actual_devs != set(dev_by_dir):
-        missing = sorted(actual_devs - set(dev_by_dir))
-        extra = sorted(set(dev_by_dir) - actual_devs)
-        errors.append(f"devices/ vs manifest.json mismatch: unregistered={missing}, missing_on_disk={extra}")
-
-    path_to_id = {(ROOT / item["path"]).resolve(): item["id"] for item in (*packages, *devices)}
-    packages_root = (ROOT / "packages").resolve()
-    devices_root = (ROOT / "devices").resolve()
-
-    for item in (*packages, *devices):
-        for dep_id in item.get("depends_on", []):
-            if dep_id not in pkg_ids:
-                errors.append(f"Entry '{item['id']}' depends_on unknown or non-package target '{dep_id}'")
-
-        entry_dir = (ROOT / item["path"]).resolve()
-        is_device = entry_dir.parent == devices_root
-        declared_deps = set(item.get("depends_on", []))
-        actual_dep_ids: set[str] = set()
-
-        for dep_path in _package_deps(entry_dir):
-            if dep_path == entry_dir:
-                errors.append(f"{item['path']}/Package.swift references itself")
-                continue
-            if dep_path.parent == devices_root:
-                if is_device:
-                    errors.append(f"Cross-device dependency forbidden: {item['path']} -> {dep_path.relative_to(ROOT)}")
-                else:
+def _check_device_isolation(errors: list[str]) -> None:
+    for dev in DEVICES:
+        dev_dir = REPO_ROOT / "src" / "Devices" / dev
+        others = {other for other in DEVICES if other != dev}
+        forbidden_targets = others | {"ConsoleUI"}
+        cmake_file = dev_dir / "CMakeLists.txt"
+        if cmake_file.is_file():
+            text = cmake_file.read_text(encoding="utf-8")
+            for linked in ASTRO_LINK_RE.findall(text):
+                if linked in forbidden_targets:
                     errors.append(
-                        f"Reverse package->device dependency forbidden: {item['path']} -> {dep_path.relative_to(ROOT)}"
+                        f"src/Devices/{dev}/CMakeLists.txt links forbidden target Astro::{linked}"
                     )
-            elif dep_path.parent == packages_root:
-                dep_name = dep_path.name
-                if not is_device and entry_dir.name in BASE_PACKAGES:
-                    errors.append(f"Base package {entry_dir.name} must not depend on sibling package {dep_name}")
-                dep_id = path_to_id.get(dep_path)
-                if dep_id is None:
-                    errors.append(f"{item['path']} depends on unregistered package {dep_path.relative_to(ROOT)}")
-                else:
-                    actual_dep_ids.add(dep_id)
-
-        missing_in_manifest = sorted(actual_dep_ids - declared_deps)
-        if missing_in_manifest:
-            errors.append(
-                f"{item['id']} Package.swift depends on {missing_in_manifest} not listed in manifest.json depends_on"
-            )
-
-    return errors
+        for code_file in _iter_code_files(dev_dir):
+            text = code_file.read_text(encoding="utf-8", errors="ignore")
+            for inc in INCLUDE_RE.findall(text):
+                for bad in others:
+                    if f"Devices/{bad}/" in inc:
+                        rel = code_file.relative_to(REPO_ROOT)
+                        errors.append(f"{rel} cross-includes another device header '{inc}'")
+                if "AstroController/ConsoleUI/" in inc:
+                    rel = code_file.relative_to(REPO_ROOT)
+                    errors.append(f"{rel} includes forbidden UI header '{inc}'")
 
 
-def check_legacy_residue() -> list[str]:
-    errors: list[str] = []
-    for base in (ROOT / "devices", ROOT / "packages"):
-        if not base.is_dir():
-            continue
-        for path in base.rglob("*"):
-            if "build" in path.parts or ".build" in path.parts or ".swiftpm" in path.parts:
-                continue
-            rel = path.relative_to(ROOT)
-            if path.is_file() and path.name.endswith(".lock.json"):
-                errors.append(f"Residual multi-repo lock file: {rel}")
-            if path.is_file() and path.name in {
-                "managed_git_dependency.py",
-                "surface_plugins_dependency.py",
-                "control_surface_kit_dependency.py",
-                "bcr_authority_dependency.py",
-            }:
-                errors.append(f"Residual multi-repo dependency script: {rel}")
-            if path.is_dir() and path.name == "workflows" and path.parent.name == ".github":
-                errors.append(f"Nested GitHub Actions workflow directory forbidden: {rel}")
-            if path.is_dir() and path.name == "freecm" and path.parent.name == "_vendor":
-                errors.append(f"Duplicate vendored freecm directory (use root configs/_vendor/freecm): {rel}")
-    return errors
+def _check_repo_hygiene(errors: list[str]) -> None:
+    # No duplicate _vendor/freecm outside root configs/
+    for vendor in REPO_ROOT.rglob("_vendor/freecm"):
+        rel = vendor.relative_to(REPO_ROOT).as_posix()
+        if rel != "configs/_vendor/freecm" and not rel.startswith(("build/", "deliveries/", "archive/")):
+            errors.append(f"Duplicate _vendor/freecm directory found at {rel}")
 
+    # No residual cross-repo lock files in active directories
+    for root_name in ("src", "apps", "configs", "cmake"):
+        root_dir = REPO_ROOT / root_name
+        if root_dir.is_dir():
+            for lock in root_dir.rglob("*.lock.json"):
+                errors.append(f"Residual cross-repo lock file: {lock.relative_to(REPO_ROOT)}")
 
-def check_freecm_manifests() -> list[str]:
-    errors: list[str] = []
-    roots = [
-        ROOT,
-        *(p for p in sorted((ROOT / "devices").iterdir()) if (p / "configs/freecm.commands.jsonc").is_file()),
-    ]
-    for target in roots:
-        if not (target / "configs/freecm.commands.jsonc").is_file():
-            continue
-        try:
-            validate_repo_command_manifest(target)
-        except RepoCommandManifestError as error:
-            errors.append(f"Invalid FreeCM manifest in {target.relative_to(ROOT) if target != ROOT else '.'}: {error}")
-    return errors
+    # No retired Swift package manifests in active packages/ or devices/
+    for root_name in ("packages", "devices", "src", "apps"):
+        root_dir = REPO_ROOT / root_name
+        if root_dir.is_dir():
+            for pkg in root_dir.rglob("Package.swift"):
+                errors.append(f"Retired Swift Package.swift still present: {pkg.relative_to(REPO_ROOT)}")
+
+    # Validate FreeCM command manifest
+    try:
+        validate_repo_command_manifest(REPO_ROOT)
+    except RepoCommandManifestError as error:
+        errors.append(f"FreeCM manifest validation failed: {error}")
 
 
 def main() -> int:
-    errors = [
-        *check_manifest_and_dependencies(),
-        *check_legacy_residue(),
-        *check_freecm_manifests(),
-    ]
+    errors: list[str] = []
+    _check_layer_isolation(errors)
+    _check_device_isolation(errors)
+    _check_repo_hygiene(errors)
+
     if errors:
-        print("Boundary checks FAILED:", file=sys.stderr)
+        print("Boundary check FAILED:", file=sys.stderr)
         for err in errors:
             print(f"  - {err}", file=sys.stderr)
         return 1
-    print("Monorepo boundary checks passed.")
+
+    print(
+        f"Boundary check PASSED ({len(SHARED_LAYERS)} shared layers, "
+        f"{len(DEVICES)} isolated devices, FreeCM manifest valid)."
+    )
     return 0
 
 

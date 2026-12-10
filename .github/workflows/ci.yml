@@ -4,10 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
   workflow_dispatch:
-
-permissions:
-  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -16,13 +14,39 @@ concurrency:
 jobs:
   build:
     name: Full Monorepo Build
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install Qt6
+        uses: jurplel/install-qt-action@v4
         with:
-          persist-credentials: false
-      - name: Check monorepo boundaries
+          version: '6.12.0'
+          host: mac
+          arch: clang_64
+          archives: qtbase qtdeclarative qtsvg qtshadertools
+          cache: true
+
+      - name: Install Ninja
+        run: brew install ninja
+
+      - name: Check architecture boundaries and FreeCM manifest
         run: python3 -B configs/check_boundaries.py
-      - name: Build all packages and devices
-        run: python3 -B configs/workflow.py build all
+
+      - name: Configure and build AstroController Qt6
+        env:
+          ASTROCONTROLLER_QT_PREFIX: ${{ env.QT_ROOT_DIR }}
+        run: |
+          python3 -B configs/qt_workflow.py config --configuration Release
+          python3 -B configs/qt_workflow.py build --configuration Release
+
+      - name: Run CTest, QuickTest, QML smoke, and CLI tests
+        env:
+          ASTROCONTROLLER_QT_PREFIX: ${{ env.QT_ROOT_DIR }}
+        run: python3 -B configs/qt_workflow.py test --configuration Release --no-build
+
+      - name: Verify frozen Python contract & conformance suites
+        run: |
+          PYTHONPATH=packages/SurfacePlugins/clients/python python3 -B -m unittest discover -s packages/SurfacePlugins/clients/python/tests
+          PYTHONPATH=packages/ControlSurfaceKit/clients/python python3 -B -m unittest discover -s packages/ControlSurfaceKit/clients/python/tests
