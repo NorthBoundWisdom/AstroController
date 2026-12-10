@@ -6,6 +6,8 @@ import PackageDescription
 // In the monorepo, shared libraries live in-tree under packages/.
 let surfacePlugins: Package.Dependency = .package(path: "../../packages/SurfacePlugins")
 let controlSurfaceKit: Package.Dependency = .package(path: "../../packages/ControlSurfaceKit")
+let consoleCoreMIDI: Package.Dependency = .package(path: "../../packages/ConsoleCoreMIDI")
+let consoleAppKit: Package.Dependency = .package(path: "../../packages/ConsoleAppKit")
 
 let package = Package(
     name: "BCRAgentConsole",
@@ -23,7 +25,7 @@ let package = Package(
         .executable(name: "BCRProviderService", targets: ["BCRProviderService"]),
         .executable(name: "BCRProfileTool", targets: ["BCRProfileTool"])
     ],
-    dependencies: [surfacePlugins, controlSurfaceKit],
+    dependencies: [surfacePlugins, controlSurfaceKit, consoleCoreMIDI, consoleAppKit],
     targets: [
         .target(name: "BCRTestSupport", dependencies: ["BCRSurfaceDomain", "BCRCoreMIDIDriver"],
                 path: "Tests/Support/BCRTestSupport"),
@@ -79,7 +81,9 @@ let package = Package(
             "BCRFoundation"
         ]),
         .target(name: "BCRSurfaceDomain", dependencies: [
-            "BCRFoundation", .product(name: "SurfacePluginContracts", package: "SurfacePlugins"),
+            "BCRFoundation",
+            .product(name: "ConsoleCoreMIDI", package: "ConsoleCoreMIDI"),
+            .product(name: "SurfacePluginContracts", package: "SurfacePlugins"),
             .product(name: "SurfaceDeviceContracts", package: "ControlSurfaceKit"),
             .product(name: "SurfaceBindingContext", package: "ControlSurfaceKit"),
             .product(name: "SurfaceConnectionState", package: "ControlSurfaceKit"),
@@ -150,6 +154,7 @@ let package = Package(
                 "BCRPluginRuntime",
                 "BCRProviderApplication",
                 "BCRProviderMCPAdapter",
+                .product(name: "ConsoleAppKit", package: "ConsoleAppKit"),
                 .product(name: "OutputRemoteBinding", package: "SurfacePlugins"),
                 .product(name: "SurfacePluginContracts", package: "SurfacePlugins"),
                 .product(name: "ParameterOutputPlugin", package: "SurfacePlugins"),

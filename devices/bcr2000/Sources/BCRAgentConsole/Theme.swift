@@ -7,6 +7,7 @@ import BCRMCPAdapter
 import BCRHTTPTransport
 import BCRCoreMIDIDriver
 import BCRPersistenceAdapter
+import ConsoleAppKit
 import enum AgentPlugin.AgentRunState
 import SwiftUI
 
@@ -24,17 +25,17 @@ enum Theme {
         }
     }
 
-    static let background = Color(red: 0.055, green: 0.06, blue: 0.072)
-    static let surface = Color.white.opacity(0.045)
-    static let stroke = Color.white.opacity(0.08)
+    static let background = ConsoleTheme.background
+    static let surface = ConsoleTheme.surface
+    static let stroke = ConsoleTheme.stroke
     static let chassisTop = Color(red: 0.16, green: 0.17, blue: 0.19)
     static let chassisBottom = Color(red: 0.09, green: 0.095, blue: 0.11)
     /// The BCR2000's LEDs are red.
     static let led = Color(red: 1.0, green: 0.25, blue: 0.18)
     static let ledOff = Color.white.opacity(0.09)
-    static let parameter = Color(red: 0.25, green: 0.82, blue: 0.78)
+    static let parameter = ConsoleTheme.value
     static let trigger = Color.orange
-    static let selection = Color(red: 0.42, green: 0.62, blue: 1.0)
+    static let selection = ConsoleTheme.selection
     static let learn = Color.yellow
     /// Nested cards inside a panel.
     static let inset = Color.black.opacity(0.15)
@@ -68,42 +69,8 @@ func primaryActionTitle(_ state: AgentRunState) -> String {
     }
 }
 
-struct PanelStyle: ViewModifier {
-    var padding: CGFloat = 14
-
-    func body(content: Content) -> some View {
-        content
-            .padding(padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.panelRadius))
-            .overlay {
-                RoundedRectangle(cornerRadius: Theme.panelRadius).stroke(Theme.stroke)
-            }
-    }
-}
-
-extension View {
-    func panelStyle(padding: CGFloat = 14) -> some View {
-        modifier(PanelStyle(padding: padding))
-    }
-}
-
-struct SectionTitle: View {
-    let title: String
-    let icon: String
-
-    init(_ title: String, icon: String) {
-        self.title = title
-        self.icon = icon
-    }
-
-    var body: some View {
-        Label(title, systemImage: icon)
-            .font(.caption.bold())
-            .foregroundStyle(.secondary)
-            .tracking(0.8)
-    }
-}
+typealias PanelStyle = ConsoleAppKit.PanelStyle
+typealias SectionTitle = ConsoleAppKit.SectionTitle
 
 extension View {
     /// Card nested inside a panel (parameter groups, agent slots).

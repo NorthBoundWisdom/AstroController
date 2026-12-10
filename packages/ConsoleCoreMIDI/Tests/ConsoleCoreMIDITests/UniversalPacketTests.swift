@@ -51,5 +51,9 @@ struct UniversalPacketTests {
         let decoded = Packets.decodeChannelVoice(word)
         #expect(decoded == Packets.ChannelVoiceMessage(statusNibble: 0xB, channel: 3, data1: 70, data2: 127))
         #expect(Packets.decodeChannelVoice(0x3000_0000) == nil)
+        #expect(Packets.wordCount(forFirstWord: 0x2090_0000) == 1)
+        #expect(Packets.wordCount(forFirstWord: 0x3000_0000) == 2)
+        #expect(Packets.wordCount(forFirstWord: 0xB000_0000) == 3)
+        #expect(Packets.wordCount(forFirstWord: 0x5000_0000) == 4)
     }
 }

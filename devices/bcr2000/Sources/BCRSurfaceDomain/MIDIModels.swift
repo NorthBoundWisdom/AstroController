@@ -1,4 +1,5 @@
 import BCRFoundation
+import ConsoleCoreMIDI
 import Foundation
 
 public enum MIDIControlKind: String, Codable, Sendable {
@@ -133,21 +134,10 @@ public enum MIDIVoiceMessage: Equatable, Sendable {
     }
 }
 
-/// Stateless MIDI 1.0 Universal MIDI Packet encoder/decoder.
+/// Stateless MIDI 1.0 Universal MIDI Packet encoder/decoder backed by `ConsoleCoreMIDI`.
 public enum MIDI1UMPCodec {
     public static func wordCount(forFirstWord word: UInt32) -> Int {
-        switch UInt8((word >> 28) & 0x0F) {
-        case 0x00, 0x01, 0x02, 0x06, 0x07:
-            1
-        case 0x03, 0x04, 0x08, 0x09, 0x0A:
-            2
-        case 0x0B, 0x0C:
-            3
-        case 0x05, 0x0D, 0x0E, 0x0F:
-            4
-        default:
-            1
-        }
+        MIDIUniversalPackets.wordCount(forFirstWord: word)
     }
 
     public static func decode(words: [UInt32]) -> [MIDIVoiceMessage] {
@@ -164,26 +154,20 @@ public enum MIDI1UMPCodec {
     }
 
     public static func decode(word: UInt32) -> MIDIVoiceMessage? {
-        let messageType = UInt8((word >> 28) & 0x0F)
-        guard messageType == 0x02 else {
+        guard let decoded = MIDIUniversalPackets.decodeChannelVoice(word) else {
             return nil
         }
 
-        let status = UInt8((word >> 20) & 0x0F)
-        let channel = UInt8((word >> 16) & 0x0F)
-        let data1 = UInt8((word >> 8) & 0x7F)
-        let data2 = UInt8(word & 0x7F)
-
-        switch status {
+        switch decoded.statusNibble {
         case 0x08:
-            return .noteOff(channel: channel, number: data1, velocity: data2)
+            return .noteOff(channel: decoded.channel, number: decoded.data1, velocity: decoded.data2)
         case 0x09:
-            if data2 == 0 {
-                return .noteOff(channel: channel, number: data1, velocity: 0)
+            if decoded.data2 == 0 {
+                return .noteOff(channel: decoded.channel, number: decoded.data1, velocity: 0)
             }
-            return .noteOn(channel: channel, number: data1, velocity: data2)
+            return .noteOn(channel: decoded.channel, number: decoded.data1, velocity: decoded.data2)
         case 0x0B:
-            return .controlChange(channel: channel, number: data1, value: data2)
+            return .controlChange(channel: decoded.channel, number: decoded.data1, value: decoded.data2)
         default:
             return nil
         }
@@ -217,12 +201,9 @@ public enum MIDI1UMPCodec {
             data2 = velocity
         }
 
-        return UInt32(0x02) << 28
-            | UInt32(group) << 24
-            | UInt32(status) << 20
-            | UInt32(channel & 0x0F) << 16
-            | UInt32(data1 & 0x7F) << 8
-            | UInt32(data2 & 0x7F)
+        return MIDIUniversalPackets.channelVoiceWord(
+            statusNibble: status, channel: channel, data1: data1, data2: data2, group: group
+        )
     }
 
     public static func encodeWords(_ message: MIDIVoiceMessage, group: UInt8 = 0) throws -> [UInt32] {
