@@ -7,10 +7,11 @@ import GeoControls.AppShell 1.0
 ApplicationShell {
     id: root
     visible: true
-    width: 1280
-    height: 820
-    minimumWidth: 960
-    minimumHeight: 640
+    width: 1360
+    height: 880
+    minimumWidth: 1024
+    minimumHeight: 720
+    color: Theme.windowColor
     title: "AstroController — " + appController.activeDeviceTitle
 
     function panelUrlForDevice(deviceId) {
@@ -18,6 +19,20 @@ ApplicationShell {
         if (deviceId === "xtouch-compact") return Qt.resolvedUrl("panels/XTouchCompactPanel.qml")
         if (deviceId === "bcr2000") return Qt.resolvedUrl("panels/BCR2000Panel.qml")
         return Qt.resolvedUrl("panels/FaderPortPanel.qml")
+    }
+
+    function fallbackNaturalWidth(deviceId) {
+        if (deviceId === "xtouch-one") return 500
+        if (deviceId === "xtouch-compact") return 940
+        if (deviceId === "bcr2000") return 900
+        return 430
+    }
+
+    function fallbackNaturalHeight(deviceId) {
+        if (deviceId === "xtouch-one") return 640
+        if (deviceId === "xtouch-compact") return 430
+        if (deviceId === "bcr2000") return 450
+        return 640
     }
 
     function loadActivePanel() {
@@ -39,84 +54,117 @@ ApplicationShell {
         anchors.fill: parent
         spacing: 0
 
-        HeaderBar {
-            id: headerBar
-            Layout.fillWidth: true
-            onConnectionsRequested: connectionDialog.open()
-        }
-
-        // Main Split Body: [Hardware Surface + Workspace Drawer] | [InspectorPane]
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            spacing: 0
-
-            // Primary Left/Center Stage
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                spacing: 0
-
-                // Recessed Dark Pro-Audio Hardware Surface Stage
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    color: "#111419"
-                    clip: true
-
-                    // Subtle hardware bay backdrop frame
-                    Rectangle {
-                        anchors.fill: parent
-                        anchors.margins: 12
-                        radius: 12
-                        color: "#141921"
-                        border.color: "#242C38"
-                        border.width: 1
-                        clip: true
-
-                        Loader {
-                            id: panelLoader
-                            anchors.fill: parent
-                            anchors.margins: 10
-                            asynchronous: false
-                        }
-                    }
-                }
-
-                // Collapsible Bottom Workspace Drawer
-                WorkspaceTabs {
-                    id: workspaceTabs
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: expanded ? 236 : 35
-                    Layout.minimumHeight: expanded ? 180 : 35
-                }
-            }
-
-            // Crisp 1px vertical separator
-            Rectangle {
-                Layout.fillHeight: true
-                implicitWidth: 1
-                color: "#2D3644"
-            }
-
-            // Right Inspector Pane
-            InspectorPane {
-                id: inspectorPane
-                Layout.preferredWidth: 270
-                Layout.minimumWidth: 250
-                Layout.maximumWidth: 290
-                Layout.fillHeight: true
-                onConnectionsRequested: connectionDialog.open()
-            }
-        }
-
+        // 1. Top Mode & Device Switcher Strip
         ModeBar {
             id: modeBar
             Layout.fillWidth: true
+        }
+
+        // 2. Console Title & Hardware Actions Header
+        HeaderBar {
+            id: headerBar
+            Layout.fillWidth: true
+            onConnectionsRequested: connectionDialog.openDialog()
+        }
+
+        // 3. Adaptive ConsoleSurfaceArea + ConsoleSidePanel Split
+        Item {
+            id: workspaceArea
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+
+            readonly property real pad: 18
+            readonly property real gap: 18
+            readonly property real minSideWidth: 460
+            readonly property real minSideHeight: 290
+
+            readonly property real natW: (panelLoader.item && panelLoader.item.naturalWidth !== undefined && Number(panelLoader.item.naturalWidth) > 0)
+                ? Number(panelLoader.item.naturalWidth)
+                : root.fallbackNaturalWidth(appController.activeDeviceId)
+            readonly property real natH: (panelLoader.item && panelLoader.item.naturalHeight !== undefined && Number(panelLoader.item.naturalHeight) > 0)
+                ? Number(panelLoader.item.naturalHeight)
+                : root.fallbackNaturalHeight(appController.activeDeviceId)
+
+            readonly property real availW: Math.max(240, width - pad * 2)
+            readonly property real availH: Math.max(240, height - pad * 2)
+
+            readonly property real beside: Math.min(
+                availH / natH,
+                Math.max(0.1, (availW - gap - minSideWidth) / natW)
+            )
+            readonly property real below: Math.min(
+                availW / natW,
+                Math.max(0.1, (availH - gap - minSideHeight) / natH)
+            )
+            readonly property bool stacked: (natW / natH >= 1.5)
+                || (Math.min(below, 1.35) > Math.min(beside, 1.35) * 1.1)
+            readonly property real panelScale: Math.max(0.55, Math.min(stacked ? below : beside, 1.35))
+
+            readonly property real panelBoxW: stacked
+                ? Math.min(availW, Math.round(natW * panelScale))
+                : Math.min(Math.max(220, availW - gap - minSideWidth), Math.round(natW * panelScale))
+            readonly property real panelBoxH: stacked
+                ? Math.min(Math.max(200, availH - gap - minSideHeight), Math.round(natH * panelScale))
+                : availH
+
+            // Hardware Surface Host (panels scale cleanly inside this exact allocated box)
+            Item {
+                id: panelHost
+                x: workspaceArea.stacked
+                    ? Math.round((workspaceArea.width - width) / 2)
+                    : workspaceArea.pad
+                y: workspaceArea.pad
+                width: workspaceArea.panelBoxW
+                height: workspaceArea.panelBoxH
+
+                Loader {
+                    id: panelLoader
+                    anchors.fill: parent
+                    asynchronous: false
+                }
+            }
+
+            // Adaptive Side Panel: Vertical split beside tall consoles, Horizontal split below wide consoles
+            CustomSplitView {
+                id: sideSplit
+                orientation: workspaceArea.stacked ? Qt.Horizontal : Qt.Vertical
+                x: workspaceArea.stacked
+                    ? workspaceArea.pad
+                    : (panelHost.x + panelHost.width + workspaceArea.gap)
+                y: workspaceArea.stacked
+                    ? (panelHost.y + panelHost.height + workspaceArea.gap)
+                    : workspaceArea.pad
+                width: workspaceArea.stacked
+                    ? workspaceArea.availW
+                    : Math.max(240, workspaceArea.width - workspaceArea.pad - x)
+                height: workspaceArea.stacked
+                    ? Math.max(200, workspaceArea.height - workspaceArea.pad - y)
+                    : workspaceArea.availH
+
+                InspectorPane {
+                    id: inspectorPane
+                    QQC.SplitView.preferredWidth: workspaceArea.stacked ? 440 : -1
+                    QQC.SplitView.minimumWidth: workspaceArea.stacked ? 360 : 200
+                    QQC.SplitView.preferredHeight: workspaceArea.stacked
+                        ? -1
+                        : Math.max(296, Math.round(workspaceArea.availH * 0.42))
+                    QQC.SplitView.minimumHeight: workspaceArea.stacked ? 200 : 240
+                }
+
+                WorkspaceTabs {
+                    id: workspaceTabs
+                    QQC.SplitView.fillWidth: true
+                    QQC.SplitView.fillHeight: true
+                    QQC.SplitView.minimumWidth: workspaceArea.stacked ? 440 : 200
+                    QQC.SplitView.minimumHeight: workspaceArea.stacked ? 200 : 240
+                }
+            }
         }
     }
 
     ConnectionDialog {
         id: connectionDialog
+        parentItem: root.contentItem
     }
 }

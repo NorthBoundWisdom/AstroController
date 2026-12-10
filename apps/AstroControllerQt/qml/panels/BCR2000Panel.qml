@@ -6,13 +6,13 @@ Item {
 
     property var controller: null
 
-    readonly property real naturalWidth: 872
-    readonly property real naturalHeight: 660
+    readonly property real naturalWidth: 920
+    readonly property real naturalHeight: 450
     implicitWidth: naturalWidth
     implicitHeight: naturalHeight
 
     readonly property real panelScale: (width > 0 && height > 0)
-        ? Math.max(0.42, Math.min(1.25, Math.min((width - 12) / naturalWidth, (height - 12) / naturalHeight)))
+        ? Math.max(0.42, Math.min(1.25, Math.min(width / naturalWidth, height / naturalHeight)))
         : 1.0
 
     readonly property var bcrState: (controller && controller.bcr2000State) ? controller.bcr2000State : null
@@ -22,7 +22,6 @@ Item {
     readonly property var topEncoderList: (bcrState && bcrState.topEncoders) ? bcrState.topEncoders : []
     readonly property var lowerEncoderList: (bcrState && bcrState.lowerEncoders) ? bcrState.lowerEncoders : []
     readonly property var buttonList: (bcrState && bcrState.buttons) ? bcrState.buttons : []
-    readonly property bool listenOnly: Boolean(controller && controller.listenOnly)
     readonly property string selectedControlId: (controller && controller.selectedControlId) ? String(controller.selectedControlId) : ""
 
     function topEncoderAt(pos) {
@@ -74,43 +73,71 @@ Item {
         width: root.naturalWidth
         height: root.naturalHeight
         anchors.centerIn: parent
+        transformOrigin: Item.Center
         scale: root.panelScale
 
-        // Behringer BCR2000 Dark Charcoal Metal Chassis
+        // Refined Matte-Black Behringer BCR2000 Metal Chassis
         Rectangle {
             id: chassis
             anchors.fill: parent
-            radius: 18
+            radius: 16
             border.width: 2
-            border.color: "#3A3F4B"
+            border.color: "#3A404D"
 
             gradient: Gradient {
-                GradientStop { position: 0.00; color: "#282B33" }
-                GradientStop { position: 0.14; color: "#1E2128" }
-                GradientStop { position: 0.88; color: "#15181E" }
-                GradientStop { position: 1.00; color: "#101217" }
+                GradientStop { position: 0.00; color: "#23272F" }
+                GradientStop { position: 0.14; color: "#191C23" }
+                GradientStop { position: 0.88; color: "#13161B" }
+                GradientStop { position: 1.00; color: "#0D0F14" }
             }
 
-            // Slanted top console contour highlight
+            // Corner Hex Chassis Screws
+            Repeater {
+                model: [
+                    { sx: 11, sy: 11 }, { sx: 909, sy: 11 },
+                    { sx: 11, sy: 439 }, { sx: 909, sy: 439 }
+                ]
+                delegate: Rectangle {
+                    required property var modelData
+                    x: modelData.sx - 4.5
+                    y: modelData.sy - 4.5
+                    width: 9
+                    height: 9
+                    radius: 4.5
+                    color: "#242932"
+                    border.width: 1
+                    border.color: "#3E4554"
+
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 3.5
+                        height: 3.5
+                        radius: 1.75
+                        color: "#090B0E"
+                    }
+                }
+            }
+
+            // Subtle top slanted contour sheen
             Rectangle {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.margins: 2
-                height: 54
-                radius: 16
+                height: 44
+                radius: 14
                 gradient: Gradient {
-                    GradientStop { position: 0.0; color: "#1EFFFFFF" }
+                    GradientStop { position: 0.0; color: "#1AFFFFFF" }
                     GradientStop { position: 1.0; color: "#00FFFFFF" }
                 }
             }
 
-            // Top Header Bar
+            // Clean Hardware Top Header (Branding, Preset & Active Group 1..4 — no redundant LISTEN ONLY badge)
             Item {
-                x: 20
-                y: 12
-                width: root.naturalWidth - 40
-                height: 36
+                x: 22
+                y: 8
+                width: root.naturalWidth - 44
+                height: 34
 
                 Row {
                     anchors.left: parent.left
@@ -122,7 +149,7 @@ Item {
                         font.pixelSize: 18
                         font.bold: true
                         font.letterSpacing: 2.0
-                        color: "#EEF2F7"
+                        color: "#F0F4FA"
                     }
 
                     Text {
@@ -131,109 +158,85 @@ Item {
                         font.pixelSize: 10
                         font.bold: true
                         font.letterSpacing: 1.0
-                        color: "#8E97A6"
+                        color: "#9AA4B5"
                     }
 
                     Rectangle {
                         objectName: "bcrPresetBadge"
                         anchors.verticalCenter: parent.verticalCenter
-                        width: Math.max(88, presetLabel.implicitWidth + 18)
-                        height: 20
-                        radius: 10
-                        color: "#1B222D"
+                        width: Math.max(100, presetLabel.implicitWidth + 18)
+                        height: 22
+                        radius: 11
+                        color: "#19222E"
                         border.width: 1
-                        border.color: "#313C4E"
+                        border.color: "#324258"
                         Text {
                             id: presetLabel
                             anchors.centerIn: parent
                             text: "PRESET: " + root.presetName
-                            font.pixelSize: 9
+                            font.pixelSize: 10
                             font.bold: true
-                            font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-                            color: "#7DB8E8"
+                            color: "#8AC4F2"
                         }
                     }
                 }
 
-                Row {
+                // Active Encoder Group 1..4 hardware indicator
+                Rectangle {
+                    objectName: "bcrActiveGroupBadge"
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: 8
-
-                    Rectangle {
-                        objectName: "bcrActiveGroupBadge"
-                        width: 82
-                        height: 21
-                        radius: 4
-                        color: "#2C1414"
-                        border.width: 1
-                        border.color: "#FF3B2F"
-                        Text {
-                            anchors.centerIn: parent
-                            text: "GROUP " + (root.activeGroup + 1)
-                            font.pixelSize: 9
-                            font.bold: true
-                            font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-                            color: "#FF6B61"
-                        }
-                    }
-
-                    Rectangle {
-                        visible: root.listenOnly
-                        width: 78
-                        height: 21
-                        radius: 4
-                        color: "#3A260A"
-                        border.width: 1
-                        border.color: "#F59E0B"
-                        Text {
-                            anchors.centerIn: parent
-                            text: "LISTEN ONLY"
-                            font.pixelSize: 8
-                            font.bold: true
-                            font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-                            color: "#FBBF24"
-                        }
+                    width: 88
+                    height: 22
+                    radius: 4.5
+                    color: "#2E1313"
+                    border.width: 1.2
+                    border.color: "#FF3B2F"
+                    Text {
+                        anchors.centerIn: parent
+                        text: "GROUP " + (root.activeGroup + 1)
+                        font.pixelSize: 10
+                        font.bold: true
+                        color: "#FF7B72"
                     }
                 }
             }
 
             // Main Body: Left 8-Column Rotary Matrix + Right Utility Column
             Row {
-                x: 18
-                y: 56
-                spacing: 14
+                x: 16
+                y: 48
+                spacing: 12
 
                 // Left 8-Column Control Deck
                 Column {
-                    width: 696
-                    spacing: 10
+                    width: 732
+                    spacing: 6
 
                     // Top Section: 8 Push-Capable Encoders (Active Group 1..4)
                     Rectangle {
-                        width: 696
-                        height: 120
-                        radius: 8
-                        color: "#15181F"
+                        width: 732
+                        height: 88
+                        radius: 7
+                        color: "#13161C"
                         border.width: 1
-                        border.color: "#2B303B"
+                        border.color: "#292F3B"
 
                         Row {
                             anchors.fill: parent
-                            anchors.margins: 8
-                            spacing: 6
+                            anchors.margins: 5
+                            spacing: 5
 
                             // Row label (P1..P4)
                             Item {
-                                width: 26
+                                width: 24
                                 height: parent.height
                                 Text {
                                     anchors.centerIn: parent
                                     text: "P" + (root.activeGroup + 1)
                                     font.pixelSize: 11
                                     font.bold: true
-                                    font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-                                    color: "#FF5A4E"
+                                    color: "#FF5F52"
                                 }
                             }
 
@@ -242,14 +245,14 @@ Item {
                                 delegate: Column {
                                     required property int index
                                     readonly property var encItem: root.topEncoderAt(index)
-                                    width: 76
+                                    width: 82
                                     spacing: 3
 
                                     RotaryEncoderKnob {
                                         objectName: "bcrTopEncoder_" + index
                                         anchors.horizontalCenter: parent.horizontalCenter
-                                        width: 74
-                                        height: 86
+                                        width: 80
+                                        height: 68
                                         compact: true
                                         segmentCount: 15
                                         value: Number(encItem.value !== undefined ? encItem.value : 0.5)
@@ -272,15 +275,15 @@ Item {
                                         }
                                     }
 
-                                    // Small push-state LED indicator pill under each top encoder
+                                    // Push-state LED indicator pill under each top encoder
                                     Rectangle {
                                         anchors.horizontalCenter: parent.horizontalCenter
-                                        width: 24
+                                        width: 26
                                         height: 6
                                         radius: 3
-                                        color: Boolean(encItem.pushed) ? "#FF3B2F" : "#222630"
+                                        color: Boolean(encItem.pushed) ? "#FF3B2F" : "#222731"
                                         border.width: 0.7
-                                        border.color: Boolean(encItem.pushed) ? "#FF8078" : "#353C4A"
+                                        border.color: Boolean(encItem.pushed) ? "#FF8078" : "#373F4E"
                                     }
                                 }
                             }
@@ -289,35 +292,34 @@ Item {
 
                     // Middle Section: 2 Rows x 8 Illuminated Assignable Buttons (16 buttons)
                     Rectangle {
-                        width: 696
-                        height: 92
-                        radius: 8
-                        color: "#15181F"
+                        width: 732
+                        height: 66
+                        radius: 7
+                        color: "#13161C"
                         border.width: 1
-                        border.color: "#2B303B"
+                        border.color: "#292F3B"
 
                         Column {
                             anchors.fill: parent
-                            anchors.margins: 8
-                            spacing: 8
+                            anchors.margins: 5
+                            spacing: 6
 
                             Repeater {
                                 model: 2
                                 delegate: Row {
                                     id: buttonRow
                                     required property int index
-                                    spacing: 6
+                                    spacing: 5
 
                                     Item {
-                                        width: 26
-                                        height: 34
+                                        width: 24
+                                        height: 25
                                         Text {
                                             anchors.centerIn: parent
                                             text: "B" + (buttonRow.index + 1)
                                             font.pixelSize: 10
                                             font.bold: true
-                                            font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-                                            color: "#8D96A6"
+                                            color: "#9AA4B5"
                                         }
                                     }
 
@@ -328,8 +330,8 @@ Item {
                                             readonly property int btnPos: buttonRow.index * 8 + index
                                             readonly property var btnItem: root.buttonAt(btnPos, "B" + (btnPos + 1))
                                             objectName: "bcrButton_" + btnPos
-                                            width: 76
-                                            height: 34
+                                            width: 82
+                                            height: 25
                                             compact: true
                                             darkCap: true
                                             ledBar: true
@@ -354,35 +356,34 @@ Item {
 
                     // Bottom Section: 3 Rows x 8 Lower Rotary Encoders (24 lower encoders -> 32 visible total)
                     Rectangle {
-                        width: 696
-                        height: 350
-                        radius: 8
-                        color: "#15181F"
+                        width: 732
+                        height: 222
+                        radius: 7
+                        color: "#13161C"
                         border.width: 1
-                        border.color: "#2B303B"
+                        border.color: "#292F3B"
 
                         Column {
                             anchors.fill: parent
-                            anchors.margins: 8
-                            spacing: 10
+                            anchors.margins: 5
+                            spacing: 4
 
                             Repeater {
                                 model: 3
                                 delegate: Row {
                                     id: lowerRow
                                     required property int index
-                                    spacing: 6
+                                    spacing: 5
 
                                     Item {
-                                        width: 26
-                                        height: 102
+                                        width: 24
+                                        height: 68
                                         Text {
                                             anchors.centerIn: parent
                                             text: "E" + (lowerRow.index + 1)
                                             font.pixelSize: 10
                                             font.bold: true
-                                            font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-                                            color: "#8D96A6"
+                                            color: "#9AA4B5"
                                         }
                                     }
 
@@ -392,19 +393,19 @@ Item {
                                             required property int index
                                             readonly property int lowerPos: lowerRow.index * 8 + index
                                             readonly property var encItem: root.lowerEncoderAt(lowerPos)
+                                            readonly property string baseLabel: encItem.label ? String(encItem.label) : ("E" + (lowerRow.index + 1) + "." + (index + 1))
                                             objectName: "bcrLowerEncoder_" + lowerPos
-                                            width: 76
-                                            height: 102
+                                            width: 82
+                                            height: 68
                                             compact: true
                                             segmentCount: 15
                                             value: Number(encItem.value !== undefined ? encItem.value : 0.5)
                                             ringMode: encItem.ringMode ? String(encItem.ringMode) : "fan"
                                             ledColor: "#FF3B2F"
                                             pushable: false
-                                            label: encItem.label ? String(encItem.label) : ("E" + (lowerRow.index + 1) + "." + (index + 1))
-                                            valueText: Math.round(value * 127)
+                                            label: baseLabel + " · " + Math.round(value * 127)
                                             selected: root.selectedControlId === ("encoder." + encItem.index) || root.selectedControlId === ("lowerEncoder." + lowerPos)
-                                            onInteracted: root.emitSelect("encoder." + encItem.index, label, value, "BCR2000 Lower Encoder")
+                                            onInteracted: root.emitSelect("encoder." + encItem.index, baseLabel, value, "BCR2000 Lower Encoder")
                                             onDeltaMoved: function(delta) {
                                                 if (root.controller && typeof root.controller.nudgeEncoder === "function") {
                                                     root.controller.nudgeEncoder(encItem.index, delta)
@@ -420,37 +421,37 @@ Item {
 
                 // Right Utility Column: 4-Digit 7-Seg Display, Status LEDs, 4-Group Selector, Function Buttons
                 Rectangle {
-                    width: 126
-                    height: 582
-                    radius: 8
-                    color: "#15181F"
+                    width: 144
+                    height: 388
+                    radius: 7
+                    color: "#13161C"
                     border.width: 1
-                    border.color: "#2B303B"
+                    border.color: "#292F3B"
 
                     Column {
                         anchors.fill: parent
                         anchors.margins: 8
-                        spacing: 12
+                        spacing: 7
 
                         // 4-Digit Red 7-Segment Display
                         Column {
                             width: parent.width
-                            spacing: 4
+                            spacing: 3
 
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: "DISPLAY"
-                                font.pixelSize: 8
+                                font.pixelSize: 10
                                 font.bold: true
                                 font.letterSpacing: 0.8
-                                color: "#8D96A6"
+                                color: "#A2ACBC"
                             }
 
                             SevenSegmentDisplay {
                                 id: bcrDisplay
                                 objectName: "bcrSevenSegDisplay"
                                 width: parent.width
-                                height: 48
+                                height: 42
                                 digitCount: 4
                                 text: root.displayText
                                 segmentColor: "#FF3B2F"
@@ -468,17 +469,16 @@ Item {
                                 horizontalAlignment: Text.AlignHCenter
                                 elide: Text.ElideRight
                                 text: root.presetName
-                                font.pixelSize: 9
+                                font.pixelSize: 10
                                 font.bold: true
-                                font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-                                color: "#A2ACB9"
+                                color: "#B8C2D1"
                             }
                         }
 
-                        // Status LEDs (USB / IN / A / B)
+                        // Hardware Status LEDs (USB / IN / A / B)
                         Row {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            spacing: 10
+                            spacing: 11
                             Repeater {
                                 model: [
                                     { label: "USB", lit: true },
@@ -491,49 +491,49 @@ Item {
                                     spacing: 2
                                     Rectangle {
                                         anchors.horizontalCenter: parent.horizontalCenter
-                                        width: 6; height: 6; radius: 3
+                                        width: 6.5; height: 6.5; radius: 3.25
                                         color: modelData.lit ? "#FF3B2F" : "#272C36"
                                     }
                                     Text {
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         text: modelData.label
-                                        font.pixelSize: 7
+                                        font.pixelSize: 10
                                         font.bold: true
-                                        color: "#7E8796"
+                                        color: "#9AA4B5"
                                     }
                                 }
                             }
                         }
 
-                        Rectangle { width: parent.width; height: 1; color: "#262C36" }
+                        Rectangle { width: parent.width; height: 1; color: "#282F3B" }
 
                         // 4-Group Selector (Group 1..Group 4)
                         Column {
                             width: parent.width
-                            spacing: 6
+                            spacing: 5
 
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: "ENCODER GROUP"
-                                font.pixelSize: 8
+                                font.pixelSize: 10
                                 font.bold: true
                                 font.letterSpacing: 0.6
-                                color: "#8D96A6"
+                                color: "#A2ACBC"
                             }
 
                             Grid {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 columns: 2
-                                columnSpacing: 8
-                                rowSpacing: 8
+                                columnSpacing: 6
+                                rowSpacing: 6
 
                                 Repeater {
                                     model: 4
                                     delegate: LedButtonControl {
                                         required property int index
                                         objectName: "bcrGroupButton_" + index
-                                        width: 50
-                                        height: 36
+                                        width: 60
+                                        height: 32
                                         compact: true
                                         darkCap: true
                                         ledBar: true
@@ -548,27 +548,27 @@ Item {
                             }
                         }
 
-                        Rectangle { width: parent.width; height: 1; color: "#262C36" }
+                        Rectangle { width: parent.width; height: 1; color: "#282F3B" }
 
                         // 4 Function Buttons (Store / Learn / Edit / Exit -> buttons 16..19)
                         Column {
                             width: parent.width
-                            spacing: 6
+                            spacing: 5
 
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: "FUNCTION"
-                                font.pixelSize: 8
+                                font.pixelSize: 10
                                 font.bold: true
                                 font.letterSpacing: 0.6
-                                color: "#8D96A6"
+                                color: "#A2ACBC"
                             }
 
                             Grid {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 columns: 2
-                                columnSpacing: 8
-                                rowSpacing: 8
+                                columnSpacing: 6
+                                rowSpacing: 6
 
                                 Repeater {
                                     model: [
@@ -581,8 +581,8 @@ Item {
                                         required property var modelData
                                         readonly property var btnItem: root.buttonAt(modelData.pos, modelData.label)
                                         objectName: "bcrFuncButton_" + modelData.label
-                                        width: 50
-                                        height: 36
+                                        width: 60
+                                        height: 32
                                         compact: true
                                         darkCap: true
                                         ledBar: true
@@ -604,31 +604,29 @@ Item {
                         }
 
                         // Compact hardware legend footer
-                        Item { width: 1; height: 8 }
                         Rectangle {
                             width: parent.width
-                            height: 46
+                            height: 36
                             radius: 5
-                            color: "#11141A"
+                            color: "#0F1218"
                             border.width: 1
-                            border.color: "#252B36"
+                            border.color: "#252C38"
                             Column {
                                 anchors.centerIn: parent
-                                spacing: 2
+                                spacing: 1
                                 Text {
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    text: "4×8 PUSH + 24 ROTARY"
-                                    font.pixelSize: 7
+                                    text: "4×8 PUSH + 24 ROT"
+                                    font.pixelSize: 10
                                     font.bold: true
-                                    font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-                                    color: "#7C8594"
+                                    color: "#9AA4B5"
                                 }
                                 Text {
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    text: "15-SEG RED LED RINGS"
-                                    font.pixelSize: 7
-                                    font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-                                    color: "#C4453D"
+                                    text: "15-SEG RED LED"
+                                    font.pixelSize: 10
+                                    font.bold: true
+                                    color: "#E05A50"
                                 }
                             }
                         }

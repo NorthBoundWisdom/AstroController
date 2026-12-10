@@ -37,6 +37,8 @@ class ConsoleAppController : public QObject
 
     Q_PROPERTY(QString activeDeviceId READ activeDeviceId WRITE selectDevice NOTIFY activeDeviceChanged)
     Q_PROPERTY(QString activeDeviceTitle READ activeDeviceTitle NOTIFY activeDeviceChanged)
+    Q_PROPERTY(QString activeDeviceHeaderTitle READ activeDeviceHeaderTitle NOTIFY activeDeviceChanged)
+    Q_PROPERTY(QString activeDeviceSubtitle READ activeDeviceSubtitle NOTIFY activeDeviceChanged)
     Q_PROPERTY(QVariantList availableDevices READ availableDevices CONSTANT)
 
     Q_PROPERTY(QString mode READ mode WRITE setMode NOTIFY modeChanged)
@@ -56,6 +58,11 @@ class ConsoleAppController : public QObject
     Q_PROPERTY(QString selectedControlLabel READ selectedControlLabel NOTIFY selectedControlChanged)
     Q_PROPERTY(double selectedControlValue READ selectedControlValue NOTIFY selectedControlChanged)
     Q_PROPERTY(QString selectedControlMeta READ selectedControlMeta NOTIFY selectedControlChanged)
+    Q_PROPERTY(QVariantMap selectedControlInfo READ selectedControlInfo NOTIFY selectedControlChanged)
+
+    Q_PROPERTY(int litButtonCount READ litButtonCount NOTIFY deviceStateChanged)
+    Q_PROPERTY(int totalButtonCount READ totalButtonCount NOTIFY deviceStateChanged)
+    Q_PROPERTY(QString heldControlsSummary READ heldControlsSummary NOTIFY deviceStateChanged)
 
     Q_PROPERTY(QVariantList midiLog READ midiLog NOTIFY midiLogChanged)
     Q_PROPERTY(QVariantList parameterList READ parameterList NOTIFY parameterListChanged)
@@ -80,6 +87,8 @@ public:
 
     QString activeDeviceId() const { return activeDeviceId_; }
     QString activeDeviceTitle() const;
+    QString activeDeviceHeaderTitle() const;
+    QString activeDeviceSubtitle() const;
     QVariantList availableDevices() const { return availableDevices_; }
 
     QString mode() const { return mode_; }
@@ -99,6 +108,11 @@ public:
     QString selectedControlLabel() const { return selectedControlLabel_; }
     double selectedControlValue() const { return selectedControlValue_; }
     QString selectedControlMeta() const { return selectedControlMeta_; }
+    QVariantMap selectedControlInfo() const { return selectedControlInfo_; }
+
+    int litButtonCount() const;
+    int totalButtonCount() const;
+    QString heldControlsSummary() const;
 
     QVariantList midiLog() const;
     QVariantList parameterList() const { return parameterList_; }
@@ -148,6 +162,9 @@ public:
     Q_INVOKABLE void recallScene(const QString& sceneId);
     Q_INVOKABLE void toggleCapture();
     Q_INVOKABLE void resetDeviceState();
+    Q_INVOKABLE void allLedsOff();
+    Q_INVOKABLE void zeroEncoder(int index);
+    Q_INVOKABLE void setParameterValue(const QString& controlId, double value01);
 
 signals:
     void activeDeviceChanged();
@@ -166,6 +183,7 @@ signals:
     void xTouchOneStateChanged();
     void xTouchCompactStateChanged();
     void bcr2000StateChanged();
+    void deviceStateChanged();
 
 private:
     static constexpr std::size_t kMaxMidiLogEntries = 200;
@@ -175,6 +193,9 @@ private:
     void loadDeviceWorkspace(const QString& deviceId);
     void saveDeviceWorkspaceSnapshot();
     void syncSafetyToSimulators();
+    bool effectiveListenOnly() const;
+    void selectDefaultControlForActiveDevice();
+    void rebuildSelectedControlInfo();
     void rebuildDeviceState(const QString& deviceId);
     void rebuildAllDeviceStates();
     void rebuildFaderPortState();
@@ -213,6 +234,7 @@ private:
     QString selectedControlLabel_;
     double selectedControlValue_ = 0.0;
     QString selectedControlMeta_;
+    QVariantMap selectedControlInfo_;
 
     std::unique_ptr<astro::midi::IMIDITransport> transport_;
     std::vector<astro::midi::MIDIEndpointInfo> cachedEndpoints_;

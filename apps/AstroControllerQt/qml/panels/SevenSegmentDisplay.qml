@@ -74,8 +74,8 @@ Item {
         anchors.fill: parent
         radius: 5
         color: root.bezelColor
-        border.width: root.selected ? 1.8 : 1
-        border.color: root.selected ? "#38BDF8" : "#252A33"
+        border.width: root.selected ? 2 : 1
+        border.color: root.selected ? "#4A90FF" : "#2B313D"
 
         // Tinted LED display lens
         Rectangle {

@@ -11,8 +11,9 @@ Item {
     property bool compact: false
     property bool showDbScale: true
     property bool showReadout: true
-    property color plateColor: "#161920"
-    property color plateBorderColor: "#292E38"
+    property bool metallicPlate: false
+    property color plateColor: "#161A22"
+    property color plateBorderColor: "#2C3340"
     property bool showPlate: true
 
     signal touchStateChanged(bool isTouched)
@@ -25,19 +26,20 @@ Item {
     readonly property real clampedTarget: Math.max(0.0, Math.min(1.0, isFinite(targetPosition) ? targetPosition : clampedPos))
     readonly property bool targetDiffers: Math.abs(clampedTarget - clampedPos) > 0.015
 
-    implicitWidth: compact ? 54 : 84
-    implicitHeight: compact ? 226 : 380
+    implicitWidth: compact ? 60 : 90
+    implicitHeight: compact ? 180 : 380
 
     readonly property var dbMarks: [
         { label: "+10", frac: 0.00, unity: false },
-        { label: "+5",  frac: 0.12, unity: false },
-        { label: "0",   frac: 0.25, unity: true  },
-        { label: "-5",  frac: 0.38, unity: false },
-        { label: "-10", frac: 0.50, unity: false },
-        { label: "-20", frac: 0.64, unity: false },
-        { label: "-30", frac: 0.76, unity: false },
-        { label: "-40", frac: 0.85, unity: false },
-        { label: "-60", frac: 0.93, unity: false },
+        { label: "+5",  frac: 0.11, unity: false },
+        { label: "0",   frac: 0.23, unity: true  },
+        { label: "-5",  frac: 0.35, unity: false },
+        { label: "-10", frac: 0.47, unity: false },
+        { label: "-20", frac: 0.60, unity: false },
+        { label: "-30", frac: 0.71, unity: false },
+        { label: "-40", frac: 0.80, unity: false },
+        { label: "-50", frac: 0.88, unity: false },
+        { label: "-60", frac: 0.94, unity: false },
         { label: "∞",   frac: 1.00, unity: false }
     ]
 
@@ -45,22 +47,31 @@ Item {
         if (v <= 0.004) {
             return "-∞ dB"
         }
-        // Piecewise perceptual fader taper matching Unity at ~0.75
-        var db = v >= 0.75
-            ? ((v - 0.75) / 0.25) * 10.0
-            : -60.0 * Math.pow(1.0 - (v / 0.75), 1.65)
+        // Piecewise perceptual fader taper matching Unity at ~0.77
+        var db = v >= 0.77
+            ? ((v - 0.77) / 0.23) * 10.0
+            : -60.0 * Math.pow(1.0 - (v / 0.77), 1.65)
         var sign = db > 0.05 ? "+" : ""
         return sign + db.toFixed(1) + " dB"
     }
 
-    // Channel plate background
+    // Channel plate background (authentic silver-blue metallic recessed bay or matte strip)
     Rectangle {
         visible: root.showPlate
         anchors.fill: parent
-        radius: 6
+        radius: 7
         color: root.plateColor
-        border.width: root.selected ? 1.8 : 1
-        border.color: root.selected ? "#38BDF8" : root.plateBorderColor
+        border.width: root.selected ? 2 : 1
+        border.color: root.selected ? "#4A90FF" : (root.metallicPlate ? "#7B8797" : root.plateBorderColor)
+
+        gradient: root.metallicPlate ? metallicGrad : null
+
+        Gradient {
+            id: metallicGrad
+            GradientStop { position: 0.00; color: "#687484" }
+            GradientStop { position: 0.50; color: "#55606F" }
+            GradientStop { position: 1.00; color: "#444D5A" }
+        }
     }
 
     // Top channel label & capacitive TOUCH badge
@@ -69,7 +80,7 @@ Item {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.topMargin: 4
+        anchors.topMargin: 3
         height: root.compact ? 18 : 22
 
         Text {
@@ -78,11 +89,11 @@ Item {
             width: parent.width - 4
             horizontalAlignment: Text.AlignHCenter
             text: root.label
-            elide: Text.ElideRight
-            font.pixelSize: root.compact ? 8 : 10
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: 8
+            font.pixelSize: root.compact ? 10 : 11
             font.bold: true
-            font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-            color: root.selected ? "#38BDF8" : "#CBD3DE"
+            color: root.metallicPlate ? "#F8FAFC" : (root.selected ? "#4A90FF" : "#D5DCE6")
         }
 
         Rectangle {
@@ -90,20 +101,19 @@ Item {
             objectName: "faderTouchBadge"
             visible: root.isTouched
             anchors.centerIn: parent
-            width: Math.min(parent.width - 4, root.compact ? 42 : 58)
-            height: root.compact ? 14 : 16
-            radius: 3
-            color: "#332208"
-            border.width: 1
+            width: Math.min(parent.width - 4, root.compact ? 48 : 62)
+            height: root.compact ? 16 : 18
+            radius: 3.5
+            color: "#3B2608"
+            border.width: 1.2
             border.color: "#F59E0B"
 
             Text {
                 anchors.centerIn: parent
                 text: "TOUCH"
-                font.pixelSize: root.compact ? 7 : 8
+                font.pixelSize: root.compact ? 9 : 10
                 font.bold: true
-                font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-                color: "#FBBF24"
+                color: "#FCD34D"
             }
         }
     }
@@ -118,11 +128,11 @@ Item {
         anchors.topMargin: 2
         anchors.bottomMargin: 2
 
-        readonly property real capHeight: root.compact ? 30 : 48
-        readonly property real capWidth: root.compact ? 26 : 36
+        readonly property real capHeight: root.compact ? 28 : 50
+        readonly property real capWidth: root.compact ? 28 : 36
         readonly property real topMargin: capHeight / 2 + 4
         readonly property real travel: Math.max(20, height - capHeight - 8)
-        readonly property real slotCenterX: root.showDbScale && !root.compact ? (width * 0.44) : (width * 0.5)
+        readonly property real slotCenterX: root.showDbScale && !root.compact ? (width * 0.38) : (width * 0.50)
 
         function yForNormalized(norm) {
             var c = Math.max(0.0, Math.min(1.0, norm))
@@ -137,44 +147,57 @@ Item {
             return Math.max(0.0, Math.min(1.0, frac))
         }
 
-        // dB scale tick marks & labels
+        // "dB" scale header on full fader strips
+        Text {
+            visible: root.showDbScale && !root.compact
+            x: trackZone.slotCenterX + 21
+            y: Math.max(0, trackZone.topMargin - 20)
+            text: "dB"
+            font.pixelSize: 10
+            font.bold: true
+            color: root.metallicPlate ? "#F2F5FA" : "#C5CEDB"
+        }
+
+        // dB scale tick marks & crisp 10px labels
         Repeater {
             model: root.showDbScale ? root.dbMarks : []
             delegate: Item {
                 required property var modelData
                 readonly property real tickY: trackZone.topMargin + trackZone.travel * modelData.frac
-                y: tickY - 5
+                y: tickY - 6
                 width: trackZone.width
-                height: 10
+                height: 12
 
                 // Left tick
                 Rectangle {
-                    x: trackZone.slotCenterX - (root.compact ? 16 : 22)
+                    x: trackZone.slotCenterX - (root.compact ? 17 : 23)
                     anchors.verticalCenter: parent.verticalCenter
-                    width: modelData.unity ? (root.compact ? 9 : 13) : (root.compact ? 6 : 9)
-                    height: modelData.unity ? 3 : 1
-                    color: modelData.unity ? "#E8EEF5" : "#8A94A3"
+                    width: modelData.unity ? (root.compact ? 10 : 14) : (root.compact ? 6 : 10)
+                    height: modelData.unity ? 3.5 : 1.2
+                    color: modelData.unity ? "#FFFFFF" : (root.metallicPlate ? "#E2E8F0" : "#939EAE")
                 }
 
                 // Right tick
                 Rectangle {
-                    x: trackZone.slotCenterX + (root.compact ? 7 : 9)
+                    x: trackZone.slotCenterX + (root.compact ? 7 : 8)
                     anchors.verticalCenter: parent.verticalCenter
-                    width: modelData.unity ? (root.compact ? 7 : 10) : (root.compact ? 5 : 7)
-                    height: modelData.unity ? 3 : 1
-                    color: modelData.unity ? "#E8EEF5" : "#8A94A3"
+                    width: modelData.unity ? (root.compact ? 8 : 9) : (root.compact ? 5 : 6)
+                    height: modelData.unity ? 3.5 : 1.2
+                    color: modelData.unity ? "#FFFFFF" : (root.metallicPlate ? "#E2E8F0" : "#939EAE")
                 }
 
-                // Numeric dB label (full mode)
+                // Numeric dB label (full mode, crisp 10px)
                 Text {
                     visible: !root.compact
-                    x: trackZone.slotCenterX + 20
+                    x: trackZone.slotCenterX + 21
+                    width: Math.max(20, trackZone.width - x - 2)
                     anchors.verticalCenter: parent.verticalCenter
                     text: modelData.label
-                    font.pixelSize: 8
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: 8
+                    font.pixelSize: 10
                     font.bold: modelData.unity
-                    font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-                    color: modelData.unity ? "#F1F5F9" : "#9BA5B4"
+                    color: modelData.unity ? "#FFFFFF" : (root.metallicPlate ? "#EDF2F7" : "#BAC4D4")
                 }
             }
         }
@@ -183,12 +206,12 @@ Item {
         Rectangle {
             x: trackZone.slotCenterX - width / 2
             y: trackZone.topMargin - 6
-            width: root.compact ? 5 : 7
+            width: root.compact ? 6 : 7
             height: trackZone.travel + 12
             radius: width / 2
-            color: "#060709"
-            border.width: 0.8
-            border.color: "#2F3540"
+            color: "#050608"
+            border.width: 0.9
+            border.color: root.metallicPlate ? "#2C3440" : "#303642"
         }
 
         // Subtle glowing level fill in slot up to current position
@@ -198,38 +221,38 @@ Item {
             width: root.compact ? 2.5 : 3.5
             height: Math.max(0, (trackZone.topMargin + trackZone.travel) - y)
             radius: width / 2
-            color: root.isTouched ? "#F59E0B" : "#38BDF8"
-            opacity: 0.55
+            color: root.isTouched ? "#F59E0B" : "#2DD4BF"
+            opacity: 0.65
         }
 
-        // Glowing target-position marker (shown when target differs from physical position)
+        // Glowing teal target-position marker (shown when target differs from physical position)
         Item {
             id: targetMarker
             objectName: "faderTargetMarker"
             visible: root.targetDiffers
-            x: trackZone.slotCenterX - (trackZone.capWidth + 6) / 2
+            x: trackZone.slotCenterX - width / 2
             y: trackZone.yForNormalized(root.clampedTarget) - height / 2
-            width: trackZone.capWidth + 6
+            width: root.compact ? (trackZone.capWidth + 6) : (trackZone.capWidth - 2)
             height: 8
 
             Rectangle {
                 anchors.fill: parent
-                radius: 3
-                color: "#38BDF8"
-                opacity: 0.25
+                radius: 4
+                color: "#2DD4BF"
+                opacity: 0.30
             }
 
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.left: parent.left
                 anchors.right: parent.right
-                height: 2
-                radius: 1
-                color: "#38BDF8"
+                height: 2.4
+                radius: 1.2
+                color: "#2DD4BF"
             }
         }
 
-        // Contoured metallic motorized fader cap
+        // Sculpted machined silver motorized fader cap
         Item {
             id: faderCap
             x: trackZone.slotCenterX - width / 2
@@ -237,53 +260,53 @@ Item {
             width: trackZone.capWidth
             height: trackZone.capHeight
 
-            // Capacitive touch glow halo
+            // Capacitive amber TOUCH glow halo
             Rectangle {
                 visible: root.isTouched
                 anchors.fill: parent
-                anchors.margins: -3.5
-                radius: 6
+                anchors.margins: -4.5
+                radius: 7
                 color: "#F59E0B"
-                opacity: 0.34
+                opacity: 0.40
             }
 
             // Cap drop shadow
             Rectangle {
-                x: 1
-                y: 3
+                x: 1.5
+                y: 3.5
                 width: parent.width
                 height: parent.height
                 radius: 4
                 color: "#000000"
-                opacity: 0.58
+                opacity: 0.65
             }
 
-            // Sculpted metallic gradient body
+            // Sculpted machined aluminum gradient body
             Rectangle {
                 anchors.fill: parent
                 radius: 3.5
-                border.width: root.isTouched ? 2 : 1
-                border.color: root.isTouched ? "#FBBF24" : "#303640"
+                border.width: root.isTouched ? 2.2 : 1.1
+                border.color: root.isTouched ? "#FBBF24" : "#2B313C"
 
                 gradient: Gradient {
-                    GradientStop { position: 0.00; color: "#D9DFE8" }
-                    GradientStop { position: 0.16; color: "#8C95A3" }
-                    GradientStop { position: 0.38; color: "#EFF3F8" }
-                    GradientStop { position: 0.50; color: "#5C6470" }
-                    GradientStop { position: 0.64; color: "#E6ECF4" }
-                    GradientStop { position: 0.86; color: "#7B8492" }
-                    GradientStop { position: 1.00; color: "#C5CDD9" }
+                    GradientStop { position: 0.00; color: "#E4EAF2" }
+                    GradientStop { position: 0.16; color: "#9BA5B4" }
+                    GradientStop { position: 0.38; color: "#F8FAFC" }
+                    GradientStop { position: 0.50; color: "#58606D" }
+                    GradientStop { position: 0.64; color: "#EEF3F9" }
+                    GradientStop { position: 0.86; color: "#858F9E" }
+                    GradientStop { position: 1.00; color: "#CFD7E3" }
                 }
 
-                // Tactile center position indicator line
+                // Tactile center dark notch line
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.leftMargin: 2
                     anchors.rightMargin: 2
-                    height: 2
-                    color: root.isTouched ? "#F59E0B" : "#111419"
+                    height: 2.2
+                    color: root.isTouched ? "#F59E0B" : "#101318"
                 }
             }
         }
@@ -338,7 +361,7 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottomMargin: 3
-        height: root.showReadout ? (root.compact ? 15 : 20) : 2
+        height: root.showReadout ? (root.compact ? 16 : 20) : 2
 
         Text {
             visible: root.showReadout
@@ -347,12 +370,13 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             text: root.compact
                 ? (Math.round(root.clampedPos * 100) + "%")
-                : (root.formatDb(root.clampedPos) + " · " + Math.round(root.clampedPos * 100) + "%")
-            elide: Text.ElideRight
-            font.pixelSize: root.compact ? 8 : 9
+                : (root.formatDb(root.clampedPos))
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: 8
+            font.pixelSize: 10
             font.bold: true
             font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-            color: root.isTouched ? "#FBBF24" : "#9BA6B6"
+            color: root.isTouched ? "#FCD34D" : (root.metallicPlate ? "#EEF2F7" : "#AEB8C8")
         }
     }
 }

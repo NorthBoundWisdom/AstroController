@@ -6,13 +6,13 @@ Item {
 
     property var controller: null
 
-    readonly property real naturalWidth: 500
-    readonly property real naturalHeight: 684
+    readonly property real naturalWidth: 440
+    readonly property real naturalHeight: 650
     implicitWidth: naturalWidth
     implicitHeight: naturalHeight
 
     readonly property real panelScale: (width > 0 && height > 0)
-        ? Math.max(0.45, Math.min(1.25, Math.min((width - 12) / naturalWidth, (height - 12) / naturalHeight)))
+        ? Math.max(0.42, Math.min(1.25, Math.min(width / naturalWidth, height / naturalHeight)))
         : 1.0
 
     readonly property var fpState: (controller && controller.faderPortState) ? controller.faderPortState : null
@@ -21,9 +21,8 @@ Item {
     readonly property bool faderTouched: Boolean(fpState && fpState.faderTouched)
     readonly property real encoderValue: (fpState && fpState.encoderValue !== undefined) ? Number(fpState.encoderValue) : 0.5
     readonly property var buttonList: (fpState && fpState.buttons) ? fpState.buttons : []
-    readonly property bool listenOnly: Boolean(controller && controller.listenOnly)
-    readonly property bool motorRecallEnabled: Boolean(controller && controller.motorRecallEnabled)
     readonly property string selectedControlId: (controller && controller.selectedControlId) ? String(controller.selectedControlId) : ""
+    readonly property bool faderSelected: selectedControlId === "fader.0" || selectedControlId === "fader"
 
     function findButton(defaultId, aliases) {
         if (!buttonList || buttonList.length === 0) {
@@ -105,187 +104,157 @@ Item {
         width: root.naturalWidth
         height: root.naturalHeight
         anchors.centerIn: parent
+        transformOrigin: Item.Center
         scale: root.panelScale
 
-        // Outer brushed dark slate enclosure
+        // Deep Matte-Black PreSonus FaderPort v2 Chassis
         Rectangle {
             id: chassis
             anchors.fill: parent
-            radius: 20
+            radius: 18
             border.width: 2
-            border.color: "#363B45"
+            border.color: "#363C47"
 
             gradient: Gradient {
-                GradientStop { position: 0.00; color: "#23262E" }
-                GradientStop { position: 0.08; color: "#1A1D24" }
-                GradientStop { position: 0.92; color: "#12151A" }
-                GradientStop { position: 1.00; color: "#0D0F13" }
+                GradientStop { position: 0.00; color: "#1E2128" }
+                GradientStop { position: 0.08; color: "#15181E" }
+                GradientStop { position: 0.92; color: "#111317" }
+                GradientStop { position: 1.00; color: "#0B0D10" }
             }
 
-            // Inner metallic bezel sheen
+            // Inner metallic bezel hairline
             Rectangle {
                 anchors.fill: parent
                 anchors.margins: 2
-                radius: 18
+                radius: 16
                 color: "transparent"
                 border.width: 1
-                border.color: "#2C313B"
+                border.color: "#252A33"
             }
 
             // Hex chassis perimeter screws
             Repeater {
                 model: [
-                    { sx: 22, sy: 24 }, { sx: 478, sy: 24 },
-                    { sx: 22, sy: 340 }, { sx: 478, sy: 340 },
-                    { sx: 22, sy: 654 }, { sx: 478, sy: 654 }
+                    { sx: 18, sy: 22 }, { sx: 422, sy: 22 },
+                    { sx: 18, sy: 325 }, { sx: 422, sy: 325 },
+                    { sx: 18, sy: 628 }, { sx: 422, sy: 628 }
                 ]
                 delegate: Rectangle {
                     required property var modelData
-                    x: modelData.sx - 6
-                    y: modelData.sy - 6
-                    width: 12
-                    height: 12
-                    radius: 6
-                    color: "#252932"
+                    x: modelData.sx - 5.5
+                    y: modelData.sy - 5.5
+                    width: 11
+                    height: 11
+                    radius: 5.5
+                    color: "#232730"
                     border.width: 1
-                    border.color: "#3C424E"
+                    border.color: "#3B4250"
 
                     Rectangle {
                         anchors.centerIn: parent
-                        width: 5
-                        height: 5
-                        radius: 2.5
-                        color: "#0C0E12"
+                        width: 4.5
+                        height: 4.5
+                        radius: 2.25
+                        color: "#090B0E"
                     }
                 }
             }
 
-            // Top Branding & Safety Bar
+            // Authentic PreSonus Top Silkscreen (Clean, no mode/safety clutter)
             Item {
-                id: topBrandBar
-                x: 42
-                y: 22
-                width: 416
-                height: 62
+                id: topSilkscreen
+                x: 34
+                y: 18
+                width: 374
+                height: 56
+
+                Text {
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "PreSonus"
+                    font.pixelSize: 22
+                    font.bold: true
+                    font.italic: true
+                    color: "#F0F4FA"
+                }
 
                 Column {
-                    anchors.left: parent.left
+                    anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 2
 
                     Text {
-                        text: "PreSonus"
-                        font.pixelSize: 20
+                        anchors.right: parent.right
+                        text: "FADERPORT"
+                        font.pixelSize: 18
                         font.bold: true
-                        font.italic: true
-                        color: "#E8EDF5"
+                        font.letterSpacing: 1.8
+                        color: "#F0F4FA"
                     }
                     Text {
-                        text: "FADERPORT v2  ·  Production Controller"
-                        font.pixelSize: 10
-                        font.bold: true
-                        font.letterSpacing: 0.9
-                        color: "#8E98A8"
-                    }
-                }
-
-                // Mode & Safety Badges
-                Row {
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 6
-
-                    Rectangle {
-                        objectName: "faderPortListenOnlyBadge"
-                        visible: root.listenOnly
-                        width: 82
-                        height: 20
-                        radius: 4
-                        color: "#3A260A"
-                        border.width: 1
-                        border.color: "#F59E0B"
-                        Text {
-                            anchors.centerIn: parent
-                            text: "LISTEN ONLY"
-                            font.pixelSize: 9
-                            font.bold: true
-                            font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-                            color: "#FBBF24"
-                        }
-                    }
-
-                    Rectangle {
-                        objectName: "faderPortMotorBadge"
-                        width: 78
-                        height: 20
-                        radius: 4
-                        color: root.motorRecallEnabled ? "#0C2D3D" : "#1D2129"
-                        border.width: 1
-                        border.color: root.motorRecallEnabled ? "#38BDF8" : "#3A404D"
-                        Text {
-                            anchors.centerIn: parent
-                            text: root.motorRecallEnabled ? "MOTOR ARMED" : "MOTOR SAFE"
-                            font.pixelSize: 8
-                            font.bold: true
-                            font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-                            color: root.motorRecallEnabled ? "#38BDF8" : "#8F99A8"
-                        }
+                        anchors.right: parent.right
+                        text: "Production Controller"
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                        color: "#A4AEBE"
                     }
                 }
             }
 
-            // Left Channel Strip: Metallic gray PreSonus fader plate + 100mm Motorized Fader
+            // Left Full-Height Metallic Silver-Blue Fader Bay + 100mm Motorized Fader
             Rectangle {
                 id: faderPlate
-                x: 40
-                y: 102
+                x: 32
+                y: 88
                 width: 92
-                height: 520
+                height: 528
                 radius: 7
-                border.width: 1
-                border.color: "#727B86"
+                border.width: root.faderSelected ? 2 : 1
+                border.color: root.faderSelected ? "#4A90FF" : "#7B8798"
 
                 gradient: Gradient {
-                    GradientStop { position: 0.0; color: "#58606A" }
-                    GradientStop { position: 1.0; color: "#434A53" }
+                    GradientStop { position: 0.00; color: "#687485" }
+                    GradientStop { position: 0.50; color: "#556171" }
+                    GradientStop { position: 1.00; color: "#444E5C" }
                 }
 
-                // Top & bottom fader mounting screws
+                // Top & bottom fader plate mounting screws
                 Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    y: 8
+                    y: 7
                     width: 9
                     height: 9
                     radius: 4.5
-                    color: "#22262E"
+                    color: "#1E222A"
                     border.width: 1
-                    border.color: "#7B8490"
+                    border.color: "#8B97A8"
                 }
                 Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    y: parent.height - 17
+                    y: parent.height - 16
                     width: 9
                     height: 9
                     radius: 4.5
-                    color: "#22262E"
+                    color: "#1E222A"
                     border.width: 1
-                    border.color: "#7B8490"
+                    border.color: "#8B97A8"
                 }
 
                 MotorFaderControl {
                     id: mainFader
                     objectName: "faderPortFader"
                     anchors.fill: parent
-                    anchors.topMargin: 20
-                    anchors.bottomMargin: 20
-                    anchors.leftMargin: 3
-                    anchors.rightMargin: 3
+                    anchors.topMargin: 18
+                    anchors.bottomMargin: 18
+                    anchors.leftMargin: 2
+                    anchors.rightMargin: 2
                     showPlate: false
+                    metallicPlate: true
                     label: "CH 1"
                     position: root.faderPosition
                     targetPosition: root.faderTarget
                     touched: root.faderTouched
-                    selected: root.selectedControlId === "fader.0" || root.selectedControlId === "fader"
+                    selected: root.faderSelected
                     onInteracted: root.emitSelect("fader.0", "Motor Fader", root.faderPosition, "14-bit Motorized Fader")
                     onTouchStateChanged: function(isTouched) {
                         if (root.controller && typeof root.controller.setFaderTouch === "function") {
@@ -303,13 +272,13 @@ Item {
             // Right Control Matrix
             // Row 1: Channel buttons (Solo / Mute / Arm / SHIFT)
             Row {
-                x: 158
-                y: 102
-                spacing: 12
+                x: 138
+                y: 88
+                spacing: 8
 
                 LedButtonControl {
                     objectName: "faderPortSoloButton"
-                    width: 66; height: 46
+                    width: 62; height: 48
                     label: root.buttonLabelFor("button.8", "Solo", ["solo"])
                     secondaryLabel: "Solo Clear"
                     rgbColor: root.buttonColor("button.8", "#FBBF24", ["solo"])
@@ -320,7 +289,7 @@ Item {
                 }
                 LedButtonControl {
                     objectName: "faderPortMuteButton"
-                    width: 66; height: 46
+                    width: 62; height: 48
                     label: root.buttonLabelFor("button.16", "Mute", ["mute"])
                     secondaryLabel: "Mute Clear"
                     rgbColor: root.buttonColor("button.16", "#EF4444", ["mute"])
@@ -331,7 +300,7 @@ Item {
                 }
                 LedButtonControl {
                     objectName: "faderPortArmButton"
-                    width: 66; height: 46
+                    width: 62; height: 48
                     label: root.buttonLabelFor("button.0", "Arm", ["arm"])
                     secondaryLabel: "Arm All"
                     rgbColor: root.buttonColor("button.0", "#EF4444", ["arm"])
@@ -342,9 +311,10 @@ Item {
                 }
                 LedButtonControl {
                     objectName: "faderPortShiftButton"
-                    width: 66; height: 46
+                    width: 62; height: 48
                     label: root.buttonLabelFor("button.70", "SHIFT", ["shift"])
                     shiftStyle: true
+                    reserveSecondarySpace: true
                     rgbColor: root.buttonColor("button.70", "#F59E0B", ["shift"])
                     ledOn: root.buttonLedOn("button.70", ["shift"])
                     pressed: root.buttonPressed("button.70", ["shift"])
@@ -355,13 +325,13 @@ Item {
 
             // Row 2: Automation RGB buttons (Bypass / Touch / Write / Read)
             Row {
-                x: 158
-                y: 162
-                spacing: 12
+                x: 138
+                y: 146
+                spacing: 8
 
                 LedButtonControl {
                     objectName: "faderPortBypassButton"
-                    width: 66; height: 46
+                    width: 62; height: 48
                     label: root.buttonLabelFor("button.3", "Bypass", ["bypass"])
                     secondaryLabel: "Bypass All"
                     rgbColor: root.buttonColor("button.3", "#38BDF8", ["bypass"])
@@ -372,7 +342,7 @@ Item {
                 }
                 LedButtonControl {
                     objectName: "faderPortTouchButton"
-                    width: 66; height: 46
+                    width: 62; height: 48
                     label: root.buttonLabelFor("button.77", "Touch", ["touch"])
                     secondaryLabel: "Latch"
                     rgbColor: root.buttonColor("button.77", "#F59E0B", ["touch"])
@@ -383,7 +353,7 @@ Item {
                 }
                 LedButtonControl {
                     objectName: "faderPortWriteButton"
-                    width: 66; height: 46
+                    width: 62; height: 48
                     label: root.buttonLabelFor("button.75", "Write", ["write"])
                     secondaryLabel: "Trim"
                     rgbColor: root.buttonColor("button.75", "#EF4444", ["write"])
@@ -394,7 +364,7 @@ Item {
                 }
                 LedButtonControl {
                     objectName: "faderPortReadButton"
-                    width: 66; height: 46
+                    width: 62; height: 48
                     label: root.buttonLabelFor("button.74", "Read", ["read"])
                     secondaryLabel: "Off"
                     rgbColor: root.buttonColor("button.74", "#34D399", ["read"])
@@ -405,19 +375,19 @@ Item {
                 }
             }
 
-            // Middle Two-Tone Session Navigator Framed Block
+            // Middle Two-Tone Session Navigator Framed Bay
             Rectangle {
                 id: sessionNavBox
-                x: 150
-                y: 222
-                width: 316
-                height: 228
+                x: 132
+                y: 204
+                width: 284
+                height: 226
                 radius: 8
-                color: "#1B1F27"
+                color: "#191D24"
                 border.width: 1.2
-                border.color: "#434B59"
+                border.color: "#4B5463"
 
-                // Lower cool slate tone matching real PreSonus faceplate
+                // Lower cool slate steel half matching real PreSonus faceplate
                 Rectangle {
                     anchors.left: parent.left
                     anchors.right: parent.right
@@ -425,16 +395,17 @@ Item {
                     anchors.margins: 1
                     height: 122
                     radius: 7
-                    color: "#4B535E"
+                    color: "#525B69"
                 }
 
-                // Upper Navigator Row: < Prev | Large Blue Push Encoder | Next >
+                // Upper Navigator Row: ◀ Prev | Large Bright-Blue Push Encoder | Next ▶
                 LedButtonControl {
                     objectName: "faderPortPrevButton"
-                    x: 24
+                    x: 14
                     y: 24
                     width: 64
-                    height: 46
+                    height: 48
+                    compact: true
                     label: "◀ " + root.buttonLabelFor("button.46", "Prev", ["prev"])
                     secondaryLabel: "Undo"
                     rgbColor: root.buttonColor("button.46", "#38BDF8", ["prev"])
@@ -447,17 +418,18 @@ Item {
                 RotaryEncoderKnob {
                     id: navEncoder
                     objectName: "faderPortEncoder"
-                    x: 117
-                    y: 12
-                    width: 82
-                    height: 82
+                    x: 100
+                    y: 8
+                    width: 84
+                    height: 84
                     value: root.encoderValue
                     blueCap: true
+                    centerReadout: Math.round(root.encoderValue * 100) + "%"
                     showRing: false
                     pushable: true
                     pushed: root.buttonPressed("button.32", ["push", "encoderpush", "encoder"])
                     selected: root.selectedControlId === "encoder.0" || root.selectedControlId === "encoder"
-                    onInteracted: root.emitSelect("encoder.0", "Pan/Param Encoder", root.encoderValue, "Push Detented Encoder")
+                    onInteracted: root.emitSelect("encoder.0", "Session Navigator Encoder", root.encoderValue, "Push Detented Encoder")
                     onDeltaMoved: function(delta) {
                         if (root.controller && typeof root.controller.nudgeEncoder === "function") {
                             root.controller.nudgeEncoder(0, delta)
@@ -472,10 +444,11 @@ Item {
 
                 LedButtonControl {
                     objectName: "faderPortNextButton"
-                    x: 228
+                    x: 206
                     y: 24
                     width: 64
-                    height: 46
+                    height: 48
+                    compact: true
                     label: root.buttonLabelFor("button.47", "Next", ["next"]) + " ▶"
                     secondaryLabel: "Redo"
                     rgbColor: root.buttonColor("button.47", "#38BDF8", ["next"])
@@ -487,12 +460,12 @@ Item {
 
                 // Lower Navigator Row 1 (RGB capable): Link / Pan / Channel / Scroll
                 Row {
-                    x: 8
-                    y: 114
-                    spacing: 12
+                    x: 6
+                    y: 112
+                    spacing: 8
 
                     LedButtonControl {
-                        width: 66; height: 46
+                        width: 62; height: 48
                         label: root.buttonLabelFor("button.5", "Link", ["link"])
                         secondaryLabel: "Lock"
                         rgbColor: root.buttonColor("button.5", "#38BDF8", ["link"])
@@ -502,7 +475,7 @@ Item {
                         onPressStateChanged: function(down) { root.emitButton("button.5", "Link", ["link"], down) }
                     }
                     LedButtonControl {
-                        width: 66; height: 46
+                        width: 62; height: 48
                         label: root.buttonLabelFor("button.42", "Pan", ["pan"])
                         secondaryLabel: "Flip"
                         rgbColor: root.buttonColor("button.42", "#F59E0B", ["pan"])
@@ -512,7 +485,7 @@ Item {
                         onPressStateChanged: function(down) { root.emitButton("button.42", "Pan", ["pan"], down) }
                     }
                     LedButtonControl {
-                        width: 66; height: 46
+                        width: 62; height: 48
                         label: root.buttonLabelFor("button.54", "Channel", ["channel"])
                         secondaryLabel: "Lock"
                         rgbColor: root.buttonColor("button.54", "#34D399", ["channel"])
@@ -522,7 +495,7 @@ Item {
                         onPressStateChanged: function(down) { root.emitButton("button.54", "Channel", ["channel"], down) }
                     }
                     LedButtonControl {
-                        width: 66; height: 46
+                        width: 62; height: 48
                         label: root.buttonLabelFor("button.56", "Scroll", ["scroll"])
                         secondaryLabel: "Zoom"
                         rgbColor: root.buttonColor("button.56", "#A78BFA", ["scroll"])
@@ -535,12 +508,12 @@ Item {
 
                 // Lower Navigator Row 2: Master / Click / Section / Marker
                 Row {
-                    x: 8
-                    y: 170
-                    spacing: 12
+                    x: 6
+                    y: 168
+                    spacing: 8
 
                     LedButtonControl {
-                        width: 66; height: 46
+                        width: 62; height: 48
                         label: root.buttonLabelFor("button.58", "Master", ["master"])
                         secondaryLabel: "F1"
                         rgbColor: root.buttonColor("button.58", "#FBBF24", ["master"])
@@ -550,7 +523,7 @@ Item {
                         onPressStateChanged: function(down) { root.emitButton("button.58", "Master", ["master"], down) }
                     }
                     LedButtonControl {
-                        width: 66; height: 46
+                        width: 62; height: 48
                         label: root.buttonLabelFor("button.59", "Click", ["click"])
                         secondaryLabel: "F2"
                         rgbColor: root.buttonColor("button.59", "#34D399", ["click"])
@@ -560,7 +533,7 @@ Item {
                         onPressStateChanged: function(down) { root.emitButton("button.59", "Click", ["click"], down) }
                     }
                     LedButtonControl {
-                        width: 66; height: 46
+                        width: 62; height: 48
                         label: root.buttonLabelFor("button.60", "Section", ["section"])
                         secondaryLabel: "F3"
                         rgbColor: root.buttonColor("button.60", "#38BDF8", ["section"])
@@ -570,7 +543,7 @@ Item {
                         onPressStateChanged: function(down) { root.emitButton("button.60", "Section", ["section"], down) }
                     }
                     LedButtonControl {
-                        width: 66; height: 46
+                        width: 62; height: 48
                         label: root.buttonLabelFor("button.61", "Marker", ["marker"])
                         secondaryLabel: "F4"
                         rgbColor: root.buttonColor("button.61", "#38BDF8", ["marker"])
@@ -582,18 +555,18 @@ Item {
                 }
             }
 
-            // Bottom Circular Transport Cluster (Loop, Rew, Fwd / Stop, large Play, Rec)
+            // Bottom Circular Transport Cluster (Loop, Rew, Fwd / Stop, large Play/Pause, Rec)
             Item {
                 id: transportCluster
-                x: 154
-                y: 468
-                width: 308
-                height: 174
+                x: 132
+                y: 444
+                width: 284
+                height: 172
 
                 // Top Transport Row: Loop / Rew / Fwd
                 LedButtonControl {
                     objectName: "faderPortLoopButton"
-                    x: 42; y: 6; width: 54; height: 54
+                    x: 34; y: 6; width: 52; height: 52
                     circular: true
                     symbolText: "↻"
                     label: "Loop"
@@ -606,7 +579,7 @@ Item {
 
                 LedButtonControl {
                     objectName: "faderPortRewButton"
-                    x: 126; y: 6; width: 54; height: 54
+                    x: 116; y: 6; width: 52; height: 52
                     circular: true
                     symbolText: "◄◄"
                     label: "Rew"
@@ -619,7 +592,7 @@ Item {
 
                 LedButtonControl {
                     objectName: "faderPortFwdButton"
-                    x: 210; y: 6; width: 54; height: 54
+                    x: 198; y: 6; width: 52; height: 52
                     circular: true
                     symbolText: "►►"
                     label: "Fwd"
@@ -630,23 +603,30 @@ Item {
                     onPressStateChanged: function(down) { root.emitButton("button.92", "Fwd", ["fwd", "fastforward", "fastfwd"], down) }
                 }
 
-                // RTZ silkscreen indicator below Rew & Fwd
-                Text {
-                    x: 154
-                    y: 66
+                // Crisp RTZ silkscreen bracket linking Rew & Fwd
+                Item {
+                    x: 142
+                    y: 61
                     width: 82
-                    horizontalAlignment: Text.AlignHCenter
-                    text: "└─ RTZ ─┘"
-                    font.pixelSize: 9
-                    font.bold: true
-                    font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-                    color: "#8E97A6"
+                    height: 16
+
+                    Rectangle { x: 0; y: 0; width: 1.5; height: 9; color: "#A2ACBC" }
+                    Rectangle { x: 0; y: 7.5; width: 23; height: 1.5; color: "#A2ACBC" }
+                    Text {
+                        anchors.centerIn: parent
+                        text: "RTZ"
+                        font.pixelSize: 10
+                        font.bold: true
+                        color: "#C4CDD9"
+                    }
+                    Rectangle { x: 59; y: 7.5; width: 23; height: 1.5; color: "#A2ACBC" }
+                    Rectangle { x: 80.5; y: 0; width: 1.5; height: 9; color: "#A2ACBC" }
                 }
 
-                // Bottom Transport Row: Stop / Large Play / Rec
+                // Bottom Transport Row: Stop / Large Play/Pause / Rec
                 LedButtonControl {
                     objectName: "faderPortStopButton"
-                    x: 14; y: 84; width: 56; height: 56
+                    x: 14; y: 86; width: 54; height: 54
                     circular: true
                     symbolText: "■"
                     label: "Stop"
@@ -659,7 +639,7 @@ Item {
 
                 LedButtonControl {
                     objectName: "faderPortPlayButton"
-                    x: 116; y: 88; width: 76; height: 76
+                    x: 106; y: 86; width: 72; height: 72
                     circular: true
                     symbolText: "▶"
                     label: "Play"
@@ -672,9 +652,10 @@ Item {
 
                 LedButtonControl {
                     objectName: "faderPortRecButton"
-                    x: 238; y: 84; width: 56; height: 56
+                    x: 216; y: 86; width: 54; height: 54
                     circular: true
                     symbolText: "●"
+                    symbolColor: "#A6161F"
                     label: "Rec"
                     rgbColor: root.buttonColor("button.95", "#EF4444", ["rec", "record"])
                     ledOn: root.buttonLedOn("button.95", ["rec", "record"])

@@ -45,7 +45,11 @@ QFont resolveAppFont()
 #endif
     if (font.pixelSize() <= 0 && font.pointSize() <= 0)
     {
-        font.setPixelSize(13);
+        font.setPixelSize(14);
+    }
+    else
+    {
+        font.setPixelSize(14);
     }
     return font;
 }
@@ -64,10 +68,7 @@ QFont resolveMonoFont()
         mono.setFamily(QStringLiteral("SF Mono"));
     }
 #endif
-    if (mono.pixelSize() <= 0 && mono.pointSize() <= 0)
-    {
-        mono.setPixelSize(12);
-    }
+    mono.setPixelSize(13);
     return mono;
 }
 
