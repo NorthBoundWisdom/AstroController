@@ -10,7 +10,7 @@
 
 ## 工作区（Monorepo 单仓结构）
 
-当前仓库（`NorthBoundWisdom/AstroController`，分支 `main`）已将共享包与全部硬件宿主整合为单一 Monorepo，所有包和设备统一在 `configs/manifest.json` 注册，使用根目录 `.github/workflows/ci.yml` 的路径过滤矩阵与 `configs/check_boundaries.py` 架构护栏。
+当前仓库（`NorthBoundWisdom/AstroController`，分支 `main`）已将共享包与全部硬件宿主整合为单一 Monorepo，所有包和设备统一在 `configs/manifest.json` 注册，使用根目录 `.github/workflows/ci.yml` 的单任务全仓编译与 `configs/check_boundaries.py` 架构护栏。
 
 |路径|内容/职责|
 |---|---|
@@ -38,14 +38,14 @@
 - **架构红线自动化检查**：每次提交前须通过 `python3 -B configs/check_boundaries.py` 与 `python3 -B configs/workflow.py check <受影响目标>`；严禁设备间互依、严禁 `packages/` 反向依赖 `devices/`、严禁残留锁文件与重复 `_vendor/freecm/`。
 - **根目录 FreeCM**：`configs/freecm.commands.jsonc` 与各设备 `configs/freecm.commands.jsonc` 共用根目录唯一一份 `configs/_vendor/freecm/`。用法见 [FREECM.md](FREECM.md)。
 - **禁止破坏未追踪产物**：禁止在根执行 `git clean -fdx`、`git reset --hard`、`git checkout -- .`、`git stash -u` 等会删除 `deliveries/` 或 `references/` 的破坏性命令；不修改 `deliveries/` 中已冻结的交付件目录与 `references/`。
-- **推送与 CI**：`main` 分支采用 Conventional Commit 单步小提交，推送后须用 `gh` 核对精确 SHA 的 `Monorepo Checks` 结果；300 秒仍是每目标的 CI 质量门（超时按结构问题处理并如实记录，例外仍按 D41）。tag/Release 仍须用户当次决定；`main` 推送非发布。
+- **推送与 CI**：`main` 分支采用 Conventional Commit 单步小提交，推送后用 `gh` 核对精确 SHA 的 `Build`（`Full Monorepo Build`）结果；本地提交前运行 `python3 -B configs/check_boundaries.py` 与 `python3 -B configs/workflow.py check <受影响目标>`。tag/Release 仍须用户当次决定；`main` 推送非发布。
 - 提交前确认不含凭据、token、绝对路径以外的个人信息；发现已提交的敏感内容时停下报告，不自行改写历史。
 
 ## 现行规则
 
 - 单仓直接通过 `packages/` 共享合同与基础设施；设备适配不复制绕过公共层，也不跨越边界互依。每任务 Conventional Commit。
 - 开工/提交前 `git status` + `git fetch`；不覆盖/stash/reset 他人改动；落后仅 `ff-only`，分叉仅 rebase 自己未推提交，不 merge/改写已推历史/force。
-- 推送后必须用 `gh` 核对精确 SHA 的 `Monorepo Checks`（macOS + Linux 矩阵），不刷绿、不删放宽断言、不虚报实体资格。300 秒仍是每次推送的质量门，排队与冷编译均计入（D41 例外继续有效）。
+- 推送后用 `gh` 核对精确 SHA 的 `Build`（`Full Monorepo Build`）结果，不刷绿、不删放宽断言、不虚报实体资格。
 - 不改设备预设/学习映射、硬件路径、host TODO/TODO_HISTORY/硬件验收文档；不改BCR Provider1.0工具名/错误语义与设计基线C03/C05状态。默认可选模拟器不启用，不自动召回电机。
 - 监督不写产品代码；读diff/交接/status/log，按基线8节审中性/一致/兼容/断言，追加REVIEW/转责任窗口/更新规则。默认不全测，必要验证用独立build-path。
 - 每轮证据不超过 5GB；只留命令、数量、哈希、差异清单和关键日志。签收后不保留超过 100MB 的原始 trace，保留其哈希、计数和必要摘要；不删除尚未签收或他人的证据。构建缓存与变异体构建用完清理，不重造已退役的证明。

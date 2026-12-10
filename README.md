@@ -31,7 +31,7 @@ AstroController/
 ├── deliveries/                # 冻结交付件（本地未追踪二进制；仅跟踪 INDEX.json）
 ├── reports/                   # 交接报告、独立审查与实机记录
 ├── archive/                   # 已结束轮次的归档文档（非现行，不据此开工）
-└── .github/workflows/ci.yml   # 按路径过滤的 macOS + Linux 并行矩阵 CI（300 秒预算门）
+└── .github/workflows/ci.yml   # 单任务全仓编译与边界检查 CI（macOS）
 ```
 
 ## 常用命令
