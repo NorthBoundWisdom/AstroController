@@ -55,5 +55,5 @@ class OffscreenAcceptanceTests(unittest.TestCase):
             self.assertNotIn(forbidden, helper + driver)
 
     def test_desktop_acceptance_scripts_are_not_ci_steps(self):
-        for file in (ROOT / ".github/workflows").glob("*.yml"):
+        for file in (ROOT.parents[1] / ".github/workflows").glob("*.yml"):
             self.assertNotIn("run_offscreen_acceptance.py", file.read_text())

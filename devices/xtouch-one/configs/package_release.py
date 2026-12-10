@@ -53,7 +53,7 @@ def package(architecture):
     if final.exists() or final.is_symlink():
         raise FileExistsError(f"Package already exists: {final}")
 
-    sys.path.insert(0, str(ROOT / "build/dependencies/ControlSurfaceKit/tools"))
+    sys.path.insert(0, str(ROOT.parents[1] / "packages/ControlSurfaceKit/tools"))
     from delivery_support import copy_files, hash_files, inventory
 
     with tempfile.TemporaryDirectory(prefix=".xtouch-one-", dir=deliveries) as temporary:
@@ -100,8 +100,8 @@ def package(architecture):
             "startup_architectures": startup_architectures,
             "toolchain": text("swift", "--version"),
             "dependencies": {
-                name: json.loads((ROOT / "configs" / f"{name}.lock.json").read_text())["revision"]
-                for name in ("control_surface_kit", "surface_plugins")
+                "control_surface_kit": revision,
+                "surface_plugins": revision,
             },
             "files": inventory(product),
         }

@@ -6,19 +6,23 @@ import os
 import plistlib
 import subprocess
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+MONOREPO_CONFIGS = Path(__file__).resolve().parents[4] / "configs"
+if str(MONOREPO_CONFIGS) not in sys.path:
+    sys.path.insert(0, str(MONOREPO_CONFIGS))
 
 from configs.app_build import load_app_build_settings
 from configs.build_environment import ensure_local_build_environment, load_build_environment
 from configs.ci_release import release_version, validate_assets
 from configs import macos_workflow, setup_local_project, source_root_workflow
-from configs._vendor.freecm.errors import RepoCommandManifestError
-from configs._vendor.freecm.repo_commands import validate_repo_command_manifest
-from configs.surface_plugins_dependency import DependencyError
-
-REPO_ROOT = Path(__file__).resolve().parents[2]
+from configs.setup_local_project import DependencyError
+from _vendor.freecm.errors import RepoCommandManifestError
+from _vendor.freecm.repo_commands import validate_repo_command_manifest
 
 
 class BuildConfigurationTests(unittest.TestCase):
@@ -64,24 +68,15 @@ class BuildConfigurationTests(unittest.TestCase):
             patch.object(setup_local_project, "ensure_kit_dependency") as kit_dependency,
             patch.object(setup_local_project.subprocess, "run") as command,
         ):
-            dependency.return_value = self.root / "build/seed/SurfacePlugins"
+            dependency.return_value = self.root / "packages/SurfacePlugins"
             self.assertEqual(setup_local_project.main(), 0)
             dependency.assert_called_once_with(self.root)
             kit_dependency.assert_called_once_with(self.root)
             command.assert_any_call(
-                [
-                    "swift",
-                    "build",
-                    "--package-path",
-                    str(dependency.return_value),
-                    "--build-path",
-                    str(self.root / "build/seed-build/SurfacePlugins"),
-                ],
+                ["swift", "package", "dump-package"],
                 cwd=self.root,
                 check=True,
-            )
-            command.assert_any_call(
-                ["git", "config", "--local", "core.hooksPath", "configs/githooks"], cwd=self.root, check=True
+                stdout=subprocess.DEVNULL,
             )
         self.assertEqual(local.read_text(), original)
         self.assertGreater(marker.stat().st_mtime, 1)
@@ -421,13 +416,12 @@ class ReleaseIntegrityTests(unittest.TestCase):
 
 
 class PluginAndCleanupTests(unittest.TestCase):
-    def test_plugin_readiness_tracks_locked_seed_and_build_product(self):
+    def test_plugin_readiness_tracks_monorepo_config_and_marker(self):
         document = json.loads((REPO_ROOT / "configs/freecm.commands.jsonc").read_text())
         readiness = document["commands"]["config"][0]["readiness"]
-        self.assertIn("configs/surface_plugins.lock.json", readiness["inputs"])
-        self.assertIn("configs/surface_plugins_dependency.py", readiness["inputs"])
-        self.assertIn("build/seed/SurfacePlugins/Package.swift", readiness["outputs"])
-        self.assertIn("build/seed-build/SurfacePlugins/debug", readiness["outputs"])
+        self.assertIn("Package.swift", readiness["inputs"])
+        self.assertIn("configs/setup_local_project.py", readiness["inputs"])
+        self.assertIn("build/configured.json", readiness["outputs"])
 
     def test_plugin_manifest_validates_without_freecm_checkout(self):
         self.assertFalse((REPO_ROOT / "FreeCM").exists())

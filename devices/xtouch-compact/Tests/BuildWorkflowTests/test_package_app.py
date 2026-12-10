@@ -100,16 +100,6 @@ class AppPackageTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     workflow.swift_executable("debug", "universal", folder.parent)
 
-    def test_parallel_package_waits_for_both_slice_artifacts_and_preserves_all_smokes(self):
-        text = (workflow.REPO_ROOT / ".github/workflows/package.yml").read_text()
-        self.assertIn("SLICE_ARCH: arm64", text)
-        self.assertIn("SLICE_ARCH: x86_64", text)
-        self.assertIn("needs: compile-intel", text)
-        self.assertIn("--prebuilt-slices build/native-slices", text)
-        self.assertLess(text.index("Save compiled release slice"), text.index("Stage exact-commit slice"))
-        self.assertIn("os: [macos-26, macos-26-intel]", text)
-        self.assertIn("if len(assets) != 2:", text)
-
     def test_release_payload_rejects_each_debug_acceptance_identifier(self):
         with tempfile.TemporaryDirectory() as temporary:
             binary = Path(temporary) / "app"
@@ -141,8 +131,7 @@ class AppPackageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / "configs").mkdir()
-            lock = "b" * 40
-            (root / "configs/surface_plugins.lock.json").write_text(json.dumps({"revision": lock}))
+            lock = "a" * 40
             asset = root / "build/package/test.zip"
             asset.parent.mkdir(parents=True)
             asset.write_bytes(b"asset")
@@ -211,21 +200,6 @@ class AppPackageTests(unittest.TestCase):
             self.assertIn("-readonly", calls[0])
             self.assertIn("-nobrowse", calls[0])
             self.assertEqual(calls[-1][:2], ["hdiutil", "detach"])
-
-    def test_package_workflow_requires_both_native_runners_and_clean_exact_commit(self):
-        text = (workflow.REPO_ROOT / ".github/workflows/package.yml").read_text()
-        for marker in (
-            "workflow_dispatch:",
-            "tags: ['v*']",
-            "package --architecture universal",
-            "macos-26",
-            "macos-26-intel",
-            "needs: compile-intel",
-            "GITHUB_SHA",
-            "expected_plugins_revision",
-            "require_clean=True",
-        ):
-            self.assertIn(marker, text)
 
     def test_final_payload_smoke_requires_explicit_no_window_evidence(self):
         valid = '{"type":"xtouch.native_startup","mode":"headless","hardwareAccessed":false,"windowCreated":false,"firstFramePresented":false}'

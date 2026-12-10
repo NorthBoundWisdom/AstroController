@@ -1,6 +1,6 @@
 # AstroController 工作区指导
 
-更新：2026-11-18（当前状态）。监督维护。[完整归档](reports/AGENTS_ARCHIVE_2026-11-13.md)非现行规则；索引省略的技术细则仍按归档同编号执行，历史排期/授权不延续，新决定优先。
+更新：2026-12-10（Monorepo 单仓化与 Phase 0 清理完成）。监督维护。[完整归档](reports/AGENTS_ARCHIVE_2026-11-13.md)非现行规则；索引省略的技术细则仍按归档同编号执行，历史排期/授权不延续，新决定优先。
 
 ## 目标与边界
 
@@ -8,40 +8,41 @@
 
 不变的边界：通用合同在供应方、业务映射在消费侧；来源显式区分simulation与hardware，模拟不冒充实体，远程不能注入实体输入、不能让机构运动；不连接真实执行器（真实底盘/机器人需执行端独立安全评审）。Pipe五子仓永久只读，仅其根ASTROCONTROLLER_{TODO,ISSUES,DEV_GUIDE}.md可写，不改PLAN/TODO/子仓文件/pin。Pipe根目录是文档仓库PipeRoot（公司GitLab flash/projects/PipeRoot，master；Mac与现场机robimpipe1共用一套历史，规则见其REPOSITORIES.md），由Pipe监督随轮提交推送；本工作区写其根文件后不在该仓库提交，除非用户当次要求。
 
-## 工作区
+## 工作区（Monorepo 单仓结构）
+
+当前仓库（`NorthBoundWisdom/AstroController`，分支 `main`）已将共享包与全部硬件宿主整合为单一 Monorepo，所有包和设备统一在 `configs/manifest.json` 注册，使用根目录 `.github/workflows/ci.yml` 的路径过滤矩阵与 `configs/check_boundaries.py` 架构护栏。
 
 |路径|内容/职责|
 |---|---|
-|SurfacePlugins/|共享合同、四业务插件及SDK；开发A|
-|BCR2000Dev/|BCR宿主、GUI与Provider；开发B|
-|XTouchCompactDev/|XTouch宿主与模拟器；开发C|
-|ControlSurfaceKit/|控制器内核（设备无关的公共层）；开发K；远端NorthBoundWisdom/ControlSurfaceKit，2026-11-16建仓，J轮起开发（D38）|
-|deliveries/|冻结交付；INDEX.json库存含历史阶段件|
-|prompts/|只放现行任务书；已结束各轮的任务书已移除，可从根仓库历史取回（见prompts/README.md）|
-|reports/|A/B/C/K 本轮追加交接、监督 REVIEW 及签收；轮末原样归档|
+|packages/SurfacePlugins/|共享业务合同、四业务插件、SDK 与场景 fixture（Foundation-only，支持 Linux）|
+|packages/ControlSurfaceKit/|确定性控制器内核（设备无关公共层，支持 Linux）|
+|packages/Console*|中层共享基础设施包（按 [REFACTOR_PROMPT.md](REFACTOR_PROMPT.md) 分阶段抽出）|
+|devices/bcr2000/|Behringer BCR2000 宿主、GUI 与 Provider|
+|devices/xtouch-compact/|Behringer X-Touch Compact 宿主、模拟器与硬件服务|
+|devices/xtouch-one/|Behringer X-Touch One 适配、面板与服务|
+|devices/faderport/|PreSonus FaderPort v2 适配、面板与服务|
+|configs/|统一注册表 `manifest.json`、工作流 `workflow.py`、边界守卫 `check_boundaries.py`、CI 选择器 `select_ci_targets.py` 与唯一一份 `_vendor/freecm/`|
+|deliveries/|冻结交付件（本地未追踪二进制）；仅跟踪 `INDEX.json` 库存|
+|prompts/|只放现行任务书|
+|reports/|交接报告、监督 REVIEW 及签收|
 |archive/|已结束各轮的计划、规格、记录；非现行，不据此开工|
 
-主工作区在`ethans-macbook-pro`的`~/Documents/AstroController`；另一台电脑（接BCR2000）有三个原有子仓与本文档仓库的拷贝（`ControlSurfaceKit`需要时另行克隆），用于本机开发、CI维护与BCR在场验证（D36）。文档以主工作区为准，另一台改完须同步回来。
+主工作区在 `ethans-macbook-pro` 的 `~/Documents/AstroController`。禁止读写/搬运 `/Users/ethan/Documents/` 下旧的独立检出。设计基线：`devices/bcr2000/TODO_DOMAIN_INTERFACES.md` 第 2 部分 3/4/7/8 节。
 
-子仓各用 `main`，不建分支/worktree。根仓库仅本地使用，规则见下节。禁止读写/搬运`/Users/ethan/Documents/`下两个同名旧宿主检出。子仓AGENTS有效：跨仓以本文、硬件/代码以子仓为准。设计基线：BCR2000Dev/TODO_DOMAIN_INTERFACES.md第2部分3/4/7/8节。
+## 单仓协作与依赖边界
 
-## 根仓库（仅本地）
-
-- 用途：给规则、计划、prompt、交接报告和工作区 FreeCM 接线留历史。**没有远端，不添加remote，不push，不打tag。** 分支只用init时的默认分支，不建分支/worktree。
-- 跟踪：根下`*.md`、`prompts/`、`reports/`、`deliveries/INDEX.json`、`.gitignore`，以及 `configs/freecm.commands.jsonc`、`configs/workspace_workflow.py`、`.vscode/extensions.json`。子仓各自拥有 `.git` 与远端，继续独立检出。`build/`、交付目录、其他编辑器本地文件和凭据继续忽略。
-- 根目录 FreeCM 仅编排本地 Config、Build、Run。各宿主的 Git 锁和构建入口继续由各宿主管理，适用 D2、D9。用法见 [FREECM.md](FREECM.md)。
-- 各子仓的提交、fetch、rebase、推送规则不变，与根仓库互不影响；在根目录执行的git命令不作用于子仓，操作子仓用`git -C <子仓>`或先进入该目录。
-- **禁止在根执行`git clean`（尤其带`-x`/`-X`/`-d`）、`git reset --hard`、`git checkout -- .`、`git stash -u`**：被忽略的子仓、`build/`证据和`deliveries/`只存在于磁盘，这些命令会删除或覆盖它们。不用`git add -f`把被忽略内容加进来。
-- 提交：由监督在一轮结束、裁定或规则变更后提交，Conventional Commit，前缀用`docs:`（规则/计划/架构）、`chore:`（忽略规则、整理）。开发窗口与subagent只按原规则追加`reports/`和改自己的子仓，**不在根仓库提交**；监督提交前用`git status`和`git diff`确认内容。
-- `reports/A.md`、`B.md`、`C.md`、`K.md`、`REVIEW.md` 在一轮内只追加，轮末整份原样移入 `archive/reports/<轮次>/`，新同名入口用标题和归档链接开始。`P_REVIEW.md` 继续只追加。归档保留原字节；不重写、不 amend 已有提交。
+- **单一仓库与统一构建**：所有 `devices/*` 直接通过相对路径（`../../packages/...`）引用同仓 `packages/`，不再使用跨仓 `*.lock.json`、Git 拉锁脚本或嵌套 `.github/workflows/`。
+- **架构红线自动化检查**：每次提交前须通过 `python3 -B configs/check_boundaries.py` 与 `python3 -B configs/workflow.py check <受影响目标>`；严禁设备间互依、严禁 `packages/` 反向依赖 `devices/`、严禁残留锁文件与重复 `_vendor/freecm/`。
+- **根目录 FreeCM**：`configs/freecm.commands.jsonc` 与各设备 `configs/freecm.commands.jsonc` 共用根目录唯一一份 `configs/_vendor/freecm/`。用法见 [FREECM.md](FREECM.md)。
+- **禁止破坏未追踪产物**：禁止在根执行 `git clean -fdx`、`git reset --hard`、`git checkout -- .`、`git stash -u` 等会删除 `deliveries/` 或 `references/` 的破坏性命令；不修改 `deliveries/` 中已冻结的交付件目录与 `references/`。
+- **推送与 CI**：`main` 分支采用 Conventional Commit 单步小提交，推送后须用 `gh` 核对精确 SHA 的 `Monorepo Checks` 结果；300 秒仍是每目标的 CI 质量门（超时按结构问题处理并如实记录，例外仍按 D41）。tag/Release 仍须用户当次决定；`main` 推送非发布。
 - 提交前确认不含凭据、token、绝对路径以外的个人信息；发现已提交的敏感内容时停下报告，不自行改写历史。
 
 ## 现行规则
 
-- 各管负责仓库；合同请求经交接→监督裁定→A实现，宿主不复制绕过。每任务Conventional Commit；reports/A/B/C.md只追加SHA/范围/检查/未验证/行为变化/遗留。
-- 用户 2026-11-18 指定全部 subagent 使用 `gpt-6.2-sol`、`medium`。新建与接替代理均显式采用该配置；旧模型代理停止后不再续用，已有工作区进度与验证证据继续保留。
-- 开工/提交前status+fetch；不覆盖/stash/reset他人改动。硬件并推同远端：落后仅ff-only，分叉仅rebase自己未推提交，保硬件语义/不明停报，rebase后全测；不merge/改写已推历史/force。
-- 推送：`main`推送与锁变更已获用户常设许可（D36），当次prompt写明“不推送”的以prompt为准。顺序固定：共享库（SurfacePlugins）先推并CI通过→控制器内核（ControlSurfaceKit）→宿主升锁→宿主推送；宿主的锁不得指向远端取不到的提交。tag/Release仍须用户当次决定；main推送非发布。受管build依赖非开发克隆。自仓检查并记录，推后gh核对精确SHA的CI，不刷绿/删放宽断言/虚报实体资格。300 秒仍是每次推送的整套 CI 质量门，排队和冷编译均计入，超时按结构问题处理且如实记录。按 D41，精确提交上的所有功能检查实际执行并成功、仅预算步骤失败时，允许切换和交付继续；独立证明仍按适用范围验收（D39、D40）。
+- 单仓直接通过 `packages/` 共享合同与基础设施；设备适配不复制绕过公共层，也不跨越边界互依。每任务 Conventional Commit。
+- 开工/提交前 `git status` + `git fetch`；不覆盖/stash/reset 他人改动；落后仅 `ff-only`，分叉仅 rebase 自己未推提交，不 merge/改写已推历史/force。
+- 推送后必须用 `gh` 核对精确 SHA 的 `Monorepo Checks`（macOS + Linux 矩阵），不刷绿、不删放宽断言、不虚报实体资格。300 秒仍是每次推送的质量门，排队与冷编译均计入（D41 例外继续有效）。
 - 不改设备预设/学习映射、硬件路径、host TODO/TODO_HISTORY/硬件验收文档；不改BCR Provider1.0工具名/错误语义与设计基线C03/C05状态。默认可选模拟器不启用，不自动召回电机。
 - 监督不写产品代码；读diff/交接/status/log，按基线8节审中性/一致/兼容/断言，追加REVIEW/转责任窗口/更新规则。默认不全测，必要验证用独立build-path。
 - 每轮证据不超过 5GB；只留命令、数量、哈希、差异清单和关键日志。签收后不保留超过 100MB 的原始 trace，保留其哈希、计数和必要摘要；不删除尚未签收或他人的证据。构建缓存与变异体构建用完清理，不重造已退役的证明。
@@ -92,7 +93,7 @@
 
 ## 当前状态
 
-现状和后续计划见 [TODO.md](TODO.md)。W 轮已结，见 [监督汇总](archive/reports/W/REVIEW.md) 与 [独立总审](reports/W_AUDIT.md)。BCR MCP 启动探测已修复，BCR 合并队列和 Compact 三类非电机显示生成缓存已采用内核，并退役各自本轮签收的影子。两宿主已采用 Kit 的构建期打包工具。两份 W 软件交付见 [库存](deliveries/INDEX.json)，Pipe 继续固定 F 件。300 秒质量门与验收例外按 D41；BCR 首次新锁的冷构建超预算留债。联合实机验收仍由用户另行安排。
+现状和后续计划见 [TODO.md](TODO.md) 与 [REFACTOR_PROMPT.md](REFACTOR_PROMPT.md)。仓库已完成单仓化并进入分阶段重构：Phase 0 已清零多仓锁文件、拉锁脚本、嵌套 workflow 与重复 `_vendor/freecm/`，并在 CI 中接入 `configs/check_boundaries.py`。Pipe 继续固定 F 件；联合实机验收仍由用户另行安排。
 
 ## 文档地图
 

@@ -310,11 +310,11 @@ private func runSharedFixture(_ fixtureName: String, report reportName: String, 
         initial.removeAll()
     }
     let hash = try commandOutput(["python3", "-c", "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())", fixture.path], root: root)
-    let sharedLock = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: root.appendingPathComponent("configs/surface_plugins.lock.json")))
+    let hostRevision = try commandOutput(["git", "rev-parse", "HEAD"], root: root)
     let report: JSONValue = try .object(["fixture": #require(document.value(for: "scenario_id")), "fixture_sha256": .string(hash), "source": .string("simulation"),
-                                         "host_revision": .string(commandOutput(["git", "rev-parse", "HEAD"], root: root)),
+                                         "host_revision": .string(hostRevision),
                                          "host_dirty": .bool(!commandOutput(["git", "status", "--porcelain"], root: root).isEmpty),
-                                         "shared_revision": #require(sharedLock.value(for: "revision")), "profile_id": .string(CompactSurfaceSimulator.profileID),
+                                         "shared_revision": .string(hostRevision), "profile_id": .string(CompactSurfaceSimulator.profileID),
                                          "profile_version": .string(CompactSurfaceSimulator.profileVersion), "contract_version": .string(ControlDiscovery.contractVersion),
                                          "mapping_revision": .string(CompactSurfaceSimulator.profile(configuration: CompactSurfaceSimulator.demonstrationConfiguration).mappingRevision), "scenario_mappings": .object(scenarioMappings), "roles": .encoded(roles), "scope": .string("inprocess_real_mock_session"),
                                          "steps": .array(results), "pass": .bool(results.allSatisfy { $0.value(for: "status") == .string("pass") })])

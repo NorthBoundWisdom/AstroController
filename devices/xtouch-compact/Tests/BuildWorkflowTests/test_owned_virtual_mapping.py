@@ -14,7 +14,7 @@ class OwnedMappingTests(unittest.TestCase):
     def fixture(self):
         template = json.loads(
             (
-                ROOT / "build/dependencies/SurfacePlugins/clients/python/surface_panel_demo/mappings/compact.json"
+                ROOT.parents[1] / "packages/SurfacePlugins/clients/python/surface_panel_demo/mappings/compact.json"
             ).read_text()
         )
         targets = next(p["targets"] for p in template["profiles"] if p["source"] == "hardware")

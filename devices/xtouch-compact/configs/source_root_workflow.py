@@ -51,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
         clean_build(dry_run=args.dry_run)
         return 0
     if args.initlock:
-        print("SurfacePlugins revision is pinned in configs/surface_plugins.lock.json.")
+        print("Shared packages are tracked in-tree under packages/ in the AstroController monorepo.")
         return 0
     return setup_main()
 

@@ -19,13 +19,22 @@ import time
 from xml.etree import ElementTree
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+MONOREPO_ROOT = Path(__file__).resolve().parents[3]
+for p in (str(REPO_ROOT), str(MONOREPO_ROOT / "configs")):
+    if p not in sys.path:
+        sys.path.insert(0, p)
 
 from configs.app_build import load_app_build_settings  # noqa: E402
 from configs.build_environment import use_build_environment  # noqa: E402
-from configs.surface_plugins_dependency import ensure_dependency  # noqa: E402
-from configs.control_surface_kit_dependency import ensure_dependency as ensure_kit_dependency  # noqa: E402
+from monorepo_packages import control_surface_kit_path, surface_plugins_path  # noqa: E402
+
+
+def ensure_dependency(_root: Path = REPO_ROOT, **_kwargs) -> Path:
+    return surface_plugins_path(root=MONOREPO_ROOT)
+
+
+def ensure_kit_dependency(_root: Path = REPO_ROOT, **_kwargs) -> Path:
+    return control_surface_kit_path(root=MONOREPO_ROOT)
 
 BUILD_ROOT = REPO_ROOT / "build"
 SWIFTPM_BUILD_ROOT = BUILD_ROOT / "swiftpm"
@@ -254,9 +263,9 @@ def source_metadata() -> dict:
 
 
 def locked_plugin_revision() -> str:
-    revision = json.loads((REPO_ROOT / "configs/surface_plugins.lock.json").read_text())["revision"]
+    revision = _run(["git", "rev-parse", "HEAD"], capture=True)
     if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
-        raise ValueError("Invalid locked SurfacePlugins revision")
+        raise ValueError("Invalid monorepo SurfacePlugins revision")
     return revision
 
 

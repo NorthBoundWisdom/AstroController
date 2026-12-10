@@ -14,10 +14,7 @@
         "readiness": {
           "inputs": [
             "Package.swift", "configs/setup_local_project.py", "configs/workflow.py",
-            "configs/managed_git_dependency.py", "configs/control_surface_kit_dependency.py",
-            "configs/control_surface_kit.lock.json", "configs/surface_plugins_dependency.py",
-            "configs/surface_plugins.lock.json", "configs/validate_repo_commands.py",
-            "configs/_vendor/freecm/repo_commands.py", "configs/_vendor/freecm/jsonc.py"
+            "configs/validate_repo_commands.py"
           ],
           "outputs": ["build/configured.json"]
         }
@@ -34,10 +31,7 @@
         "readiness": {
           "inputs": [
             "Package.swift", "configs/setup_local_project.py", "configs/workflow.py",
-            "configs/managed_git_dependency.py", "configs/control_surface_kit_dependency.py",
-            "configs/control_surface_kit.lock.json", "configs/surface_plugins_dependency.py",
-            "configs/surface_plugins.lock.json", "configs/validate_repo_commands.py",
-            "configs/_vendor/freecm/repo_commands.py", "configs/_vendor/freecm/jsonc.py"
+            "configs/validate_repo_commands.py"
           ],
           "outputs": ["build/configured.json"]
         }

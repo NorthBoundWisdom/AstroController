@@ -10,11 +10,13 @@ from collections.abc import Sequence
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+MONOREPO_CONFIGS = Path(__file__).resolve().parents[3] / "configs"
+for p in (str(REPO_ROOT), str(MONOREPO_CONFIGS)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
 
-from configs._vendor.freecm.errors import RepoCommandManifestError
-from configs._vendor.freecm.repo_commands import validate_repo_command_manifest
+from _vendor.freecm.errors import RepoCommandManifestError  # noqa: E402
+from _vendor.freecm.repo_commands import validate_repo_command_manifest  # noqa: E402
 
 
 def main(argv: Sequence[str] | None = None) -> int:

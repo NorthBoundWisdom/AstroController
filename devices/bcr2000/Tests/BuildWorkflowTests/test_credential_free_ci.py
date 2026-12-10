@@ -29,14 +29,12 @@ class CredentialFreeCITests(unittest.TestCase):
         self.assertEqual(commands[0][commands[0].index("--sign") + 1], "-")
 
     def test_both_workflows_have_no_configured_credential_access(self):
-        root = Path(__file__).resolve().parents[2]
-        for filename in ("ci.yml", "release.yml"):
-            workflow = (root / ".github/workflows" / filename).read_text()
-            with self.subTest(workflow=filename):
-                self.assertNotIn("secrets.", workflow)
-                self.assertNotIn("ci_signing.py", workflow)
-                self.assertNotIn("driverkit_release.py", workflow)
-                self.assertNotIn("vars.BCR_RELEASE_DISTRIBUTION", workflow)
+        monorepo_root = Path(__file__).resolve().parents[4]
+        workflow = (monorepo_root / ".github/workflows/ci.yml").read_text()
+        self.assertNotIn("secrets.", workflow)
+        self.assertNotIn("ci_signing.py", workflow)
+        self.assertNotIn("driverkit_release.py", workflow)
+        self.assertNotIn("vars.BCR_RELEASE_DISTRIBUTION", workflow)
 
     def test_ad_hoc_release_notes_do_not_claim_signed_driver_is_included(self):
         with tempfile.TemporaryDirectory() as directory:

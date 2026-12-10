@@ -19,7 +19,7 @@ def main():
     parser.add_argument("--configuration", type=Path, default=ROOT / "examples/simulation/chassis-controls.json")
     parser.add_argument("--roles", type=Path, default=ROOT / "examples/simulation/integrations/pipe/chassis-roles.json")
     parser.add_argument("--pipe-root", type=Path, default=Path.home() / "Documents/RobimPipe/robimweld_pipe")
-    parser.add_argument("--sdk", type=Path, default=ROOT / "build/seed/SurfacePlugins/clients/python")
+    parser.add_argument("--sdk", type=Path, default=ROOT.parents[1] / "packages/SurfacePlugins/clients/python")
     args = parser.parse_args()
     driver = args.pipe_root / "drivers/bcr_provider"
     if not (driver / "pipe_bcr_provider/surface_sim/roles.py").is_file():

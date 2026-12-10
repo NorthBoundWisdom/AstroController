@@ -4,14 +4,20 @@ import contextlib
 import io
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+ROOT = Path(__file__).resolve().parents[2]
+MONOREPO_CONFIGS = Path(__file__).resolve().parents[4] / "configs"
+if str(MONOREPO_CONFIGS) not in sys.path:
+    sys.path.insert(0, str(MONOREPO_CONFIGS))
+
 from configs import check_swift_toolchain, macos_workflow, setup_local_project, source_root_workflow
-from configs._vendor.freecm.errors import RepoCommandManifestError
-from configs._vendor.freecm.repo_commands import (
+from _vendor.freecm.errors import RepoCommandManifestError
+from _vendor.freecm.repo_commands import (
     validate_repo_command_manifest,
     validate_repo_command_manifest_text,
 )
@@ -21,8 +27,6 @@ from configs.build_environment import (
 )
 from configs.build_paths import build_path
 from tools import capture_readme_screenshots
-
-ROOT = Path(__file__).resolve().parents[2]
 
 
 class WorkflowTests(unittest.TestCase):

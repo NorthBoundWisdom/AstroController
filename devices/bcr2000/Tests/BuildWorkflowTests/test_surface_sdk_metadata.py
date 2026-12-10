@@ -20,7 +20,7 @@ NEW_REVISION = "5ffbac79699505a76298172e8e6f28f7de3df88b"
 
 class SurfaceSDKMetadataTests(unittest.TestCase):
     def current_zip(self, root):
-        shared = ROOT / "build/seed/SurfacePlugins/clients/python"
+        shared = ROOT.parents[1] / "packages/SurfacePlugins/clients/python"
         output = root / "surface-control-sdk-1.5.0.zip"
         with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             for package in (

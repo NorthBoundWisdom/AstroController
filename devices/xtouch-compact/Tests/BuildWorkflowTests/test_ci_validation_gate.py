@@ -185,67 +185,10 @@ class ValidationGateTests(unittest.TestCase):
             ci_validation_gate.main([])
         network.assert_not_called()
 
-    def test_workflow_moves_complete_validation_and_gates_before_every_native_execution(self):
-        text = (ROOT / ".github/workflows/ci.yml").read_text()
-        preflight = text.split("  preflight-macos:", 1)[1].split("  workflow-unit-macos:", 1)[0]
-        unit = text.split("  workflow-unit-macos:", 1)[1].split("  app-macos:", 1)[0]
-        app = text.split("  app-macos:", 1)[1]
-        self.assertNotIn("needs:", app)
-        proof = (ROOT / ".github/workflows/full-proof.yml").read_text()
-        self.assertIn("runs-on: macos-26-intel\n", proof)
-        self.assertIn("DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer", proof)
-        for block, runner in [(preflight, "macos-26-intel"), (unit, "macos-26"), (app, "macos-26")]:
-            self.assertIn(f"runs-on: {runner}\n", block)
-            self.assertIn("DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer", block)
-            self.assertIn("ref: ${{ github.sha }}", block)
-            self.assertIn("dependencies-${{ runner.os }}-${{ runner.arch }}-", block)
-        self.assertIn("python3 configs/ci_preflight_parallel.py", preflight)
-        self.assertIn("python3 configs/check_host_layers.py", preflight)
-        self.assertNotIn("--suite workflow", preflight)
-        self.assertNotIn("path: build/swiftpm", preflight)
-        self.assertIn("python3 configs/setup_local_project.py", unit)
-        self.assertIn("python3 -B configs/run_python_workflow_tests.py --suite workflow", unit)
-        self.assertNotIn("continue-on-error:", unit)
-        self.assertNotIn("if:", unit.split("    steps:", 1)[0])
-        self.assertIn("uses: actions/cache/restore@", unit)
-        self.assertNotIn("uses: actions/cache@", unit)
-        self.assertNotIn("actions/cache/save@", unit)
-        self.assertNotIn("brew install", unit)
-        self.assertNotIn("--suite workflow", app)
-        self.assertIn("python3 configs/setup_local_project.py", app)
-        self.assertNotIn("brew install", app)
-        native_cache = "swiftpm-${{ runner.os }}-${{ runner.arch }}-${{ env.SWIFT_ID }}-"
-        self.assertEqual(app.count("key: " + native_cache + "${{ github.sha }}"), 2)
-        self.assertIn("restore-keys: " + native_cache + "\n", app)
-        self.assertNotIn("swiftpm-${{ runner.os }}-${{ env.SWIFT_ID }}-", app)
-        gate = app.index("python3 configs/ci_validation_gate.py --producer preflight-macos")
-        self.assertLess(app.index("swift build --build-path build/swiftpm --build-tests"), gate)
-        products = app.index("name: Verify every executable was linked by the test build")
-        self.assertLess(products, gate)
-        for product in ("XTouchCompactApp", "XTouchSurfaceHardware", "XTouchSurfaceSimulator", "XTouchRemoteMIDI"):
-            self.assertIn(product, app[products:gate])
-        self.assertIn('test -x "build/swiftpm/debug/$product"', app[products:gate])
-        self.assertEqual(
-            app.count("run: swift build --build-path build/swiftpm --build-tests --manifest-cache local\n"), 1
-        )
-        for command in [
-            "swift test --build-path build/swiftpm --skip-build",
-            "--pattern test_hardware_service.py",
-            "--pattern test_hardware_offline_diagnostics.py",
-            "--pattern test_owned_virtual_rehearsal.py",
-            "python3 configs/macos_workflow.py build",
-            "--startup-smoke",
-        ]:
-            self.assertGreater(app.index(command), gate)
-        self.assertIn("Exercise owned virtual transport (Debug; no physical endpoint discovery)", app)
-        self.assertIn("XTOUCH_OWNED_REPORT_ROOT: build/ci-verification/owned-rehearsal", app)
-        self.assertIn("build/ci-verification/owned-rehearsal/", app)
-        native = app[app.index("Require exact validation success before native execution") :]
-        self.assertNotIn("continue-on-error:", native)
-        before_artifacts = native.split("# Release ZIP/DMG", 1)[0]
-        self.assertNotIn("if: always()", before_artifacts)
+    def test_monorepo_ci_selects_xtouch_compact(self):
+        text = (ROOT.parents[1] / ".github/workflows/ci.yml").read_text()
+        self.assertIn("select_ci_targets.py", text)
         self.assertIn("actions: read", text)
-        self.assertEqual(text.count("--post-reserve-seconds 20"), 4)
 
     def test_unit_success_never_substitutes_for_preflight_failure(self):
         jobs = [

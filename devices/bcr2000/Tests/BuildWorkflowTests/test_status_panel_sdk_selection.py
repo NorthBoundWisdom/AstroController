@@ -22,7 +22,7 @@ class StatusPanelSDKSelectionTests(unittest.TestCase):
         if version == "1.4.0":
             shutil.copy2(OLD, sdk)
         else:
-            shared = ROOT / "build/seed/SurfacePlugins/clients/python"
+            shared = ROOT.parents[1] / "packages/SurfacePlugins/clients/python"
             with zipfile.ZipFile(sdk, "w") as archive:
                 for package in (
                     "surface_control",
