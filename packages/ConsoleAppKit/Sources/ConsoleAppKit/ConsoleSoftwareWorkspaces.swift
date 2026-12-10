@@ -1,19 +1,23 @@
 #if os(macOS)
 import AgentPlugin
-import FaderPortPanel
+import ConsoleWorkspace
+import ExampleParameterSets
+import RobotPlugin
 import SurfacePluginContracts
 import SwiftUI
 import UniformTypeIdentifiers
 
-struct ParametersWorkspace: View {
-    let model: AppModel
+public struct ConsoleParametersWorkspace<Host: ConsoleAppHost>: View {
+    public let model: Host
     @State private var parameter: ParameterDraft?
     @State private var binding: BindingDraft?
     @State private var macro: MacroDraft?
     @State private var prepareRemoval: ParameterID?
     @State private var macroRemoval: String?
 
-    var body: some View {
+    public init(model: Host) { self.model = model }
+
+    public var body: some View {
         OverflowScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
@@ -35,7 +39,7 @@ struct ParametersWorkspace: View {
                     HStack {
                         Text(name)
                         Spacer()
-                        Button("运行") { model.editWorkspace { try $0.runProgram(named: name) } }
+                        Button("运行") { model.editWorkspace(feedback: true) { try $0.runProgram(named: name) } }
                         Button("编辑") {
                             macro = MacroDraft(
                                 originalName: name, name: name,
@@ -50,12 +54,12 @@ struct ParametersWorkspace: View {
             ParameterEditor(draft: editor) { definition in
                 var configuration = model.workspace.configuration
                 if let index = configuration.parameters.firstIndex(where: { $0.id == definition.id }) {
-                    if editor.existing == nil { throw FaderPortWorkspaceError.duplicateParameter }
+                    if editor.existing == nil { throw ConsoleWorkspaceError.duplicateParameter }
                     configuration.parameters[index] = definition
                 } else {
                     configuration.parameters.append(definition)
                 }
-                try configuration.validate()
+                try configuration.validate(against: model.workspace.profile)
                 model.applyConfiguration(configuration, preserveValues: true)
             }
         }
@@ -65,9 +69,7 @@ struct ParametersWorkspace: View {
             "删除参数？",
             isPresented: Binding(
                 get: { prepareRemoval != nil },
-                set: {
-                    if !$0 { prepareRemoval = nil }
-                }), presenting: prepareRemoval
+                set: { if !$0 { prepareRemoval = nil } }), presenting: prepareRemoval
         ) { id in
             Button("删除参数", role: .destructive) { removeParameter(id) }
             Button("取消", role: .cancel) {}
@@ -78,12 +80,10 @@ struct ParametersWorkspace: View {
             "删除宏？",
             isPresented: Binding(
                 get: { macroRemoval != nil },
-                set: {
-                    if !$0 { macroRemoval = nil }
-                }), presenting: macroRemoval
+                set: { if !$0 { macroRemoval = nil } }), presenting: macroRemoval
         ) { name in
             Button("删除宏", role: .destructive) {
-                model.editWorkspace { workspace in
+                model.editWorkspace(feedback: false) { workspace in
                     var configuration = workspace.configuration
                     configuration.programs.removeValue(forKey: name)
                     try workspace.apply(configuration, preserveValues: true)
@@ -118,7 +118,7 @@ struct ParametersWorkspace: View {
                     isOn: Binding(
                         get: { current == definition.maximum },
                         set: { active in
-                            model.editWorkspace {
+                            model.editWorkspace(feedback: true) {
                                 try $0.set(definition.id, to: active ? definition.maximum : definition.minimum)
                             }
                         }))
@@ -127,7 +127,7 @@ struct ParametersWorkspace: View {
                     value: Binding(
                         get: { model.workspace.values[definition.id] ?? definition.defaultValue },
                         set: { value in
-                            model.editWorkspace { try $0.set(definition.id, to: value) }
+                            model.editWorkspace(feedback: true) { try $0.set(definition.id, to: value) }
                         }), in: definition.minimum...definition.maximum
                 )
                 .accessibilityIdentifier("parameters.slider.\(definition.id.rawValue)")
@@ -142,7 +142,7 @@ struct ParametersWorkspace: View {
     }
 
     private func removeParameter(_ id: ParameterID) {
-        model.editWorkspace { workspace in
+        model.editWorkspace(feedback: false) { workspace in
             var configuration = workspace.configuration
             configuration.parameters.removeAll { $0.id == id }
             for name in Array(configuration.scenes.keys) { configuration.scenes[name]?.removeValue(forKey: id) }
@@ -184,7 +184,7 @@ private struct ParameterDraft: Identifiable {
     func build() throws -> ParameterDefinition {
         guard let min = Double(minimum), let max = Double(maximum), let value = Double(initial),
             step.isEmpty || Double(step) != nil
-        else { throw FaderPortWorkspaceError.invalidProgram }
+        else { throw ConsoleWorkspaceError.invalidProgram }
         return try ParameterDefinition(
             id: existing ?? ParameterID(rawValue: id.uuidString.lowercased()),
             nameKey: name, group: group, unit: unit, minimum: min, maximum: max,
@@ -250,23 +250,23 @@ private struct ActionDraft {
     var target = ""
     var value = "1"
 
-    func build() throws -> FaderPortParameterAction {
+    func build() throws -> ConsoleParameterAction {
         let id = ParameterID(rawValue: target)
         switch kind {
         case .toggle: return .toggle(id)
         case .resetGroup: return .resetGroup(target)
         case .set, .step:
-            guard let number = Double(value) else { throw FaderPortWorkspaceError.invalidProgram }
+            guard let number = Double(value) else { throw ConsoleWorkspaceError.invalidProgram }
             return kind == .set ? .set(id, number) : .step(id, number)
         case .cycle:
             let parts = value.split(separator: ",", omittingEmptySubsequences: false)
             let values = parts.compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
-            guard values.count == parts.count else { throw FaderPortWorkspaceError.invalidProgram }
+            guard values.count == parts.count else { throw ConsoleWorkspaceError.invalidProgram }
             return .cycle(id, values)
         }
     }
 
-    static func label(_ action: FaderPortParameterAction, in configuration: FaderPortConfiguration) -> String {
+    static func label(_ action: ConsoleParameterAction, in configuration: ConsoleConfiguration) -> String {
         func name(_ id: ParameterID) -> String {
             configuration.parameters.first { $0.id == id }?.nameKey ?? id.rawValue
         }
@@ -281,7 +281,7 @@ private struct ActionDraft {
 }
 
 private struct ActionFields: View {
-    let configuration: FaderPortConfiguration
+    let configuration: ConsoleConfiguration
     @Binding var draft: ActionDraft
 
     var body: some View {
@@ -316,28 +316,29 @@ private struct BindingDraft: Identifiable {
     var agent = 1
     var action = ActionDraft()
     var label = ""
-    var color: FaderPortControlColor?
+    var color: ConsoleControlColor?
 }
 
-private struct AssignmentEditor: View {
+private struct AssignmentEditor<Host: ConsoleAppHost>: View {
     @Environment(\.dismiss) private var dismiss
-    let model: AppModel
+    let model: Host
     @State var draft: BindingDraft
     @State private var error: String?
-    private var valueControl: Bool { FaderPortConfiguration.valueControls.contains(draft.control) }
-    private var configuration: FaderPortConfiguration { model.workspace.configuration }
+    private var profile: ConsoleWorkspaceProfile { model.workspace.profile }
+    private var valueControl: Bool { profile.valueControls.contains(draft.control) }
+    private var configuration: ConsoleConfiguration { model.workspace.configuration }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Form {
                 Picker("控件", selection: $draft.control) {
-                    ForEach(FaderPortConfiguration.controls, id: \.self) { Text(controlName($0)).tag($0) }
+                    ForEach(profile.controls, id: \.self) { Text(model.controlDisplayName($0)).tag($0) }
                 }
                 .onChange(of: draft.control, initial: true) { _, _ in populate() }
                 TextField("控件别名，可留空", text: $draft.label)
                 Picker("标签颜色", selection: $draft.color) {
-                    Text("无").tag(FaderPortControlColor?.none)
-                    ForEach(FaderPortControlColor.allCases, id: \.self) { color in
+                    Text("无").tag(ConsoleControlColor?.none)
+                    ForEach(ConsoleControlColor.allCases, id: \.self) { color in
                         Label(color.title, systemImage: "circle.fill").foregroundStyle(color.color).tag(Optional(color))
                     }
                 }
@@ -424,8 +425,9 @@ private struct AssignmentEditor: View {
             next.labels[draft.control] =
                 name.isEmpty && draft.color == nil
                 ? nil
-                : FaderPortControlLabel(name: name.isEmpty ? controlName(draft.control) : name, color: draft.color)
-            try next.validate()
+                : ConsoleControlLabel(
+                    name: name.isEmpty ? model.controlDisplayName(draft.control) : name, color: draft.color)
+            try next.validate(against: profile)
             model.applyConfiguration(next, preserveValues: true)
             dismiss()
         } catch { self.error = error.localizedDescription }
@@ -436,16 +438,16 @@ private struct MacroDraft: Identifiable {
     let id = UUID()
     var originalName: String?
     var name = ""
-    var actions: [FaderPortParameterAction] = []
+    var actions: [ConsoleParameterAction] = []
 }
 
-private struct MacroEditor: View {
+private struct MacroEditor<Host: ConsoleAppHost>: View {
     @Environment(\.dismiss) private var dismiss
-    let model: AppModel
+    let model: Host
     @State var draft: MacroDraft
     @State private var action = ActionDraft()
     @State private var error: String?
-    private var configuration: FaderPortConfiguration { model.workspace.configuration }
+    private var configuration: ConsoleConfiguration { model.workspace.configuration }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -506,23 +508,25 @@ private struct MacroEditor: View {
                 next.bindings = next.bindings.mapValues { $0 == .program(old) ? .program(name) : $0 }
             }
             next.programs[name] = draft.actions
-            try next.validate()
+            try next.validate(against: model.workspace.profile)
             model.applyConfiguration(next, preserveValues: true)
             dismiss()
         } catch { self.error = error.localizedDescription }
     }
 }
 
-struct OrganizeWorkspace: View {
-    @Bindable var model: AppModel
+public struct ConsoleOrganizeWorkspace<Host: ConsoleAppHost>: View {
+    public let model: Host
     @State private var sceneName = ""
     @State private var configurationName = ""
     @State private var open = false
     @State private var export = false
-    @State private var imported: FaderPortConfiguration?
+    @State private var imported: ConsoleConfiguration?
     @State private var armPreview = false
     @State private var pending: Pending?
     @State private var error: String?
+
+    public init(model: Host) { self.model = model }
 
     private enum Pending: Identifiable {
         case scene(String), deleteScene(String), config(String), applyConfig(String), deleteConfig(String), initial,
@@ -557,14 +561,17 @@ struct OrganizeWorkspace: View {
         }
     }
 
-    var body: some View {
+    public var body: some View {
         OverflowScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Button("撤销") { model.editWorkspace { $0.undo() } }.disabled(!model.workspace.canUndo)
-                    Button("重做") { model.editWorkspace { $0.redo() } }.disabled(!model.workspace.canRedo)
+                    Button("撤销") { model.editWorkspace(feedback: true) { $0.undo() } }.disabled(!model.workspace.canUndo)
+                    Button("重做") { model.editWorkspace(feedback: true) { $0.redo() } }.disabled(!model.workspace.canRedo)
                     Spacer()
-                    Picker("高亮分组", selection: $model.highlightedGroup) {
+                    Picker(
+                        "高亮分组",
+                        selection: Binding(get: { model.highlightedGroup }, set: { model.highlightedGroup = $0 })
+                    ) {
                         Text("全部分组").tag(String?.none)
                         ForEach(groups, id: \.self) { Text($0).tag(Optional($0)) }
                     }.fixedSize()
@@ -578,7 +585,7 @@ struct OrganizeWorkspace: View {
                     HStack {
                         Text(name)
                         Spacer()
-                        Button("调用") { model.editWorkspace { try $0.recallScene(named: name) } }
+                        Button("调用") { model.editWorkspace(feedback: true) { try $0.recallScene(named: name) } }
                         Button("删除", role: .destructive) { pending = .deleteScene(name) }
                     }
                 }
@@ -607,19 +614,23 @@ struct OrganizeWorkspace: View {
                 if let error = error ?? model.storageError { Text(error).font(.caption).foregroundStyle(.red) }
             }
         }
-        .sheet(isPresented: $armPreview) { ReferenceArmView(model: model) }
+        .sheet(isPresented: $armPreview) { ConsoleReferenceArmView(model: model) }
         .fileImporter(isPresented: $open, allowedContentTypes: [.json]) { result in
             do {
                 let url = try result.get()
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                imported = try FaderPortConfiguration.decode(WorkspaceStore.read(url))
+                imported = try ConsoleConfiguration.decode(
+                    ConsoleWorkspaceStore.read(url), profile: model.workspace.profile)
                 pending = .importFile
             } catch { self.error = error.localizedDescription }
         }
         .fileExporter(
-            isPresented: $export, document: ConfigurationDocument(configuration: model.workspace.configuration),
-            contentType: .json, defaultFilename: "FaderPort"
+            isPresented: $export,
+            document: ConsoleConfigurationDocument(
+                configuration: model.workspace.configuration, profile: model.workspace.profile),
+            contentType: .json,
+            defaultFilename: model.exportDefaultFilename
         ) { result in
             if case .failure(let error) = result { self.error = error.localizedDescription }
         }
@@ -627,9 +638,7 @@ struct OrganizeWorkspace: View {
             pending?.prompt ?? "",
             isPresented: Binding(
                 get: { pending != nil },
-                set: {
-                    if !$0 { pending = nil }
-                }), presenting: pending
+                set: { if !$0 { pending = nil } }), presenting: pending
         ) { operation in
             Button(operation.deletes ? "删除" : "确认", role: operation.deletes ? .destructive : nil) { apply(operation) }
             Button("取消", role: .cancel) {}
@@ -653,9 +662,9 @@ struct OrganizeWorkspace: View {
     private func apply(_ operation: Pending) {
         switch operation {
         case .scene(let name):
-            model.editWorkspace { try $0.saveScene(named: name) }
+            model.editWorkspace(feedback: false) { try $0.saveScene(named: name) }
             sceneName = ""
-        case .deleteScene(let name): model.editWorkspace { $0.removeScene(named: name) }
+        case .deleteScene(let name): model.editWorkspace(feedback: false) { $0.removeScene(named: name) }
         case .config(let name):
             model.saveConfiguration(named: name)
             configurationName = ""
@@ -664,7 +673,7 @@ struct OrganizeWorkspace: View {
                 model.applyConfiguration(configuration, preserveValues: true)
             }
         case .deleteConfig(let name): model.removeConfiguration(named: name)
-        case .initial: model.applyConfiguration(.standard, preserveValues: false)
+        case .initial: model.applyConfiguration(model.workspace.profile.standardConfiguration, preserveValues: false)
         case .importFile:
             if let imported { model.applyConfiguration(imported, preserveValues: false) }
             imported = nil
@@ -673,32 +682,43 @@ struct OrganizeWorkspace: View {
     }
 }
 
-private struct ConfigurationDocument: FileDocument {
+private struct ConsoleConfigurationDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.json] }
-    var configuration: FaderPortConfiguration
-    init(configuration: FaderPortConfiguration) { self.configuration = configuration }
+    var configuration: ConsoleConfiguration
+    var profile: ConsoleWorkspaceProfile?
+
+    init(configuration: ConsoleConfiguration, profile: ConsoleWorkspaceProfile? = nil) {
+        self.configuration = configuration
+        self.profile = profile
+    }
+
     init(configuration: ReadConfiguration) throws {
         guard let bytes = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
-        self.configuration = try FaderPortConfiguration.decode(bytes)
+        guard bytes.count <= ConsoleConfiguration.maximumBytes else { throw ConsoleWorkspaceError.fileTooLarge }
+        self.configuration = try JSONDecoder().decode(ConsoleConfiguration.self, from: bytes)
+        self.profile = nil
     }
+
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
         let bytes = try encoder.encode(self.configuration)
-        guard bytes.count <= FaderPortConfiguration.maximumBytes else { throw FaderPortWorkspaceError.fileTooLarge }
+        guard bytes.count <= ConsoleConfiguration.maximumBytes else { throw ConsoleWorkspaceError.fileTooLarge }
         return FileWrapper(regularFileWithContents: bytes)
     }
 }
 
-struct AgentsWorkspace: View {
-    let model: AppModel
+public struct ConsoleAgentsWorkspace<Host: ConsoleAppHost>: View {
+    public let model: Host
 
-    var body: some View {
+    public init(model: Host) { self.model = model }
+
+    public var body: some View {
         OverflowScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Toggle("模拟 Agent", isOn: Binding(get: { model.console.agents != nil }, set: { model.toggleAgents($0) }))
+                Toggle("模拟 Agent", isOn: Binding(get: { model.agents != nil }, set: { model.toggleAgents($0) }))
                     .accessibilityIdentifier("agents.enable")
-                if let agent = model.console.agents {
+                if let agent = model.agents {
                     ForEach(agent.slots, id: \.id) { slot in
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
@@ -734,41 +754,86 @@ struct AgentsWorkspace: View {
     }
 }
 
-@MainActor
-private func controlName(_ id: String) -> String {
-    if id == "fader" { return "推子" }
-    if id == "encoder.turn" { return "编码器" }
-    if id == "foot-switch" { return "脚踏" }
-    if let address = UInt8(id.dropFirst(7)), let key = FaderPortPanelLayout.key(at: address) {
-        return String(format: "0x%02X · %@", address, key.label)
-    }
-    return id
-}
+public struct ConsoleReferenceArmView<Host: ConsoleAppHost>: View {
+    @Environment(\.dismiss) private var dismiss
+    public let model: Host
+    @State private var confirmLoad = false
 
-extension FaderPortControlColor {
-    var title: String {
-        switch self {
-        case .red: "红"
-        case .orange: "橙"
-        case .yellow: "黄"
-        case .green: "绿"
-        case .cyan: "青"
-        case .blue: "蓝"
-        case .purple: "紫"
-        case .gray: "灰"
+    public init(model: Host) { self.model = model }
+
+    private var joints: [Double]? {
+        var result: [Double] = []
+        for joint in 1...6 {
+            let id = ParameterID(rawValue: "arm.j\(joint)")
+            guard model.workspace.definition(id)?.unit == "°", let value = model.workspace.values[id] else {
+                return nil
+            }
+            result.append(value)
+        }
+        return result
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 15) {
+            SectionTitle("参考机械臂 · 软件姿态", icon: "point.3.connected.trianglepath.dotted")
+            if let joints {
+                HStack(spacing: 12) {
+                    projection(joints, top: false)
+                    projection(joints, top: true)
+                }.frame(height: 200)
+                HStack(spacing: 12) {
+                    ForEach(Array(joints.enumerated()), id: \.offset) { index, degrees in
+                        Text("J\(index + 1) \(degrees.formatted())°").font(.caption.monospaced())
+                    }
+                }
+            } else {
+                Button("载入参考参数…") { confirmLoad = true }.accessibilityIdentifier("arm.load")
+            }
+            HStack {
+                if let error = model.lastError { Text(error).font(.caption).foregroundStyle(.red) }
+                Spacer()
+                Button("关闭") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+        }
+        .padding(20).frame(width: 520)
+        .confirmationDialog("在工作区加入参考机械臂参数？", isPresented: $confirmLoad) {
+            Button("加入参考参数") {
+                model.editWorkspace(feedback: false) { workspace in
+                    var configuration = workspace.configuration
+                    let existing = Set(configuration.parameters.map(\.id))
+                    configuration.parameters += try ExampleParameterSets.referenceArm().filter {
+                        !existing.contains($0.id)
+                    }
+                    try workspace.apply(configuration, preserveValues: true)
+                }
+            }
         }
     }
-    var color: Color {
-        switch self {
-        case .red: .red
-        case .orange: .orange
-        case .yellow: .yellow
-        case .green: .green
-        case .cyan: .cyan
-        case .blue: .blue
-        case .purple: .purple
-        case .gray: .gray
-        }
+
+    private func projection(_ degrees: [Double], top: Bool) -> some View {
+        VStack {
+            Text(top ? "俯视" : "侧视").font(.caption)
+            Canvas { context, size in
+                let radians = degrees.map { $0.truncatingRemainder(dividingBy: 360) / 180 * .pi }
+                let robot = RobotModel.reference
+                let transforms = (0...radians.count).map { robot.forward(Array(radians.prefix($0))) }
+                let scale = min(size.width, size.height) / 1.8
+                let origin = CGPoint(x: size.width / 2, y: top ? size.height / 2 : size.height * 0.8)
+                let xy = transforms.map { matrix in
+                    CGPoint(x: origin.x + matrix[3] * scale, y: origin.y - matrix[top ? 7 : 11] * scale)
+                }
+                var chain = Path()
+                chain.addLines(xy)
+                context.stroke(
+                    chain, with: .color(ConsoleTheme.value),
+                    style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                for point in xy {
+                    context.fill(
+                        Path(ellipseIn: CGRect(x: point.x - 3, y: point.y - 3, width: 6, height: 6)),
+                        with: .color(.yellow))
+                }
+            }
+        }.insetStyle()
     }
 }
 #endif

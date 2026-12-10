@@ -1,4 +1,5 @@
 #if os(macOS)
+import ConsoleAppKit
 import FaderPortAdapter
 import FaderPortPanel
 import FaderPortSimulator

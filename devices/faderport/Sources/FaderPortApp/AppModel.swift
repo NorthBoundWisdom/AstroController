@@ -1,6 +1,11 @@
 #if os(macOS)
-import FaderPortAdapter
+import AgentPlugin
+import ConsoleAppKit
+import ConsoleCapture
 import ConsoleCoreMIDI
+import ConsoleWorkspace
+import FaderPortAdapter
+import FaderPortCapture
 import FaderPortPanel
 import Foundation
 import Observation
@@ -12,40 +17,32 @@ enum PanelSelection: Hashable {
     case key(UInt8), fader, encoder
 }
 
-/// The three states of the mode strip. Picking hardware always lands on listening.
-enum ConsoleMode: Hashable { case mock, hardwareListen, hardwareSend }
-
-enum WorkspaceTab: String, CaseIterable, Identifiable {
-    case values, lights, monitor, parameters, organize, agents, capture
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .values: "数值"
-        case .lights: "按键灯"
-        case .monitor: "MIDI 监视"
-        case .parameters: "参数"
-        case .organize: "组织"
-        case .agents: "Agent"
-        case .capture: "录制"
-        }
-    }
-    var systemImage: String {
-        switch self {
-        case .values: "slider.horizontal.3"
-        case .lights: "lightbulb"
-        case .monitor: "waveform"
-        case .parameters: "slider.horizontal.2.square"
-        case .organize: "rectangle.3.group"
-        case .agents: "person.crop.circle"
-        case .capture: "record.circle"
-        }
-    }
-}
-
 /// Owns the console value and the CoreMIDI objects on the main actor.
 @MainActor
 @Observable
-final class AppModel {
+final class AppModel: ConsoleAppHost {
+    var deviceBannerTitle: String { "PRESONUS FADERPORT CONSOLE" }
+    var deviceStatusName: String { "FADERPORT" }
+    var autoConnectDeviceLabel: String { "PreSonus FP2" }
+    var exportDefaultFilename: String { "FaderPort" }
+    var modeSendHelp: String { "允许应用向设备发送按键灯与 RGB 颜色。电机召回另有单独的开关。" }
+    var modeSendExplanation: String { "发送已开启。面板上的灯和颜色是已发送的内容，不是设备的实际显示。" }
+    var demoLinksHelp: String { "按下背光按键时切换自己的灯，RGB 按键在 Native 模式下自动点亮预设颜色。全部走正常的显示路径。" }
+    var monitorLogLimit: Int { FaderPortConsole.logLimit }
+    var linkKind: ConsoleLinkKind { link == .mock ? .mock : .hardware }
+    var sessionGeneration: UInt64 { console.session.generation }
+    var agents: AgentPlugin? { console.agents }
+    var captureRecording: Bool { recording }
+    var captureEventsCount: Int { captureEvents }
+    var monitorEntries: [ConsoleLogEntry] {
+        console.log.map { entry in
+            ConsoleLogEntry(
+                id: entry.id,
+                kind: entry.kind == .input ? .input : entry.kind == .output ? .output : .lifecycle,
+                bytes: entry.bytes, text: entry.text, time: entry.at, generation: entry.generation)
+        }
+    }
+
     private(set) var console: FaderPortConsole
     private(set) var link = FaderPortConsole.Link.mock
     private(set) var mode = FaderPortMIDIMode.native
@@ -56,18 +53,18 @@ final class AppModel {
     private(set) var autoConnectPaused = false
     private(set) var sources: [ConsoleMIDIEndpoint] = []
     private(set) var destinations: [ConsoleMIDIEndpoint] = []
-    private(set) var lastError: String?
+    var lastError: String?
     private(set) var configurationLibrary: [String: FaderPortConfiguration] = [:]
     private(set) var storageError: String?
     private(set) var captureLocation: URL?
     private(set) var captureError: String?
     private(set) var captureEvents = 0
     private(set) var recording = false
-    @ObservationIgnored private var captureWriter: LiveCaptureWriter?
+    @ObservationIgnored private var captureWriter: ConsoleLiveCaptureWriter<FaderPortCaptureSpec>?
     var sourceID: Int32? { didSet { if sourceID != oldValue { savePending = true } } }
     var destinationID: Int32? { didSet { if destinationID != oldValue { savePending = true } } }
     var selection: PanelSelection? = .fader
-    var tab = WorkspaceTab.values
+    var tab = ConsoleWorkspaceTab.values
     var highlightedGroup: String?
     var blink = false
     var showAddresses = true
@@ -88,24 +85,31 @@ final class AppModel {
     @ObservationIgnored private var lastAutomaticProbe = -Double.infinity
     @ObservationIgnored private let midiAccess: Bool
 
-    @ObservationIgnored private let workspaceStore: WorkspaceStore?
+    @ObservationIgnored private let workspaceStore: ConsoleWorkspaceStore?
     @ObservationIgnored private var diskWritable = true
     @ObservationIgnored private var savePending = false
     @ObservationIgnored private var lastSaveAt = 0.0
 
     init(persistent: Bool = false, midiAccess: Bool = true) {
-        let store = persistent ? WorkspaceStore.standard : nil
+        let store = persistent ? ConsoleWorkspaceStore.standard(directoryName: "FaderPortConsole") : nil
         workspaceStore = store
         self.midiAccess = midiAccess
         var restored: FaderPortWorkspace?
-        var savedMIDI: MIDISelection?
+        var savedMIDI: ConsoleMIDISelection?
         var profile = try! FaderPortMIDIProfile(mode: .native, channel: 1)
         do {
-            if let saved = try store?.load() {
+            if let saved = try store?.load(profile: FaderPortWorkspaceProfile.profile, validateMIDI: { midi in
+                guard let parsed = FaderPortMIDIMode(rawValue: midi.mode),
+                    midi.sourceID != 0, midi.destinationID != 0
+                else { throw ConsoleWorkspaceError.incompatibleConfiguration }
+                _ = try FaderPortMIDIProfile(mode: parsed, channel: midi.channel)
+            }) {
                 restored = try FaderPortWorkspace(configuration: saved.configuration, savedValues: saved.values)
                 configurationLibrary = saved.library
                 savedMIDI = saved.midi
-                profile = try saved.midi?.profile() ?? profile
+                if let midi = saved.midi, let parsed = FaderPortMIDIMode(rawValue: midi.mode) {
+                    profile = try FaderPortMIDIProfile(mode: parsed, channel: midi.channel)
+                }
             }
         } catch {
             diskWritable = false
@@ -376,22 +380,41 @@ final class AppModel {
         if savePending, now - lastSaveAt >= 1 { saveWorkspace() }
     }
 
-    func startCapture(at url: URL) {
+    func selectFader() { selection = .fader }
+    func setAllowRecall(_ enabled: Bool) { configure(allowRecall: enabled) }
+
+    func controlDisplayName(_ id: String) -> String {
+        if id == "fader" { return "推子" }
+        if id == "encoder.turn" { return "编码器" }
+        if id == "foot-switch" { return "脚踏" }
+        if let address = UInt8(id.dropFirst(7)), let key = FaderPortPanelLayout.key(at: address) {
+            return String(format: "0x%02X · %@", address, key.label)
+        }
+        return id
+    }
+
+    func startCapture(at url: URL) throws {
         guard !recording else { return }
-        do {
-            let writer = try LiveCaptureWriter(at: url, model: self)
-            captureWriter = writer
-            captureLocation = url
-            captureEvents = writer.events
-            captureError = nil
-            recording = true
-        } catch { captureError = String(describing: error) }
+        let header = FaderPortCaptureHeader(
+            mode: mode, channel: channel, source: console.session.source.rawValue,
+            inputID: console.session.route?.inputID,
+            inputName: sources.first { $0.uniqueID == sourceID }?.name)
+        let writer = try ConsoleLiveCaptureWriter<FaderPortCaptureSpec>(
+            url: url, header: header, startTime: now,
+            initialCursor: console.log.last?.id ?? 0,
+            initialGeneration: console.session.generation,
+            isConnected: isConnected)
+        captureWriter = writer
+        captureLocation = url
+        captureEvents = writer.events
+        captureError = nil
+        recording = true
     }
 
     private func collectCapture() {
         guard let captureWriter else { return }
         do {
-            try captureWriter.collect(console.log)
+            try captureWriter.collect(monitorEntries)
             captureEvents = captureWriter.events
         } catch {
             captureError = String(describing: error)
@@ -418,7 +441,7 @@ final class AppModel {
 
     func controlLabel(_ id: String) -> FaderPortControlLabel? { workspace.configuration.labels[id] }
 
-    func editWorkspace(_ edit: (inout FaderPortWorkspace) throws -> Void) {
+    func editWorkspace(feedback: Bool = false, _ edit: (inout FaderPortWorkspace) throws -> Void) {
         attempt {
             var next = workspace
             try edit(&next)
@@ -452,10 +475,10 @@ final class AppModel {
         lastSaveAt = now
         do {
             try workspaceStore.save(
-                SavedWorkspace(
+                SavedConsoleWorkspace(
                     configuration: workspace.configuration, values: workspace.values,
                     library: configurationLibrary,
-                    midi: .init(
+                    midi: ConsoleMIDISelection(
                         mode: mode.rawValue, channel: channel,
                         sourceID: sourceID, destinationID: destinationID,
                         autoConnect: autoConnect)))

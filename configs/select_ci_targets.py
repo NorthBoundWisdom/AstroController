@@ -97,7 +97,7 @@ def run_self_test() -> int:
     assert only_one == ["xtouch-one"], f"Expected ['xtouch-one'], got {only_one}"
 
     kit_change = [t["id"] for t in select_targets(["packages/ControlSurfaceKit/Sources/Foo.swift"], manifest)]
-    assert kit_change == ["control-surface-kit", "bcr2000", "xtouch-compact", "xtouch-one", "faderport"], (
+    assert kit_change == ["control-surface-kit", "console-appkit", "bcr2000", "xtouch-compact", "xtouch-one", "faderport"], (
         f"Unexpected kit fanout: {kit_change}"
     )
 

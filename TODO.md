@@ -25,7 +25,7 @@
 
 - [x] **Phase 0**：清理多仓遗留（锁文件、拉锁脚本、嵌套 workflow、重复 `_vendor/freecm/`）、接入 `configs/check_boundaries.py`、更新单仓规范。
 - [x] **Phase 1**：抽出 `packages/ConsoleCoreMIDI` 与 `packages/ConsoleCapture`，迁移 `faderport` 与 `xtouch-one` 并删除重复实现。
-- [ ] **Phase 2**：抽出 `packages/ConsoleAppKit` 并迁移 `faderport`、`xtouch-one`。
+- [x] **Phase 2**：抽出 `packages/ConsoleAppKit`（含跨平台 `ConsoleWorkspace` 与 macOS SwiftUI 壳）并迁移 `faderport`、`xtouch-one`，三组快照比对零退化。
 - [ ] **Phase 3**：抽出 `packages/ConsoleSurfaceHost` 与新设备脚手架 `configs/new_device.py`。
 - [ ] **Phase 4**：`devices/xtouch-compact` 收敛接入公共层。
 - [ ] **Phase 5**：`devices/bcr2000` 瘦身、CI 提速与历史兼容层清理。
