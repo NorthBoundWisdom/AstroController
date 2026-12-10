@@ -20,8 +20,6 @@ let package = Package(
         // the app uses it for its mock link and to draw what was sent.
         .library(name: "FaderPortSurface", targets: ["FaderPortSurface"]),
         .library(name: "FaderPortCapture", targets: ["FaderPortCapture"]),
-        // The endpoint classes exist only where CoreMIDI does; the packet codec builds everywhere.
-        .library(name: "FaderPortCoreMIDI", targets: ["FaderPortCoreMIDI"]),
         .executable(name: "faderport-review", targets: ["faderport-review"]),
         .executable(name: "faderport-monitor", targets: ["faderport-monitor"]),
         .executable(name: "faderport-surface", targets: ["faderport-surface"]),
@@ -33,12 +31,16 @@ let package = Package(
     dependencies: [
         .package(path: "../../packages/ControlSurfaceKit"),
         .package(path: "../../packages/SurfacePlugins"),
+        .package(path: "../../packages/ConsoleCoreMIDI"),
+        .package(path: "../../packages/ConsoleCapture"),
     ],
     targets: [
         .target(name: "FaderPortAdapter", dependencies: kit),
         .testTarget(name: "FaderPortAdapterTests", dependencies: ["FaderPortAdapter"] + kit),
         .target(name: "FaderPortSimulator", dependencies: ["FaderPortAdapter"]),
-        .target(name: "FaderPortCapture", dependencies: ["FaderPortAdapter"]),
+        .target(
+            name: "FaderPortCapture",
+            dependencies: ["FaderPortAdapter", .product(name: "ConsoleCapture", package: "ConsoleCapture")]),
         .target(
             name: "FaderPortSurface",
             dependencies: ["FaderPortAdapter", "FaderPortPanel", "FaderPortCapture"] + kit + contracts),
@@ -57,21 +59,26 @@ let package = Package(
         .executableTarget(
             name: "FaderPortApp",
             dependencies: [
-                "FaderPortAdapter", "FaderPortPanel", "FaderPortCoreMIDI", "FaderPortSimulator",
-                "FaderPortCapture", .product(name: "AgentPlugin", package: "SurfacePlugins"),
+                "FaderPortAdapter", "FaderPortPanel", "FaderPortSimulator", "FaderPortCapture",
+                .product(name: "ConsoleCoreMIDI", package: "ConsoleCoreMIDI"),
+                .product(name: "ConsoleCapture", package: "ConsoleCapture"),
+                .product(name: "AgentPlugin", package: "SurfacePlugins"),
                 .product(name: "ExampleParameterSets", package: "SurfacePlugins"),
                 .product(name: "RobotPlugin", package: "SurfacePlugins"),
             ] + kit + contracts),
-        .target(name: "FaderPortCoreMIDI"),
         .executableTarget(
             name: "faderport-monitor",
-            dependencies: ["FaderPortAdapter", "FaderPortCapture", "FaderPortCoreMIDI", "FaderPortPanel"] + kit),
-        .testTarget(name: "FaderPortCoreMIDITests", dependencies: ["FaderPortCoreMIDI"]),
+            dependencies: [
+                "FaderPortAdapter", "FaderPortCapture", "FaderPortPanel",
+                .product(name: "ConsoleCoreMIDI", package: "ConsoleCoreMIDI"),
+                .product(name: "ConsoleCapture", package: "ConsoleCapture"),
+            ] + kit),
         .executableTarget(name: "faderport-review", dependencies: ["FaderPortCapture"]),
         .executableTarget(
             name: "faderport-surface",
             dependencies: [
-                "FaderPortAdapter", "FaderPortSurface", "FaderPortPanel", "FaderPortCoreMIDI",
+                "FaderPortAdapter", "FaderPortSurface", "FaderPortPanel",
+                .product(name: "ConsoleCoreMIDI", package: "ConsoleCoreMIDI"),
                 .product(name: "RemoteToolContracts", package: "SurfacePlugins"),
                 .product(name: "AgentPlugin", package: "SurfacePlugins"),
                 .product(name: "AgentRemoteBinding", package: "SurfacePlugins"),

@@ -18,6 +18,20 @@
       "origin_commit": "b881686",
       "platforms": ["macos", "linux"],
       "depends_on": []
+    },
+    {
+      "id": "console-coremidi",
+      "name": "ConsoleCoreMIDI",
+      "path": "packages/ConsoleCoreMIDI",
+      "platforms": ["macos", "linux"],
+      "depends_on": []
+    },
+    {
+      "id": "console-capture",
+      "name": "ConsoleCapture",
+      "path": "packages/ConsoleCapture",
+      "platforms": ["macos", "linux"],
+      "depends_on": []
     }
   ],
   "devices": [
@@ -50,7 +64,7 @@
       "origin_repo": "NorthBoundWisdom/XTouchOneDev",
       "origin_commit": "874d89c",
       "platforms": ["macos", "linux"],
-      "depends_on": ["surface-plugins", "control-surface-kit"],
+      "depends_on": ["surface-plugins", "control-surface-kit", "console-coremidi", "console-capture"],
       "app_command": ["python3", "-B", "configs/workflow.py", "app"],
       "extra_checks": [
         {"command": ["python3", "-B", "configs/check_control_session.py"], "platforms": ["macos"]},
@@ -64,7 +78,7 @@
       "origin_repo": "local/FaderPortDev",
       "origin_commit": "e941bc1",
       "platforms": ["macos", "linux"],
-      "depends_on": ["surface-plugins", "control-surface-kit"],
+      "depends_on": ["surface-plugins", "control-surface-kit", "console-coremidi", "console-capture"],
       "app_command": ["python3", "-B", "configs/workflow.py", "app"],
       "extra_checks": [
         {"command": ["python3", "-B", "configs/check_control_session.py"], "platforms": ["macos"]},

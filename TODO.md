@@ -24,7 +24,7 @@
 ## 2. 当前重构路线（[REFACTOR_PROMPT.md](REFACTOR_PROMPT.md)）
 
 - [x] **Phase 0**：清理多仓遗留（锁文件、拉锁脚本、嵌套 workflow、重复 `_vendor/freecm/`）、接入 `configs/check_boundaries.py`、更新单仓规范。
-- [ ] **Phase 1**：抽出 `packages/ConsoleCoreMIDI` 与 `packages/ConsoleCapture`。
+- [x] **Phase 1**：抽出 `packages/ConsoleCoreMIDI` 与 `packages/ConsoleCapture`，迁移 `faderport` 与 `xtouch-one` 并删除重复实现。
 - [ ] **Phase 2**：抽出 `packages/ConsoleAppKit` 并迁移 `faderport`、`xtouch-one`。
 - [ ] **Phase 3**：抽出 `packages/ConsoleSurfaceHost` 与新设备脚手架 `configs/new_device.py`。
 - [ ] **Phase 4**：`devices/xtouch-compact` 收敛接入公共层。

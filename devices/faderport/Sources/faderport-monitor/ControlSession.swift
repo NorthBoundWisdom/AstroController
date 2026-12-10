@@ -2,7 +2,7 @@
 import Darwin
 import FaderPortAdapter
 import FaderPortCapture
-import FaderPortCoreMIDI
+import ConsoleCoreMIDI
 import FaderPortPanel
 import Foundation
 import SurfaceDeviceContracts
@@ -125,8 +125,8 @@ private final class ControlSession {
     private let outputID: Int32?
     private let outputDeviceID: Int32?
     private let allowRecall: Bool
-    private var monitor: FaderPortMIDISourceMonitor?
-    private var output: FaderPortMIDIOutput?
+    private var monitor: ConsoleMIDISourceMonitor?
+    private var output: ConsoleMIDIOutput?
     private var eventError: (any Error)?
     private let start = ProcessInfo.processInfo.systemUptime
     private var stopped = false
@@ -137,8 +137,8 @@ private final class ControlSession {
         self.outputID = outputID
         if let outputID {
             guard
-                let endpoint = FaderPortMIDIEndpoint.all(.destination).first(where: {
-                    $0.uniqueID == outputID && !$0.isOffline && $0.isFaderPort
+                let endpoint = ConsoleMIDIEndpoint.all(.destination).first(where: {
+                    $0.uniqueID == outputID && !$0.isOffline && $0.matches(MIDIDeviceMatcher(manufacturer: "PreSonus", models: ["PreSonus FP2", "FaderPort"]))
                 }), let deviceID = endpoint.deviceID
             else {
                 throw ControlError.invalidArguments("--output requires an online PreSonus FaderPort destination")
@@ -154,10 +154,10 @@ private final class ControlSession {
             outputPolicy: mock || outputID != nil ? .write : .observe,
             mechanismPolicy: allowRecall ? .localRecall : .disabled, demoLinks: false)
         if let outputID {
-            output = try FaderPortMIDIOutput(destinationUniqueID: outputID, clientName: "faderport-session")
+            output = try ConsoleMIDIOutput(destinationUniqueID: outputID, clientName: "faderport-session")
         }
         if let inputID {
-            monitor = try FaderPortMIDISourceMonitor(sourceUniqueID: inputID, clientName: "faderport-session") {
+            monitor = try ConsoleMIDISourceMonitor(sourceUniqueID: inputID, clientName: "faderport-session") {
                 [weak self] in self?.receive($0)
             }
         }
@@ -168,11 +168,11 @@ private final class ControlSession {
         console.link == .mock || (output?.isCurrent == true && monitor?.isCurrent == true)
     }
 
-    private func receive(_ event: FaderPortMIDISourceMonitor.Event) {
+    private func receive(_ event: ConsoleMIDISourceMonitor.Event) {
         do {
             switch event {
             case .connected(let endpoint):
-                guard endpoint.isFaderPort, let deviceID = endpoint.deviceID else {
+                guard endpoint.matches(MIDIDeviceMatcher(manufacturer: "PreSonus", models: ["PreSonus FP2", "FaderPort"])), let deviceID = endpoint.deviceID else {
                     throw ControlError.invalidArguments("hardware sessions require a PreSonus FaderPort input source")
                 }
                 guard outputDeviceID == nil || outputDeviceID == deviceID else {

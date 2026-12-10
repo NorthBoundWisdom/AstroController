@@ -2,14 +2,14 @@
 import CoreMIDI
 import Foundation
 
-public enum XTouchOneCoreMIDIError: Error, Equatable, Sendable {
+public enum ConsoleCoreMIDIError: Error, Equatable, Sendable {
     case status(String, Int32)
     case endpointNotFound(Int32)
     case notEncodable
 }
 
-func check(_ status: OSStatus, _ operation: String) throws {
-    guard status == noErr else { throw XTouchOneCoreMIDIError.status(operation, status) }
+private func check(_ status: OSStatus, _ operation: String) throws {
+    guard status == noErr else { throw ConsoleCoreMIDIError.status(operation, status) }
 }
 
 private func isSetupChange(_ id: MIDINotificationMessageID) -> Bool {
@@ -20,7 +20,7 @@ private func isSetupChange(_ id: MIDINotificationMessageID) -> Bool {
 }
 
 /// Receives endpoint-catalogue changes even while no device input port is open.
-public final class XTouchOneMIDISetupObserver {
+public final class ConsoleMIDISetupObserver {
     private var client = MIDIClientRef()
 
     public init(clientName: String, changed: @escaping @Sendable () -> Void) throws {
@@ -34,7 +34,7 @@ public final class XTouchOneMIDISetupObserver {
 }
 
 /// Endpoint facts as CoreMIDI reports them. Reading them sends nothing to any device.
-public struct XTouchOneMIDIEndpoint: Encodable, Equatable, Sendable {
+public struct ConsoleMIDIEndpoint: Encodable, Equatable, Sendable {
     public enum Direction: String, Encodable, Sendable { case source, destination }
 
     public let uniqueID: Int32
@@ -47,16 +47,15 @@ public struct XTouchOneMIDIEndpoint: Encodable, Equatable, Sendable {
     /// True when no device entity owns the endpoint, as for endpoints created by software.
     public let isVirtual: Bool
 
-    public var isXTouchOne: Bool {
-        !isVirtual && manufacturer?.caseInsensitiveCompare("Behringer") == .orderedSame
-            && model?.caseInsensitiveCompare("X-Touch One") == .orderedSame
+    public func matches(_ matcher: MIDIDeviceMatcher) -> Bool {
+        matcher.matches(manufacturer: manufacturer, model: model, isVirtual: isVirtual)
     }
 
-    public static func all(_ direction: Direction) -> [XTouchOneMIDIEndpoint] {
+    public static func all(_ direction: Direction) -> [ConsoleMIDIEndpoint] {
         let count = direction == .source ? MIDIGetNumberOfSources() : MIDIGetNumberOfDestinations()
         return (0..<count).compactMap { index in
             let endpoint = direction == .source ? MIDIGetSource(index) : MIDIGetDestination(index)
-            return endpoint == 0 ? nil : XTouchOneMIDIEndpoint(endpoint, direction)
+            return endpoint == 0 ? nil : ConsoleMIDIEndpoint(endpoint, direction)
         }
     }
 
@@ -107,13 +106,13 @@ public struct XTouchOneMIDIEndpoint: Encodable, Equatable, Sendable {
             if MIDIEndpointGetEntity(endpoint, &entity) != noErr { entity = 0 }
             if !offline(endpoint, entity: entity) { return endpoint }
         }
-        throw XTouchOneCoreMIDIError.endpointNotFound(uniqueID)
+        throw ConsoleCoreMIDIError.endpointNotFound(uniqueID)
     }
 }
 
 private final class ReaderBox: @unchecked Sendable {
     private let lock = NSLock()
-    private var reader = XTouchOneUniversalPackets.Reader()
+    private var reader = MIDIUniversalPackets.Reader()
     func messages(from words: [UInt32]) -> [[UInt8]] {
         lock.lock()
         defer { lock.unlock() }
@@ -122,14 +121,14 @@ private final class ReaderBox: @unchecked Sendable {
 }
 
 /// Listens to exactly one source chosen by unique ID. It creates no output port and cannot send.
-public final class XTouchOneMIDIInput: @unchecked Sendable {
+public final class ConsoleMIDIInput: @unchecked Sendable {
     private var client = MIDIClientRef()
     private var port = MIDIPortRef()
     private let source: MIDIEndpointRef
     private let sourceUniqueID: Int32
 
     /// Whether the port's original endpoint is still the online source for this ID.
-    public var isCurrent: Bool { (try? XTouchOneMIDIEndpoint.find(sourceUniqueID, .source)) == source }
+    public var isCurrent: Bool { (try? ConsoleMIDIEndpoint.find(sourceUniqueID, .source)) == source }
 
     /// `receive` runs on CoreMIDI's thread, one complete message per call.
     /// `setupChanged` runs on a thread chosen by CoreMIDI whenever the MIDI setup changes.
@@ -138,7 +137,7 @@ public final class XTouchOneMIDIInput: @unchecked Sendable {
         setupChanged: @escaping @Sendable () -> Void = {}
     ) throws {
         self.sourceUniqueID = sourceUniqueID
-        source = try XTouchOneMIDIEndpoint.find(sourceUniqueID, .source)
+        source = try ConsoleMIDIEndpoint.find(sourceUniqueID, .source)
         try check(
             MIDIClientCreateWithBlock(clientName as CFString, &client) { notification in
                 if isSetupChange(notification.pointee.messageID) { setupChanged() }
@@ -169,9 +168,9 @@ public final class XTouchOneMIDIInput: @unchecked Sendable {
 /// Follows one source ID even if it is absent at startup. All events run on the main actor.
 /// A replacement source gets a fresh input port and packet reader. This class cannot send MIDI.
 @MainActor
-public final class XTouchOneMIDISourceMonitor {
+public final class ConsoleMIDISourceMonitor {
     public enum Event: Equatable, Sendable {
-        case connected(XTouchOneMIDIEndpoint)
+        case connected(ConsoleMIDIEndpoint)
         case disconnected
         case input([UInt8])
     }
@@ -180,22 +179,32 @@ public final class XTouchOneMIDISourceMonitor {
     private let clientName: String
     private let event: (Event) -> Void
     private var client = MIDIClientRef()
-    private var binding: (id: UUID, input: XTouchOneMIDIInput)?
+    private var binding: (id: UUID, input: ConsoleMIDIInput)?
     private var presenceCheck: Task<Void, Never>?
     private var stopped = false
     public private(set) var connectionError: (any Error)?
     public var isCurrent: Bool { binding?.input.isCurrent == true }
 
+    private nonisolated static func createClient(
+        name: String, onSetupChange: @escaping @Sendable () -> Void
+    ) throws -> MIDIClientRef {
+        var client = MIDIClientRef()
+        try check(
+            MIDIClientCreateWithBlock(name as CFString, &client) { notification in
+                if isSetupChange(notification.pointee.messageID) {
+                    onSetupChange()
+                }
+            }, "MIDIClientCreate")
+        return client
+    }
+
     public init(sourceUniqueID: Int32, clientName: String, event: @escaping (Event) -> Void) throws {
         sourceID = sourceUniqueID
         self.clientName = clientName
         self.event = event
-        try check(
-            MIDIClientCreateWithBlock(clientName as CFString, &client) { [weak self] notification in
-                if isSetupChange(notification.pointee.messageID) {
-                    DispatchQueue.main.async { [weak self] in self?.refresh() }
-                }
-            }, "MIDIClientCreate")
+        client = try Self.createClient(name: clientName) { [weak self] in
+            Task { @MainActor [weak self] in self?.refresh() }
+        }
         refresh()
         // Notifications can arrive before endpoint properties are visible in enumeration.
         presenceCheck = Task { @MainActor [weak self] in
@@ -225,16 +234,16 @@ public final class XTouchOneMIDISourceMonitor {
             event(.disconnected)
         }
         guard !stopped,
-            let endpoint = XTouchOneMIDIEndpoint.all(.source).first(where: {
+            let endpoint = ConsoleMIDIEndpoint.all(.source).first(where: {
                 $0.uniqueID == sourceID && !$0.isOffline
             })
         else { return }
         let id = UUID()
         do {
-            let input = try XTouchOneMIDIInput(
+            let input = try ConsoleMIDIInput(
                 sourceUniqueID: sourceID, clientName: clientName + " input",
                 receive: { [weak self] bytes in
-                    DispatchQueue.main.async { [weak self] in
+                    Task { @MainActor [weak self] in
                         guard let self, self.binding?.id == id else { return }
                         self.event(.input(bytes))
                     }
@@ -243,24 +252,24 @@ public final class XTouchOneMIDISourceMonitor {
             event(.connected(endpoint))
         } catch {
             // A source can go offline while its port is being opened. Retry when the setup changes.
-            if (try? XTouchOneMIDIEndpoint.find(sourceID, .source)) != nil { connectionError = error }
+            if (try? ConsoleMIDIEndpoint.find(sourceID, .source)) != nil { connectionError = error }
         }
     }
 }
 
 /// Writes complete messages to exactly one destination chosen by unique ID.
 /// It applies no policy of its own: callers pass only what the session's final gate permitted.
-public final class XTouchOneMIDIOutput: @unchecked Sendable {
+public final class ConsoleMIDIOutput: @unchecked Sendable {
     private var client = MIDIClientRef()
     private var port = MIDIPortRef()
     private let destinationUniqueID: Int32
     private let destination: MIDIEndpointRef
 
-    public var isCurrent: Bool { (try? XTouchOneMIDIEndpoint.find(destinationUniqueID, .destination)) == destination }
+    public var isCurrent: Bool { (try? ConsoleMIDIEndpoint.find(destinationUniqueID, .destination)) == destination }
 
     public init(destinationUniqueID: Int32, clientName: String) throws {
         self.destinationUniqueID = destinationUniqueID
-        destination = try XTouchOneMIDIEndpoint.find(destinationUniqueID, .destination)
+        destination = try ConsoleMIDIEndpoint.find(destinationUniqueID, .destination)
         try check(MIDIClientCreateWithBlock(clientName as CFString, &client, nil), "MIDIClientCreate")
         do {
             try check(MIDIOutputPortCreate(client, "output" as CFString, &port), "MIDIOutputPortCreate")
@@ -275,10 +284,10 @@ public final class XTouchOneMIDIOutput: @unchecked Sendable {
 
     /// Rejects an offline or replaced destination. A fresh binding is required to write again.
     public func write(_ message: [UInt8]) throws {
-        guard let words = XTouchOneUniversalPackets.words(for: message), words.count <= 64 else {
-            throw XTouchOneCoreMIDIError.notEncodable
+        guard let words = MIDIUniversalPackets.words(for: message), words.count <= 64 else {
+            throw ConsoleCoreMIDIError.notEncodable
         }
-        guard isCurrent else { throw XTouchOneCoreMIDIError.endpointNotFound(destinationUniqueID) }
+        guard isCurrent else { throw ConsoleCoreMIDIError.endpointNotFound(destinationUniqueID) }
         var list = MIDIEventList()
         let packet = MIDIEventListInit(&list, ._1_0)
         _ = MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, packet, 0, words.count, words)

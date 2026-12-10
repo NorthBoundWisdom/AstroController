@@ -1,7 +1,5 @@
-import XTouchOneAdapter
-
 /// What an offline reading of one capture shows. It is a review of recorded bytes, not a qualification.
-public struct XTouchOneCaptureReview: Equatable, Sendable {
+public struct ConsoleCaptureReview<Spec: ConsoleCaptureDeviceSpec>: Equatable, Sendable {
     public struct Generation: Equatable, Sendable {
         public let generation: UInt64
         public var firstAt: Double
@@ -16,24 +14,24 @@ public struct XTouchOneCaptureReview: Equatable, Sendable {
         public var disconnectedAt: Double?
     }
 
-    public static let firstInputLimit = 8
+    public static var firstInputLimit: Int { 8 }
 
-    public let header: XTouchOneCaptureHeader
-    public private(set) var coverage: XTouchOneInputCoverage
+    public let header: ConsoleCaptureHeader<Spec>
+    public private(set) var coverage: Spec.Coverage
     public private(set) var generations: [Generation] = []
     public private(set) var inputMessageCount = 0
     public private(set) var outputMessageCount = 0
-    /// CC 70 messages on any channel found in the output direction.
+    /// Device-classified motor target messages found in the output direction.
     public private(set) var motorTargetsSent = 0
     public private(set) var unframedByteCount = 0
     public private(set) var problems: [String] = []
 
-    public init(_ capture: XTouchOneCapture) throws {
+    public init(_ capture: ConsoleCapture<Spec>) throws {
         header = capture.header
         let profile = try capture.header.profile()
-        coverage = XTouchOneInputCoverage(profile: profile)
-        var inputFramer = XTouchOneMIDIFramer(), outputFramer = XTouchOneMIDIFramer()
-        var previous: XTouchOneCaptureRecord?
+        coverage = Spec.makeCoverage(profile: profile)
+        var inputFramer = ConsoleMIDIFramer(), outputFramer = ConsoleMIDIFramer()
+        var previous: ConsoleCaptureRecord?
 
         for record in capture.records {
             if let previous {
@@ -78,7 +76,7 @@ public struct XTouchOneCaptureReview: Equatable, Sendable {
             case .output(let bytes):
                 for message in outputFramer.feed(bytes) {
                     outputMessageCount += 1
-                    if message.count == 3, message[0] & 0xF0 == 0xB0, message[1] == 70 {
+                    if Spec.isMotorOutput(message) {
                         motorTargetsSent += 1
                     }
                 }
