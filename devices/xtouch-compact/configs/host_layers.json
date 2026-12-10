@@ -127,6 +127,7 @@
     "XTouchCompactApp": {
       "dependencies": [
         "CompactRemoteMIDI",
+        "ConsoleAppKit",
         "XTouchCompactCore",
         "XTouchCompactLocalization",
         "SurfaceDeviceContracts",
@@ -140,6 +141,7 @@
         "AgentRemoteBinding",
         "ChassisPlugin",
         "ChassisRemoteBinding",
+        "ConsoleCoreMIDI",
         "ExampleParameterSets",
         "OutputRemoteBinding",
         "ParameterOutputPlugin",

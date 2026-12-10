@@ -5,6 +5,8 @@ import PackageDescription
 // In the monorepo, shared libraries live in-tree under packages/.
 let surfacePlugins: Package.Dependency = .package(path: "../../packages/SurfacePlugins")
 let controlSurfaceKit: Package.Dependency = .package(path: "../../packages/ControlSurfaceKit")
+let consoleCoreMIDI: Package.Dependency = .package(path: "../../packages/ConsoleCoreMIDI")
+let consoleAppKit: Package.Dependency = .package(path: "../../packages/ConsoleAppKit")
 
 #if os(macOS)
 let hardwareProducts: [Product] = [.executable(name: "XTouchSurfaceHardware", targets: ["XTouchSurfaceHardware"])]
@@ -27,16 +29,16 @@ let package = Package(
         .executable(name: "XTouchSurfaceSimulator", targets: ["XTouchSurfaceSimulator"]),
         .executable(name: "XTouchRemoteMIDI", targets: ["XTouchRemoteMIDI"]),
     ] + hardwareProducts,
-    dependencies: [surfacePlugins, controlSurfaceKit],
+    dependencies: [surfacePlugins, controlSurfaceKit, consoleCoreMIDI, consoleAppKit],
     targets: [
-        .target(name: "XTouchCompactCore", dependencies: [.product(name: "SurfaceFeedbackPlanning", package: "ControlSurfaceKit"), .product(name: "SurfaceDeviceContracts", package: "ControlSurfaceKit"), .product(name: "SurfaceBindingContext", package: "ControlSurfaceKit"), .product(name: "SurfaceControlContracts", package: "SurfacePlugins"), .product(name: "SurfacePluginContracts", package: "SurfacePlugins"), .product(name: "AgentPlugin", package: "SurfacePlugins"), .product(name: "RemoteToolContracts", package: "SurfacePlugins"), .product(name: "AgentRemoteBinding", package: "SurfacePlugins"), .product(name: "RobotPlugin", package: "SurfacePlugins"), .product(name: "RobotRemoteBinding", package: "SurfacePlugins"), .product(name: "ChassisPlugin", package: "SurfacePlugins"), .product(name: "ChassisRemoteBinding", package: "SurfacePlugins"), .product(name: "ParameterOutputPlugin", package: "SurfacePlugins"), .product(name: "OutputRemoteBinding", package: "SurfacePlugins"), .product(name: "ExampleParameterSets", package: "SurfacePlugins")]),
+        .target(name: "XTouchCompactCore", dependencies: [.product(name: "ConsoleCoreMIDI", package: "ConsoleCoreMIDI"), .product(name: "SurfaceFeedbackPlanning", package: "ControlSurfaceKit"), .product(name: "SurfaceDeviceContracts", package: "ControlSurfaceKit"), .product(name: "SurfaceBindingContext", package: "ControlSurfaceKit"), .product(name: "SurfaceControlContracts", package: "SurfacePlugins"), .product(name: "SurfacePluginContracts", package: "SurfacePlugins"), .product(name: "AgentPlugin", package: "SurfacePlugins"), .product(name: "RemoteToolContracts", package: "SurfacePlugins"), .product(name: "AgentRemoteBinding", package: "SurfacePlugins"), .product(name: "RobotPlugin", package: "SurfacePlugins"), .product(name: "RobotRemoteBinding", package: "SurfacePlugins"), .product(name: "ChassisPlugin", package: "SurfacePlugins"), .product(name: "ChassisRemoteBinding", package: "SurfacePlugins"), .product(name: "ParameterOutputPlugin", package: "SurfacePlugins"), .product(name: "OutputRemoteBinding", package: "SurfacePlugins"), .product(name: "ExampleParameterSets", package: "SurfacePlugins")]),
         .target(name: "CompactSimulatorTransport"),
         .target(name: "CompactRemoteMIDI"),
         .executableTarget(name: "XTouchRemoteMIDI", dependencies: ["CompactRemoteMIDI"],
                           linkerSettings: [.linkedFramework("CoreMIDI", .when(platforms: [.macOS]))]),
         .executableTarget(name: "XTouchSurfaceSimulator", dependencies: ["XTouchCompactCore", "CompactSimulatorTransport"]),
         .target(name: "XTouchCompactLocalization", resources: [.process("Resources")]),
-        .executableTarget(name: "XTouchCompactApp", dependencies: ["XTouchCompactCore", "XTouchCompactLocalization", "CompactRemoteMIDI", .product(name: "SurfaceFeedbackPlanning", package: "ControlSurfaceKit"), .product(name: "SurfaceDeviceContracts", package: "ControlSurfaceKit"), .product(name: "SurfaceConnectionState", package: "ControlSurfaceKit")],
+        .executableTarget(name: "XTouchCompactApp", dependencies: ["XTouchCompactCore", "XTouchCompactLocalization", "CompactRemoteMIDI", .product(name: "ConsoleAppKit", package: "ConsoleAppKit"), .product(name: "SurfaceFeedbackPlanning", package: "ControlSurfaceKit"), .product(name: "SurfaceDeviceContracts", package: "ControlSurfaceKit"), .product(name: "SurfaceConnectionState", package: "ControlSurfaceKit")],
                           linkerSettings: [.linkedFramework("CoreMIDI", .when(platforms: [.macOS]))]),
         // Test-support code is not a dependency of any production product.
         .target(name: "XTouchFeedbackTestSupport", dependencies: ["XTouchCompactCore", .product(name: "SurfaceFeedbackPlanning", package: "ControlSurfaceKit"), .product(name: "SurfaceDeviceContracts", package: "ControlSurfaceKit"), .product(name: "SurfaceDeviceConformance", package: "ControlSurfaceKit")], path: "Tests/XTouchFeedbackTestSupport", swiftSettings: [.unsafeFlags(["-O", "-assert-config", "Debug"], .when(configuration: .debug))]),

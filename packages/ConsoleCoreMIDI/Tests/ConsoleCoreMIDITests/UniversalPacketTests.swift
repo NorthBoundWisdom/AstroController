@@ -44,4 +44,12 @@ struct UniversalPacketTests {
         let long = (0..<50).flatMap { _ -> [UInt32] in [0x3026_0101, 0x0101_0101] }
         #expect(reader.messages(from: [0x3016_0101, 0x0101_0101] + long + [0x3030_0000, 0]).isEmpty)
     }
+
+    @Test func channelVoiceWordRoundTripsWithGroup() {
+        let word = Packets.channelVoiceWord(statusNibble: 0xB, channel: 3, data1: 70, data2: 127, group: 2)
+        #expect(word == 0x22B3_467F)
+        let decoded = Packets.decodeChannelVoice(word)
+        #expect(decoded == Packets.ChannelVoiceMessage(statusNibble: 0xB, channel: 3, data1: 70, data2: 127))
+        #expect(Packets.decodeChannelVoice(0x3000_0000) == nil)
+    }
 }

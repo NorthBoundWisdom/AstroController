@@ -32,7 +32,9 @@ public struct CompactState: Sendable {
     private var touchedFaders: Set<Int> = []
     private var desiredFader: [Int: UInt8] = [:]
     private var observedFaders: [Int: UInt8] = [:]
-    private var lastMotorCommands: [Int: UInt8] = [:]
+    private var faderRequests = FeedbackRequestState<Int, UInt8>(
+        repeatedRequestPolicy: .suppressAfterProposal, withdrawnIntentPolicy: .retainLatest
+    )
     // A position report becomes stale as soon as the host commands a motor movement.
     private var observedIsCurrent: Set<Int> = []
     private var pendingProvenance: [Int: CompactPlannedProvenance] = [:]
@@ -68,7 +70,7 @@ public struct CompactState: Sendable {
         facts.add(observationRevision); facts.add(layerObservationRevision)
         for index in 1 ... 9 {
             facts.add(index); facts.add(touchedFaders.contains(index)); facts.add(safetyTouches.contains(index))
-            for value in [desiredFader[index], observedFaders[index], lastMotorCommands[index]] {
+            for value in [desiredFader[index], observedFaders[index], faderRequests.proposed[index]] {
                 facts.add(value != nil); if let value {
                     facts.add(Int(value))
                 }
@@ -242,7 +244,7 @@ public struct CompactState: Sendable {
                 feedbackIntent(.clear)
             }
         #endif
-        lastMotorCommands.removeAll()
+        faderRequests.clear()
         observedIsCurrent.removeAll()
         observedFaders.removeAll()
         clearButtonCache()
@@ -398,14 +400,16 @@ public struct CompactState: Sendable {
               let desired = desiredFader[index] else { return [] }
         let originalProvenance = pendingProvenance[index]
         producedProvenance.removeValue(forKey: index)
+        _ = faderRequests.release(index)
         removePending(index); pendingProvenance.removeValue(forKey: index)
         if observedIsCurrent.contains(index), observedFaders[index] == desired {
             return []
         }
-        if !observedIsCurrent.contains(index), lastMotorCommands[index] == desired {
+        if !observedIsCurrent.contains(index), faderRequests.proposed[index] == desired {
             return []
         }
-        lastMotorCommands[index] = desired
+        faderRequests.invalidate([index])
+        _ = faderRequests.request(desired, for: index)
         observedIsCurrent.remove(index)
         let command = try map.motorPosition(fader: index, value: desired)
         producedProvenance[index] = originalProvenance
@@ -433,21 +437,27 @@ public struct CompactState: Sendable {
         desiredFader[index] = value
         if pendingContains(index) {
             // The same shared slot receives new immutable scope without moving its order.
+            faderRequests.withhold(value, for: index)
             insertPending(index, provenance: provenance)
             pendingProvenance[index] = provenance
         }
-        guard !layerMismatch else { removePending(index); pendingProvenance.removeValue(forKey: index); return [] }
+        guard !layerMismatch else {
+            _ = faderRequests.release(index)
+            removePending(index); pendingProvenance.removeValue(forKey: index); return []
+        }
         if isTouched(index) {
+            faderRequests.withhold(value, for: index)
             insertPending(index, provenance: provenance)
             pendingProvenance[index] = provenance
             return []
         }
         if observedIsCurrent.contains(index) {
             guard observedFaders[index] != value else { return [] }
+            faderRequests.invalidate([index])
+            _ = faderRequests.request(value, for: index)
         } else {
-            guard lastMotorCommands[index] != value else { return [] }
+            guard faderRequests.request(value, for: index) != nil else { return [] }
         }
-        lastMotorCommands[index] = value
         observedIsCurrent.remove(index)
         let command = try map.motorPosition(fader: index, value: value)
         producedProvenance[index] = provenance
@@ -464,12 +474,14 @@ public struct CompactState: Sendable {
                 // A newer physical report or motor-less write may have discarded this intent.
                 guard desiredFader[index] == value else { continue }
                 if layerMismatch || isTouched(index) {
-                    if lastMotorCommands[index] == value {
-                        lastMotorCommands.removeValue(forKey: index)
+                    if faderRequests.proposed[index] == value {
+                        faderRequests.invalidate([index])
                     }
                     if layerMismatch {
+                        _ = faderRequests.release(index)
                         removePending(index); pendingProvenance.removeValue(forKey: index)
                     } else {
+                        faderRequests.withhold(value, for: index)
                         insertPending(index, provenance: producedProvenance[index])
                         pendingProvenance[index] = producedProvenance[index]
                     }
@@ -505,7 +517,7 @@ public struct CompactState: Sendable {
                 }
             }
         #endif
-        clearPending(); pendingProvenance.removeAll(); producedProvenance.removeAll(); desiredFader.removeAll(); invalidateMotorCommandHistory()
+        clearPending(); pendingProvenance.removeAll(); producedProvenance.removeAll(); desiredFader.removeAll(); faderRequests.clear(); observedIsCurrent.removeAll()
     }
 
     public mutating func setInputTouches(_ touches: Set<Int>) {
@@ -521,6 +533,7 @@ public struct CompactState: Sendable {
             }
         #endif
         desiredFader.removeValue(forKey: index)
+        _ = faderRequests.release(index)
         removePending(index); pendingProvenance.removeValue(forKey: index)
         producedProvenance.removeValue(forKey: index)
     }
@@ -533,9 +546,9 @@ public struct CompactState: Sendable {
             }
         #endif
         desiredFader.removeValue(forKey: index)
+        faderRequests.cancel(index)
         removePending(index); pendingProvenance.removeValue(forKey: index)
         producedProvenance.removeValue(forKey: index)
-        lastMotorCommands.removeValue(forKey: index)
     }
 
     public mutating func setButton(_ index: Int, light: ButtonLight) throws -> [MIDIMessage] {
@@ -636,13 +649,13 @@ public struct CompactState: Sendable {
 
     /// A skipped proposal never reached the transport. Leave the desired value retryable.
     mutating func discardMotorProposal(_ index: Int, value: UInt8) {
-        if lastMotorCommands[index] == value {
-            lastMotorCommands[index] = nil
+        if faderRequests.proposed[index] == value {
+            faderRequests.invalidate([index])
         }
     }
 
     public mutating func invalidateMotorCommandHistory() {
-        lastMotorCommands.removeAll()
+        faderRequests.invalidate(Array(1 ... 9))
         observedIsCurrent.removeAll()
     }
 
