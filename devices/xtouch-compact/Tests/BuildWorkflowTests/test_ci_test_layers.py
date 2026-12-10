@@ -63,25 +63,7 @@ class CITestLayerTests(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 layer.verify_partition(invalid)
 
-    def test_workflows_declare_both_layers_and_verify_real_complete_inventory(self):
-        root = Path(__file__).resolve().parents[2]
-        normal = (root / ".github/workflows/ci.yml").read_text()
-        proof = (root / ".github/workflows/full-proof.yml").read_text()
-        self.assertIn("XTOUCH_CI_TEST_LAYER: regression", normal)
-        self.assertEqual(normal.count("shell: python3 configs/ci_swift_test_layer.py {0}"), 1)
-        for workflow in [normal, proof]:
-            self.assertIn(
-                "swift test --build-path build/swiftpm --skip-build --manifest-cache local list",
-                workflow,
-            )
-            self.assertIn("python3 configs/ci_swift_test_layer.py --verify-list", workflow)
-        self.assertIn("--filter '" + layer.PROOF_PATTERN + "'", proof)
-        for required in [
-            "workflow_dispatch:",
-            "schedule:",
-            "timeout-minutes: 30",
-            "'configs/**'",
-            "'Sources/**'",
-            "'Tests/**'",
-        ]:
-            self.assertIn(required, proof)
+    def test_monorepo_ci_runs_xtouch_compact_checks(self):
+        monorepo_root = Path(__file__).resolve().parents[4]
+        manifest = (monorepo_root / "configs/manifest.json").read_text()
+        self.assertIn('"id": "xtouch-compact"', manifest)

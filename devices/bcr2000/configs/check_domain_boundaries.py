@@ -15,12 +15,21 @@ TEST_SUPPORT = {"BCRTestSupport", "BCRTimingTestSupport"}
 PORTABLE_BUILD = sys.platform != "darwin" or os.environ.get("BCR_PORTABLE_BUILD") == "1"
 
 ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+MONOREPO_ROOT = Path(__file__).resolve().parents[3]
+for p in (str(ROOT), str(MONOREPO_ROOT / "configs")):
+    if p not in sys.path:
+        sys.path.insert(0, p)
 
 from configs.build_environment import load_build_environment  # noqa: E402
-from configs.surface_plugins_dependency import ensure_dependency  # noqa: E402
-from configs.control_surface_kit_dependency import ensure_dependency as ensure_kit_dependency  # noqa: E402
+from monorepo_packages import control_surface_kit_path, surface_plugins_path  # noqa: E402
+
+
+def ensure_dependency(_root: Path = ROOT, **_kwargs) -> Path:
+    return surface_plugins_path(root=MONOREPO_ROOT)
+
+
+def ensure_kit_dependency(_root: Path = ROOT, **_kwargs) -> Path:
+    return control_surface_kit_path(root=MONOREPO_ROOT)
 
 ALLOWED = {
     "BCRCodexAdapter": {"BCRFoundation"},

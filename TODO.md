@@ -1,6 +1,6 @@
 # AstroController 待办
 
-更新：2026-11-18（W 轮已结，MCP 修复、已证调度切换、构建期工具共用和两份软件交付完成）。方向见 [ARCHITECTURE.md](ARCHITECTURE.md)，工作规则见 [AGENTS.md](AGENTS.md)。
+更新：2026-12-10（Monorepo 单仓化完成，正在按 [REFACTOR_PROMPT.md](REFACTOR_PROMPT.md) 分阶段重构）。方向见 [ARCHITECTURE.md](ARCHITECTURE.md)，工作规则见 [AGENTS.md](AGENTS.md)。
 
 本文只写三件事：现在到哪了、正在做和接下来做什么、哪些事在等外部条件。过程记录不在这里，见第 5 节的索引。
 
@@ -17,18 +17,20 @@
 | 实机资格 | 必要的安全门禁已在实机验证（`reports/FV.md`）；实体链的联合实机验收未做；BCR 四角色映射仍是候选 |
 | H、I 两轮终审 | J-FINISH 独立终审已覆盖上次 J 交付来源之后四仓 40 个提交，无剩余产品独审阻塞；CI/交付/实体资格各自验收 |
 
-### 远端 `main` 与 CI（2026-11-18 用 `gh` 核对）
+### Monorepo 状态（2026-12-10）
 
-| 仓库 | 提交 | CI |
-|---|---|---|
-| SurfacePlugins | `8d64f8422cf8a432dc1916dde8fb3ad640752c94` | `44235573765` 成功，74 秒。已退役迁回 Pipe 的专用演练。 |
-| ControlSurfaceKit | `b8816867aa978f6b5f07d4b2745f3bc34eeafe5a` | `44235016881` 成功，90 秒。标准库打包工具已可用。 |
-| BCR2000Dev | `18223dfb1b0e212071a2d1184073d96b083e63d0` | `44240683210` 冷新锁 335 秒，全部功能通过，唯一 GUI 预算失败，按 D41 签收。 |
-| XTouchCompactDev | `a50f8659e957fbbb2a5bbc113af75ed3fba4ab0f` | 常规 `44242056483` 183 秒，历史证明 `44242056444` 291 秒，均成功。 |
+原 6 个独立仓库已合入单一仓库 `NorthBoundWisdom/AstroController`（`packages/SurfacePlugins`、`packages/ControlSurfaceKit`、`devices/bcr2000`、`devices/xtouch-compact`、`devices/xtouch-one`、`devices/faderport`），统一由根目录 `configs/manifest.json`、`configs/workflow.py`、`configs/check_boundaries.py` 与 `.github/workflows/ci.yml` 编排验证。跨仓锁文件与拉锁机制已退役；300 秒质量门与 D41 例外继续有效。
 
-两宿主当前 SP 锁均为 `5ffbac7`，Kit 锁均为 `b881686`。300 秒仍为全套质量门，计入排队与冷编译。按 D41，全部功能实际执行且通过、唯一预算失败时可以切换或交付。BCR 已移除专用迁移工作流，Compact 继续验证未切换的推子待发和回执历史。设备准入、产品场景和黄金样本持续保留。
+## 2. 当前重构路线（[REFACTOR_PROMPT.md](REFACTOR_PROMPT.md)）
 
-## 2. 最近两轮
+- [x] **Phase 0**：清理多仓遗留（锁文件、拉锁脚本、嵌套 workflow、重复 `_vendor/freecm/`）、接入 `configs/check_boundaries.py`、更新单仓规范。
+- [ ] **Phase 1**：抽出 `packages/ConsoleCoreMIDI` 与 `packages/ConsoleCapture`。
+- [ ] **Phase 2**：抽出 `packages/ConsoleAppKit` 并迁移 `faderport`、`xtouch-one`。
+- [ ] **Phase 3**：抽出 `packages/ConsoleSurfaceHost` 与新设备脚手架 `configs/new_device.py`。
+- [ ] **Phase 4**：`devices/xtouch-compact` 收敛接入公共层。
+- [ ] **Phase 5**：`devices/bcr2000` 瘦身、CI 提速与历史兼容层清理。
+
+### 历史最近两轮（多仓时期）
 
 ### W 轮（已结）
 

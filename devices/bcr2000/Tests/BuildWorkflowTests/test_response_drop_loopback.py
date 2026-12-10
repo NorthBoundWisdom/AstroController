@@ -41,8 +41,8 @@ class ResponseDropLoopbackTests(unittest.TestCase):
         server = LoopbackServer(("127.0.0.1", 0), Upstream)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
-        sdk = ROOT / "build/seed/SurfacePlugins/clients/python"
-        self.assertTrue((sdk / "surface_control").is_dir(), "Materialize the locked SDK before workflow checks")
+        sdk = ROOT.parents[1] / "packages/SurfacePlugins/clients/python"
+        self.assertTrue((sdk / "surface_control").is_dir(), "Expected in-tree packages/SurfacePlugins SDK")
         wrapper = """import runpy,sys
 from unittest.mock import patch
 with patch('socket.getfqdn', side_effect=AssertionError('literal loopback must not query DNS')):

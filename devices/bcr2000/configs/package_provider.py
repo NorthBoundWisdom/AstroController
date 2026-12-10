@@ -14,16 +14,25 @@ import sys
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+MONOREPO_ROOT = Path(__file__).resolve().parents[3]
+for p in (str(ROOT), str(MONOREPO_ROOT / "configs")):
+    if p not in sys.path:
+        sys.path.insert(0, p)
 
 from configs.build_environment import load_build_environment  # noqa: E402
 from configs.display_targets import generate as generate_display_targets  # noqa: E402
 from configs.check_handoff_addresses import render as render_handoff_addresses  # noqa: E402
-from configs.surface_plugins_dependency import ensure_dependency  # noqa: E402
-from configs.control_surface_kit_dependency import ensure_dependency as ensure_kit_dependency  # noqa: E402
 from configs.surface_sdk_metadata import create as sdk_metadata, METADATA_NAME  # noqa: E402
 from configs.surface_delivery_index import publish  # noqa: E402
+from monorepo_packages import control_surface_kit_path, monorepo_revision, surface_plugins_path  # noqa: E402
+
+
+def ensure_dependency(_root: Path = ROOT, **_kwargs) -> Path:
+    return surface_plugins_path(root=MONOREPO_ROOT)
+
+
+def ensure_kit_dependency(_root: Path = ROOT, **_kwargs) -> Path:
+    return control_surface_kit_path(root=MONOREPO_ROOT)
 
 
 def run(*args):
@@ -94,7 +103,7 @@ def copy_provider_guides(output: Path, hardware_map: Path | None) -> None:
         )
     links = {ROOT / "docs" / source: output / name for source, name in guides.items()}
     links[ROOT / "examples/simulation/README.md"] = output / "examples/simulation/README.md"
-    links[ROOT / "build/seed/SurfacePlugins/docs/versioning.md"] = output / "versioning.md"
+    links[MONOREPO_ROOT / "packages/SurfacePlugins/docs/versioning.md"] = output / "versioning.md"
     for source, name in guides.items():
         original = ROOT / "docs" / source
         destination = output / name
@@ -201,7 +210,7 @@ def package(output, configuration="release", skip_build=False, hardware_map=None
         ((path.relative_to(shared), path.relative_to(shared / "clients/python")) for path in sdk_sources),
     )
     metadata = sdk_metadata(
-        output, SURFACE_SDK, json.loads((ROOT / "configs/surface_plugins.lock.json").read_text())["revision"]
+        output, SURFACE_SDK, monorepo_revision(ROOT)
     )
     (output / METADATA_NAME).write_text(json.dumps(metadata, indent=2, sort_keys=True) + "\n")
     # Test doubles are a separate, unmistakably test-only asset, never a runtime SDK member.
@@ -499,7 +508,7 @@ def package(output, configuration="release", skip_build=False, hardware_map=None
             if hardware_discovery is not None
             else []
         ),
-        "surface_plugins_revision": json.loads((ROOT / "configs/surface_plugins.lock.json").read_text())["revision"],
+        "surface_plugins_revision": monorepo_revision(ROOT),
         "surface_plugins_files_sha256": support["hash_files"](
             shared,
             sorted(

@@ -67,65 +67,8 @@ class CIJobBudgetTests(unittest.TestCase):
         self.assertFalse(failed)
         self.assertIn("no cold-cache exemption", text)
 
-    def test_ci_saves_builds_before_acceptance_independently_of_test_success(self):
-        text = (Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml").read_text()
-        self.assertEqual(text.count("timeout-minutes: 20"), 3)
-        self.assertEqual(text.count("Report whole-run wall time and enforce 300s budget"), 3)
-        native, acceptance = text.split("  checks:\n")[1].split("  delivery:\n")
-        delivery, gui = acceptance.split("  gui:\n")
-        self.assertNotIn("actions/cache/save", gui)
-        self.assertNotIn("uses: actions/cache@", gui)
-        self.assertIn("steps.build-cache.outputs.cache-matched-key == ''", delivery)
-        self.assertLess(native.index("run: python3 configs/ci_native_compile.py"), native.index("Save compiled native"))
-        self.assertLess(native.index("Save compiled native"), native.index("ci_parallel_checks.py tests"))
-        self.assertIn("steps.compile.outputs.native_build_succeeded == 'true'", native)
-        self.assertIn("steps.compile.outputs.audit_helpers_succeeded == 'true'", native)
-        self.assertIn("if: always() && steps.compile.outcome == 'success'", delivery)
-        self.assertLess(delivery.index("Compile provider"), delivery.index("Save compiled delivery"))
-        self.assertLess(delivery.index("Save compiled delivery"), delivery.index("package_provider.py"))
-        self.assertIn("steps.compile.outcome == 'success' && steps.boundaries.outcome == 'success'", delivery)
-        self.assertIn("--configuration debug --skip-build", delivery)
-
-    def test_compilation_does_not_execute_discovery_and_cold_measurement_only_skips_restore(self):
-        root = Path(__file__).resolve().parents[2]
-        text = (root / ".github/workflows/ci.yml").read_text()
-        compiler = (root / "configs/ci_native_compile.py").read_text()
-        self.assertNotIn("--build-tests", text)
-        self.assertIn('"--build-tests"', compiler)
-        self.assertNotIn("id: compile\n        run: swift test", text)
-        self.assertIn("tests --native-precompiled", text)
-        self.assertEqual(text.count("inputs.cold_build != true"), 4)
-        native, acceptance = text.split("  checks:\n")[1].split("  delivery:\n")
-        delivery = acceptance.split("  gui:\n")[0]
-        self.assertIn("--product BCRProviderService", delivery)
-        self.assertIn("--product BCRProfileTool", delivery)
-        self.assertLess(
-            native.index("run: python3 configs/ci_native_compile.py"),
-            native.index("run: python3 configs/check_domain_boundaries.py"),
-        )
-        self.assertLess(
-            native.index("run: python3 configs/check_domain_boundaries.py"), native.index("ci_parallel_checks.py tests")
-        )
-        self.assertIn('"--scratch-path"', (root / "configs/check_domain_boundaries.py").read_text())
-
-    def test_native_binary_cache_is_scoped_to_selected_runner_image(self):
-        text = (Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml").read_text()
-        native, acceptance = text.split("  checks:\n")[1].split("  delivery:\n")
-        delivery, gui = acceptance.split("  gui:\n")
-        self.assertEqual(native.count("swiftpm-${{ runner.os }}-macos-26-${{ env.SWIFT_ID }}"), 3)
-        self.assertEqual(native.count("native-audit-${{ runner.os }}-macos-26-${{ env.SWIFT_ID }}"), 2)
-        self.assertNotIn("macos-26-intel", text)
-        self.assertNotIn("swiftpm-${{ runner.os }}-${{ env.SWIFT_ID }}", text)
-        for job in (delivery, gui):
-            self.assertIn("swiftpm-${{ runner.os }}-macos-26-${{ env.SWIFT_ID }}-", job)
-            self.assertIn("key: delivery-${{ runner.os }}-macos-26-${{ env.SWIFT_ID }}", job)
-            self.assertNotIn("key: swiftpm-", job)
-        for recipe in (
-            "tools/desktop_audit.swift",
-            "tools/desktop_focus_host.swift",
-            "tools/native_ui.py",
-            "configs/ci_native_compile.py",
-        ):
-            self.assertEqual(native.count(recipe), 3 if recipe == "configs/ci_native_compile.py" else 2)
-        self.assertEqual(native.count("build/tools/desktop_audit"), 2)
-        self.assertEqual(native.count("build/tools/desktop_focus_host"), 2)
+    def test_monorepo_ci_enforces_300s_budget(self):
+        monorepo_root = Path(__file__).resolve().parents[4]
+        text = (monorepo_root / ".github/workflows/ci.yml").read_text()
+        self.assertIn("exceeded the 300-second push budget", text)
+        self.assertIn('"--scratch-path"', (Path(__file__).resolve().parents[2] / "configs/check_domain_boundaries.py").read_text())

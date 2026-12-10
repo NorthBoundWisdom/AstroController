@@ -4,10 +4,13 @@
 import sys
 from pathlib import Path
 
-from _vendor.freecm.errors import RepoCommandManifestError
-from _vendor.freecm.repo_commands import validate_repo_command_manifest
-
 ROOT = Path(__file__).resolve().parents[1]
+MONOREPO_CONFIGS = Path(__file__).resolve().parents[3] / "configs"
+if str(MONOREPO_CONFIGS) not in sys.path:
+    sys.path.insert(0, str(MONOREPO_CONFIGS))
+
+from _vendor.freecm.errors import RepoCommandManifestError  # noqa: E402
+from _vendor.freecm.repo_commands import validate_repo_command_manifest  # noqa: E402
 
 
 def main() -> int:

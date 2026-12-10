@@ -18,14 +18,14 @@ GOLDEN = {
 
 class AttendedOutputTests(unittest.TestCase):
     def standalone(self, parent):
-        # A minimal filesystem fixture, not another Git checkout or a device connection.
-        repo = parent / "independent-controller"
+        # A minimal monorepo filesystem fixture, not another Git checkout or a device connection.
+        repo = parent / "devices/independent-controller"
         (repo / "configs").mkdir(parents=True)
         script = repo / "configs/hardware_attended.py"
         shutil.copy2(SCRIPT_SOURCE, script)
-        sdk = repo / "build/dependencies/SurfacePlugins/clients/python/surface_control"
+        sdk = parent / "packages/SurfacePlugins/clients/python/surface_control"
         shutil.copytree(
-            ROOT / "build/dependencies/SurfacePlugins/clients/python/surface_control",
+            ROOT.parents[1] / "packages/SurfacePlugins/clients/python/surface_control",
             sdk,
             ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
         )

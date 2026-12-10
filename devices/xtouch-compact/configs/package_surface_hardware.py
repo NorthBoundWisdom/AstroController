@@ -106,7 +106,6 @@ def stage_files(stage, *, support=None):
         ("docs/DISPLAY_TARGETS_HARDWARE.md", "display-targets.md"),
         ("docs/DISPLAY_BUDGET.md", "display-budget.md"),
         ("configs/check_display_targets.py", "check_display_targets.py"),
-        ("configs/surface_plugins.lock.json", "surface_plugins.lock.json"),
         ("examples/surface_hardware/conformance-roles.json", "conformance-roles.json"),
         ("configs/verify_hardware_delivery.py", "verify_hardware_delivery.py"),
         ("configs/surface_sdk_metadata.py", "surface_sdk_metadata.py"),
@@ -127,8 +126,8 @@ def stage_files(stage, *, support=None):
 def package(output_root, configuration="release"):
     if command("git", "status", "--porcelain"):
         raise RuntimeError("Hardware delivery requires clean committed HEAD")
-    subprocess.run(["python3", "configs/surface_plugins_dependency.py", "verify"], cwd=ROOT, check=True)
-    subprocess.run(["python3", "configs/control_surface_kit_dependency.py", "verify"], cwd=ROOT, check=True)
+    if not (SHARED / "Package.swift").is_file():
+        raise RuntimeError("Missing in-tree packages/SurfacePlugins")
     scratch = ROOT / "build/surface-hardware" / configuration
     subprocess.run(
         [
@@ -213,9 +212,7 @@ def package(output_root, configuration="release"):
             "profile_id": discovery["profile"]["id"],
             "profile_version": discovery["profile"]["version"],
             "mapping_revision": discovery["expected"]["mapping_revision"],
-            "surface_plugins_revision": json.loads((ROOT / "configs/surface_plugins.lock.json").read_text())[
-                "revision"
-            ],
+            "surface_plugins_revision": command("git", "rev-parse", "HEAD"),
             "surface_plugins_files_sha256": support["hash_files"](
                 SHARED.resolve(strict=True),
                 [

@@ -45,7 +45,10 @@ class SetupPhaseReportTests(unittest.TestCase):
         command = stack.enter_context(
             patch.object(setup.subprocess, "run", return_value=subprocess.CompletedProcess([], 0))
         )
-        git = stack.enter_context(patch.object(setup, "_git", return_value="a" * 40))
+        stack.enter_context(patch.object(setup, "monorepo_revision", return_value="a" * 40))
+        stack.enter_context(patch.object(setup, "monorepo_dirty", return_value=False))
+        git = stack.enter_context(patch.object(setup, "surface_plugins_path", return_value=root))
+        stack.enter_context(patch.object(setup, "control_surface_kit_path", return_value=root))
         return stack, calls, command, git
 
     def test_default_keeps_original_dump_marker_stdout_and_no_diagnostics(self):
@@ -156,35 +159,6 @@ class SetupPhaseReportTests(unittest.TestCase):
                     self.assertNotIn("kit", calls)
                     command.assert_not_called()
 
-    def test_unsafe_dependency_parent_is_rejected_before_any_external_git(self):
-        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as external:
-            root = self.prepare(directory)
-            (root / "build").mkdir()
-            (root / "build/dependencies").symlink_to(external, target_is_directory=True)
-            (Path(external) / "sentinel").write_text("unchanged")
-            stack, calls, command, git = self.mocks(root)
-            with stack, self.assertRaises(ValueError):
-                setup.main(phase_report="build/ci/report.json")
-            git.assert_not_called()
-            command.assert_not_called()
-            self.assertEqual(calls, [])
-            self.assertEqual((Path(external) / "sentinel").read_text(), "unchanged")
-            self.assertFalse((root / "build/configured.json").exists())
-
-    def test_git_metadata_symlink_is_rejected_before_git_can_follow_it(self):
-        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as external:
-            root = self.prepare(directory)
-            checkout = root / "build/dependencies/SurfacePlugins"
-            checkout.mkdir(parents=True)
-            (checkout / ".git").symlink_to(external, target_is_directory=True)
-            stack, calls, command, git = self.mocks(root)
-            with stack, patch("configs.managed_git_dependency._git") as owned_git, self.assertRaises(ValueError):
-                setup.main(phase_report="build/ci/report.json")
-            owned_git.assert_not_called()
-            git.assert_not_called()
-            command.assert_not_called()
-            self.assertEqual(calls, [])
-
     def test_report_and_scratch_reject_escape_symlink_or_existing_report(self):
         for report, scratch, symlink in [
             ("build/../outside.json", None, None),
@@ -220,9 +194,12 @@ class SetupPhaseReportTests(unittest.TestCase):
     def test_post_identity_failure_cannot_leave_a_success_marker(self):
         with tempfile.TemporaryDirectory() as directory:
             root = self.prepare(directory)
-            stack, calls, command, git = self.mocks(root)
-            git.side_effect = ["a" * 40, "", ValueError("post-identity failure")]
-            with stack, self.assertRaises(ValueError):
+            stack, calls, command, _ = self.mocks(root)
+            with (
+                stack,
+                patch.object(setup, "monorepo_revision", side_effect=["a" * 40, ValueError("post-identity failure")]),
+                self.assertRaises(ValueError),
+            ):
                 setup.main(phase_report="build/ci/report.json")
             report = json.loads((root / "build/ci/report.json").read_text())
             self.assertEqual(report["exit"], 1)
@@ -313,22 +290,7 @@ class NativeManifestPolicyTests(unittest.TestCase):
             self.assertNotEqual(error.exception.code, 0)
             ensure.assert_not_called()
 
-    def test_ci_compile_link_test_bundle_and_preflight_share_the_explicit_policy(self):
-        root = Path(__file__).resolve().parents[2]
-        yaml = (root / ".github/workflows/ci.yml").read_text()
-        app = yaml.split("  app-macos:", 1)[1]
-        run_lines = [line.strip().removeprefix("- ") for line in app.splitlines()]
-        commands = [line[5:] for line in run_lines if line.startswith("run: swift ")]
-        self.assertEqual(
-            commands,
-            [
-                "swift build --build-path build/swiftpm --build-tests --manifest-cache local",
-                "swift test --build-path build/swiftpm --skip-build --manifest-cache local",
-            ],
-        )
-        self.assertIn("python3 configs/macos_workflow.py build --precompiled-native-debug", app)
-        self.assertIn(
-            "python3 configs/setup_local_project.py --prepare-native-ci --phase-report build/ci-verification/setup/phase.json",
-            app,
-        )
-        self.assertIn("python3 configs/check_host_layers.py --scratch-path build/swiftpm", yaml)
+    def test_monorepo_ci_runs_xtouch_compact(self):
+        monorepo_root = Path(__file__).resolve().parents[4]
+        yaml = (monorepo_root / ".github/workflows/ci.yml").read_text()
+        self.assertIn("configs/workflow.py check", yaml)

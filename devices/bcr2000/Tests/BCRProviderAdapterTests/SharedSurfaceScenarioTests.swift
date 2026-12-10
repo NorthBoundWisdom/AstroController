@@ -445,17 +445,14 @@ final class SharedSurfaceScenarioTests: XCTestCase {
              fixture.path],
             root: root
         )
-        let sharedLock = try JSONDecoder().decode(
-            JSONValue.self,
-            from: Data(contentsOf: root.appendingPathComponent("configs/surface_plugins.lock.json"))
-        )
+        let hostRevision = try commandOutput(["git", "rev-parse", "HEAD"], root: root)
         let report: JSONValue = .object([
             "fixture": document.value(for: "scenario_id")!,
             "fixture_sha256": .string(hash),
             "source": .string("simulation"),
-            "host_revision": .string(try commandOutput(["git", "rev-parse", "HEAD"], root: root)),
+            "host_revision": .string(hostRevision),
             "host_dirty": .bool(!(try commandOutput(["git", "status", "--porcelain"], root: root)).isEmpty),
-            "shared_revision": sharedLock.value(for: "revision")!,
+            "shared_revision": .string(hostRevision),
             "profile_id": .string("bcr2000.mock"),
             "profile_version": .string("1.3"),
             "contract_version": .string(ControlDiscovery.contractVersion),

@@ -14,8 +14,10 @@ import time
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+MONOREPO_ROOT = Path(__file__).resolve().parents[3]
+for p in (str(REPO_ROOT), str(MONOREPO_ROOT / "configs")):
+    if p not in sys.path:
+        sys.path.insert(0, p)
 
 from configs.app_build import load_app_build_settings
 from configs.build_environment import (
@@ -23,12 +25,16 @@ from configs.build_environment import (
     use_build_environment,
 )
 from configs.build_paths import build_path
-from configs.control_surface_kit_dependency import LAYOUT as KIT_LAYOUT
-from configs.control_surface_kit_dependency import ensure_dependency as ensure_control_surface_kit
-from configs.managed_git_dependency import DependencyError, _git, _owned
-from configs.surface_plugins_dependency import LAYOUT as SURFACE_LAYOUT
-from configs.surface_plugins_dependency import ensure_dependency
 from configs.validate_repo_commands import main as validate_commands
+from monorepo_packages import control_surface_kit_path, monorepo_dirty, monorepo_revision, surface_plugins_path
+
+
+def ensure_dependency(_root: Path = REPO_ROOT, **_kwargs) -> Path:
+    return surface_plugins_path(root=MONOREPO_ROOT)
+
+
+def ensure_control_surface_kit(_root: Path = REPO_ROOT, **_kwargs) -> Path:
+    return control_surface_kit_path(root=MONOREPO_ROOT)
 
 
 def write_phase_report(destination: Path, report: dict) -> None:
@@ -89,30 +95,23 @@ def main(*, phase_report: str | None = None, scratch_path: str | None = None, pr
             report["phases"].append(record)
 
     def identity():
+        revision = monorepo_revision(MONOREPO_ROOT)
         dependencies = {}
-        for name, lock in (("SurfacePlugins", "surface_plugins"), ("ControlSurfaceKit", "control_surface_kit")):
-            checkout = build_path(REPO_ROOT, "dependencies/" + name)
-            spec = json.loads((REPO_ROOT / "configs" / (lock + ".lock.json")).read_text())
-            item = {"locked_revision": spec["revision"], "exists": checkout.is_dir()}
-            if checkout.is_dir() and not checkout.is_symlink():
-                try:
-                    owned = _owned(
-                        checkout, dict(os.environ), SURFACE_LAYOUT if name == "SurfacePlugins" else KIT_LAYOUT
-                    )
-                except DependencyError as error:
-                    raise ValueError("Unsafe diagnostic dependency namespace") from error
-                stat = checkout.stat()
-                item.update(
-                    inode=stat.st_ino,
-                    device=stat.st_dev,
-                    head=owned["revision"],
-                    shallow=_git(checkout, "rev-parse", "--is-shallow-repository") == "true",
-                    clean=True,
-                )
-            dependencies[name] = item
+        for name, finder in (("SurfacePlugins", surface_plugins_path), ("ControlSurfaceKit", control_surface_kit_path)):
+            pkg = finder(root=MONOREPO_ROOT)
+            stat = pkg.stat()
+            dependencies[name] = {
+                "locked_revision": revision,
+                "exists": pkg.is_dir(),
+                "inode": stat.st_ino,
+                "device": stat.st_dev,
+                "head": revision,
+                "shallow": False,
+                "clean": not monorepo_dirty(MONOREPO_ROOT),
+            }
         return {
-            "head": _git(REPO_ROOT, "rev-parse", "HEAD"),
-            "dirty": bool(_git(REPO_ROOT, "status", "--porcelain")),
+            "head": revision,
+            "dirty": monorepo_dirty(MONOREPO_ROOT),
             "dependencies": dependencies,
         }
 

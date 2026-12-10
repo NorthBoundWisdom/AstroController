@@ -48,7 +48,7 @@ def main() -> int:
         clean_build(args.dry_run)
         return 0
     if args.initlock:
-        print("Revisions are pinned in configs/control_surface_kit.lock.json and configs/surface_plugins.lock.json.")
+        print("Shared packages are tracked in-tree under packages/ in the AstroController monorepo.")
         return 0
     return setup_local_project.main()
 

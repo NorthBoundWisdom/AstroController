@@ -13,15 +13,25 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+import sys
+
 try:
-    from .control_surface_kit_dependency import ensure_dependency as ensure_kit
     from .delivery_index import publish
 except ImportError:  # Direct CLI execution has configs/ on sys.path.
-    from control_surface_kit_dependency import ensure_dependency as ensure_kit
     from delivery_index import publish
 
 ROOT = Path(__file__).resolve().parents[1]
+MONOREPO_ROOT = Path(__file__).resolve().parents[3]
+if str(MONOREPO_ROOT / "configs") not in sys.path:
+    sys.path.insert(0, str(MONOREPO_ROOT / "configs"))
+
+from monorepo_packages import control_surface_kit_path, monorepo_revision, surface_plugins_path  # noqa: E402
+
 HOST = "xtouch"
+
+
+def ensure_kit(_root=ROOT, **_kwargs):
+    return control_surface_kit_path(root=MONOREPO_ROOT)
 
 
 def command(*args):
@@ -34,7 +44,7 @@ def default_output(root=ROOT):
     return root / "build" / "deliveries" / ("xtouch-surface-simulator-" + short)
 
 
-SHARED = ROOT / "build/dependencies/SurfacePlugins"
+SHARED = MONOREPO_ROOT / "packages/SurfacePlugins"
 SDK_VERSION = "1.5.0"
 CONTRACT_VERSION = "1.3"
 SDK_ZIP = "surface-control-sdk-" + SDK_VERSION + ".zip"
@@ -83,7 +93,7 @@ def load_delivery_support(root=ROOT):
 def kernel_provenance(root=ROOT):
     """Real compiled runtime provenance; conformance assets stay test-only and outside the runtime SDK."""
     kernel = ensure_kit(root, verify_only=True)
-    lock = json.loads((root / "configs/control_surface_kit.lock.json").read_text())
+    lock = {"revision": monorepo_revision(MONOREPO_ROOT)}
     sources = [
         "Package.swift",
         "LICENSE",
@@ -195,7 +205,6 @@ def stage_shared_files(stage, root=ROOT, shared=None, *, support=None):
     shutil.copy2(root / "docs/DISPLAY_BUDGET.md", stage / "display-budget.md")
     shutil.copy2(root / "configs/check_display_targets.py", stage / "check_display_targets.py")
     shutil.copy2(root / "configs/surface_sdk_metadata.py", stage / "surface_sdk_metadata.py")
-    shutil.copy2(root / "configs/surface_plugins.lock.json", stage)
     support["copy_files"](shared, stage, ((relative, name) for name, relative in SHARED_FILES.items()))
     shutil.copy2(root / "examples/surface_simulator/conformance-roles.json", stage)
     # Fixed timestamp, mode and full relative member order keep both hosts' zip bytes equal.
@@ -241,7 +250,7 @@ def write_manifest(stage, source_commit, configuration, root=ROOT, shared=None, 
     support = load_delivery_support(root) if support is None else support
     stage, shared = stage.resolve(strict=True), shared.resolve(strict=True)
     files = support["inventory"](stage)
-    revision = json.loads((root / "configs/surface_plugins.lock.json").read_text())["revision"]
+    revision = monorepo_revision(MONOREPO_ROOT)
     shared_sources = support["hash_files"](
         shared, [*SHARED_FILES.values(), *sdk_sources(shared), *test_support_sources(shared)]
     )
@@ -289,8 +298,8 @@ def package(output=None, configuration="release", output_root=None):
         if output.exists():
             raise RuntimeError("Output already exists; choose a new delivery path")
     parent = Path(output_root) if output_root is not None else output.parent
-    subprocess.run(["python3", "configs/surface_plugins_dependency.py", "verify"], cwd=ROOT, check=True)
-    subprocess.run(["python3", "configs/control_surface_kit_dependency.py", "verify"], cwd=ROOT, check=True)
+    surface_plugins_path(root=MONOREPO_ROOT)
+    control_surface_kit_path(root=MONOREPO_ROOT)
     scratch = ROOT / "build" / "surface-simulator" / configuration
     subprocess.run(
         [

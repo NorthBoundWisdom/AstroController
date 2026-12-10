@@ -354,7 +354,7 @@ def main():
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--scoped-clients", action="store_true")
-    parser.add_argument("--sdk", type=Path, default=ROOT / "build/seed/SurfacePlugins/clients/python")
+    parser.add_argument("--sdk", type=Path, default=ROOT.parents[1] / "packages/SurfacePlugins/clients/python")
     args = parser.parse_args()
     run(args.binary.resolve(), args.output.resolve(), args.sdk.resolve(), args.scoped_clients)
 

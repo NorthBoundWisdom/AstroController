@@ -450,7 +450,7 @@ def main():
     parser.add_argument("--source-map", type=Path, required=True)
     parser.add_argument("--request", type=Path, default=ROOT / "examples/hardware/role-readiness-request.json")
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--sdk", type=Path, default=ROOT / "build/seed/SurfacePlugins/clients/python")
+    parser.add_argument("--sdk", type=Path, default=ROOT.parents[1] / "packages/SurfacePlugins/clients/python")
     parser.add_argument("--diagnostics", action="store_true")
     args = parser.parse_args()
     run(

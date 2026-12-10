@@ -32,7 +32,7 @@ sys.dont_write_bytecode = True
 # Checks below rely on assert; refuse to run where python -O would strip them.
 if not __debug__:
     raise SystemExit("Run without -O: these checks rely on assert")
-sys.path.insert(0, str(ROOT / "build/dependencies/SurfacePlugins/clients/python"))
+sys.path.insert(0, str(ROOT.parents[1] / "packages/SurfacePlugins/clients/python"))
 from surface_control import Client
 
 

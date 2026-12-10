@@ -139,9 +139,9 @@ class DeliveryContentTests(unittest.TestCase):
 
     def test_manifest_records_contract_sdk_revision_and_every_hash(self):
         manifest = self.manifest
-        lock = json.loads((package_surface_simulator.ROOT / "configs/surface_plugins.lock.json").read_text())
+        expected_rev = package_surface_simulator.monorepo_revision(package_surface_simulator.MONOREPO_ROOT)
         self.assertEqual((manifest["surface_control_contract"], manifest["surface_control_sdk"]), ("1.3", "1.4.0"))
-        self.assertEqual(manifest["surface_plugins_revision"], lock["revision"])
+        self.assertEqual(manifest["surface_plugins_revision"], expected_rev)
         # Common fields shared by both hosts (SurfacePlugins docs/surface-control-delivery.md).
         for field in (
             "schema_version",
@@ -179,9 +179,8 @@ class DeliveryContentTests(unittest.TestCase):
 
     def test_kernel_provenance_records_adopted_contracts_and_keeps_four_fixtures_with_plugins(self):
         manifest = self.manifest
-        root = package_surface_simulator.ROOT
-        lock = json.loads((root / "configs/control_surface_kit.lock.json").read_text())
-        self.assertEqual(manifest["control_surface_kit_revision"], lock["revision"])
+        expected_rev = package_surface_simulator.monorepo_revision(package_surface_simulator.MONOREPO_ROOT)
+        self.assertEqual(manifest["control_surface_kit_revision"], expected_rev)
         self.assertEqual(
             manifest["control_surface_kit_integration"], "contracts-conformance-binding-connection-and-feedback"
         )
@@ -209,7 +208,7 @@ class DeliveryContentTests(unittest.TestCase):
         )
         for path, digest in files.items():
             self.assertEqual(
-                hashlib.sha256((root / "build/dependencies/ControlSurfaceKit" / path).read_bytes()).hexdigest(), digest
+                hashlib.sha256((package_surface_simulator.MONOREPO_ROOT / "packages/ControlSurfaceKit" / path).read_bytes()).hexdigest(), digest
             )
         for version in ("v1", "v1.1", "v1.2", "v1.3"):
             path = f"fixtures/surface-control-software-{version}.json"
@@ -424,9 +423,9 @@ class CurrentDeliveryContentTests(unittest.TestCase):
 
     def test_manifest_records_contract_sdk_revision_and_every_hash(self):
         manifest = self.manifest
-        lock = json.loads((package_surface_simulator.ROOT / "configs/surface_plugins.lock.json").read_text())
+        expected_rev = package_surface_simulator.monorepo_revision(package_surface_simulator.MONOREPO_ROOT)
         self.assertEqual((manifest["surface_control_contract"], manifest["surface_control_sdk"]), ("1.3", "1.5.0"))
-        self.assertEqual(manifest["surface_plugins_revision"], lock["revision"])
+        self.assertEqual(manifest["surface_plugins_revision"], expected_rev)
         # Common fields shared by both hosts (SurfacePlugins docs/surface-control-delivery.md).
         for field in (
             "schema_version",
@@ -464,9 +463,8 @@ class CurrentDeliveryContentTests(unittest.TestCase):
 
     def test_kernel_provenance_records_adopted_contracts_and_keeps_four_fixtures_with_plugins(self):
         manifest = self.manifest
-        root = package_surface_simulator.ROOT
-        lock = json.loads((root / "configs/control_surface_kit.lock.json").read_text())
-        self.assertEqual(manifest["control_surface_kit_revision"], lock["revision"])
+        expected_rev = package_surface_simulator.monorepo_revision(package_surface_simulator.MONOREPO_ROOT)
+        self.assertEqual(manifest["control_surface_kit_revision"], expected_rev)
         self.assertEqual(
             manifest["control_surface_kit_integration"], "contracts-conformance-binding-connection-and-feedback"
         )
@@ -494,7 +492,7 @@ class CurrentDeliveryContentTests(unittest.TestCase):
         )
         for path, digest in files.items():
             self.assertEqual(
-                hashlib.sha256((root / "build/dependencies/ControlSurfaceKit" / path).read_bytes()).hexdigest(), digest
+                hashlib.sha256((package_surface_simulator.MONOREPO_ROOT / "packages/ControlSurfaceKit" / path).read_bytes()).hexdigest(), digest
             )
         for version in ("v1", "v1.1", "v1.2", "v1.3"):
             path = f"fixtures/surface-control-software-{version}.json"

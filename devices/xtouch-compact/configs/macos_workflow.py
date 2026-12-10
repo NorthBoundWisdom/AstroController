@@ -18,13 +18,19 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+MONOREPO_ROOT = Path(__file__).resolve().parents[3]
+for p in (str(REPO_ROOT), str(MONOREPO_ROOT / "configs")):
+    if p not in sys.path:
+        sys.path.insert(0, p)
 
 from configs.app_build import load_app_build_settings
 from configs.build_environment import use_build_environment
 from configs.build_paths import build_path
-from configs.surface_plugins_dependency import ensure_dependency
+from monorepo_packages import monorepo_revision, surface_plugins_path
+
+
+def ensure_dependency(_root: Path = REPO_ROOT, **_kwargs) -> Path:
+    return surface_plugins_path(root=MONOREPO_ROOT)
 
 PRODUCT = "XTouchCompactApp"
 BUNDLE_ID = "dev.xtouchcompact.app"
@@ -98,9 +104,7 @@ def slice_identity(architecture: str) -> dict:
         "architecture": architecture,
         "configuration": "release",
         "commit": metadata["XTouchSourceRevision"],
-        "surface_plugins_revision": json.loads((REPO_ROOT / "configs/surface_plugins.lock.json").read_text())[
-            "revision"
-        ],
+        "surface_plugins_revision": metadata["XTouchSourceRevision"],
     }
 
 
@@ -374,7 +378,6 @@ def write_build_records(assets: list[Path], architecture: str) -> None:
     source = source_metadata()
     if set(source) != {"XTouchSourceRevision", "XTouchSourceTreeDirty"}:
         raise ValueError("Cannot record build source provenance")
-    lock = json.loads((REPO_ROOT / "configs/surface_plugins.lock.json").read_text())
     swift = run(["swift", "--version"], capture=True)
     for asset in assets:
         record = {
@@ -391,7 +394,7 @@ def write_build_records(assets: list[Path], architecture: str) -> None:
             "notarized": False,
             "minimum_macos": "14.0",
             "swift": swift,
-            "surface_plugins_revision": lock["revision"],
+            "surface_plugins_revision": source["XTouchSourceRevision"],
         }
         destination = asset.with_suffix(asset.suffix + ".build.json")
         build_path(REPO_ROOT, str(destination.relative_to(BUILD_ROOT)))
