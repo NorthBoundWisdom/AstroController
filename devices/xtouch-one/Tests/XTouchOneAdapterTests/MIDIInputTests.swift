@@ -7,11 +7,11 @@ struct MIDIInputTests {
         (XTouchOneMIDIMode.midi, UInt8(0x90), InputKind.absolute),
         (.midiRelative, 0x90, .relative),
         (.controlChange, 0xB0, .absolute),
-        (.controlChangeRelative, 0xB0, .relative),
+        (.controlChangeRelative, 0xB0, .relative)
     ])
     func fixedMode(_ mode: XTouchOneMIDIMode, buttonStatus: UInt8, encoderKind: InputKind) throws {
         let profile = try XTouchOneMIDIProfile(mode: mode, channel: 1)
-        for address in UInt8(0)...34 {
+        for address in UInt8(0) ... 34 {
             let down = try #require(try input(profile, [buttonStatus, address, 127]))
             let up = try #require(try input(profile, [buttonStatus, address, 0]))
             #expect(down.elementID == "button.\(address)")
@@ -58,7 +58,7 @@ struct MIDIInputTests {
         let messages: [[UInt8]] = [
             [], [0x90, 0], [0x90, 0, 127, 0], [0, 0, 127], [0x90, 0x80, 0], [0x90, 0, 0x80],
             [0x91, 0, 127], [0x80, 0, 0], [0x90, 0, 64], [0x90, 110, 1], [0xB0, 64, 1],
-            [0xB0, 80, 0], [0xB0, 80, 66], [0xB0, 88, 2], [0xB0, 90, 127], [0xE0, 0, 64], [0xF0, 0, 0],
+            [0xB0, 80, 0], [0xB0, 80, 66], [0xB0, 88, 2], [0xB0, 90, 127], [0xE0, 0, 64], [0xF0, 0, 0]
         ]
         for message in messages {
             #expect(try input(profile, message) == nil, "Unexpected input for \(message)")
@@ -72,7 +72,9 @@ struct MIDIInputTests {
         let event = try #require(
             try profile.decodeSimulatedInput(
                 [0xB4, 70, 21], generation: 42, at: 12.5,
-                mappingRevision: "fixture-1"))
+                mappingRevision: "fixture-1"
+            )
+        )
         #expect(event.source == .simulation && event.at == 12.5)
         #expect(event.context.id == "xtouch-one.CChg.ch5" && event.context.generation == "42")
         #expect(event.context.mappingRevision == "fixture-1")

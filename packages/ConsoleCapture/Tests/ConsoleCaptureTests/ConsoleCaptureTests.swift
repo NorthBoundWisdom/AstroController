@@ -27,9 +27,10 @@ private enum TestSpec: ConsoleCaptureDeviceSpec {
     static let format = "test-capture"
     static func makeProfile(mode: String, channel: UInt8) throws -> Profile {
         guard mode == "std" else { throw ConsoleCaptureError.invalidHeader("mode") }
-        guard (1...16).contains(channel) else { throw ConsoleCaptureError.invalidHeader("channel") }
+        guard (1 ... 16).contains(channel) else { throw ConsoleCaptureError.invalidHeader("channel") }
         return Profile(channel: channel)
     }
+
     static func makeCoverage(profile: Profile) -> TestCoverage { TestCoverage() }
     static func isMotorOutput(_ message: [UInt8]) -> Bool { message.count == 3 && message[0] & 0xF0 == 0xE0 }
 }
@@ -43,7 +44,7 @@ struct ConsoleCaptureTests {
                 .init(seq: 1, at: 0.0, generation: 1, content: .connected),
                 .init(seq: 2, at: 0.1, generation: 1, content: .input([0x90, 1, 127])),
                 .init(seq: 3, at: 0.2, generation: 1, content: .input([0x90, 1, 0])),
-                .init(seq: 4, at: 0.3, generation: 1, content: .output([0xE0, 0x00, 0x40])),
+                .init(seq: 4, at: 0.3, generation: 1, content: .output([0xE0, 0x00, 0x40]))
             ]
         )
         let reparsed = try ConsoleCapture<TestSpec>(jsonLines: try capture.jsonLines())
@@ -56,10 +57,10 @@ struct ConsoleCaptureTests {
 
     @Test func inspectionHandlesForeignCaptureFormat() throws {
         let foreign = """
-            {"kind":"capture-start","session":{"deviceModel":"X-TOUCH COMPACT"}}
-            {"direction":"IN"}
-            {"direction":"OUT"}
-            """
+        {"kind":"capture-start","session":{"deviceModel":"X-TOUCH COMPACT"}}
+        {"direction":"IN"}
+        {"direction":"OUT"}
+        """
         let inspection = try ConsoleCaptureInspection<TestSpec>(jsonLines: foreign)
         if case .compatibleSummary(let device, let inputs, let outputs) = inspection {
             #expect(device == "X-TOUCH COMPACT" && inputs == 1 && outputs == 1)

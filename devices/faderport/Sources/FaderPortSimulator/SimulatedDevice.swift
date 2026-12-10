@@ -15,7 +15,7 @@ public struct FaderPortSimulatedDevice: Equatable, Sendable {
     private static let rgbAddresses: Set<UInt8> = [0x03, 0x05, 0x2A, 0x36, 0x38, 0x4A, 0x4B, 0x4D]
     private static let ledAddresses: Set<UInt8> = [
         0x00, 0x03, 0x05, 0x08, 0x10, 0x2A, 0x2E, 0x2F, 0x36, 0x38, 0x3A, 0x3B,
-        0x3C, 0x3D, 0x46, 0x4A, 0x4B, 0x4D, 0x56, 0x5B, 0x5C, 0x5D, 0x5E, 0x5F,
+        0x3C, 0x3D, 0x46, 0x4A, 0x4B, 0x4D, 0x56, 0x5B, 0x5C, 0x5D, 0x5E, 0x5F
     ]
     private static let validButtonAddresses: Set<UInt8> = ledAddresses.union([0x20])
 
@@ -63,7 +63,7 @@ public struct FaderPortSimulatedDevice: Equatable, Sendable {
             } else {
                 ignored.append(message)
             }
-        } else if mode == .native, (0x91...0x93).contains(status), Self.rgbAddresses.contains(data1) {
+        } else if mode == .native, (0x91 ... 0x93).contains(status), Self.rgbAddresses.contains(data1) {
             var color = buttonRGB[data1] ?? .white
             switch status {
             case 0x91: color.red = data2

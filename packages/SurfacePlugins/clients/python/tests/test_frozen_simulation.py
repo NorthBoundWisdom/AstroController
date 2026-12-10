@@ -5,28 +5,22 @@ Swift session to this frozen example using the same sorted-key encoding. CI also
 compares generated schema/example bytes to these files. These hashes prevent
 changing both that implementation and its golden input together.
 """
+
 import hashlib
 import json
-from pathlib import Path
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 # Read from Git objects at the last E-before shared commit, not regenerated output:
 # 236705c4805505aa8a42bfc880bca0e926d7a675.
 FROZEN_SHA256 = {
-    "fixtures/surface-control-software-v1.json":
-        "e7d1fe278026778fd1c148f8d1fcfa334cbac6a3202ec01bf52594c205d80f18",
-    "fixtures/surface-control-software-v1.1.json":
-        "e94698d0ff44125648cf541498ee88219e590ff65a7829100a31fe6f31248aec",
-    "fixtures/surface-control-software-v1.2.json":
-        "0109293e0aceff6c57d0dee271511ad2a2fc1f3f87e552b34466f93c1c0dcf34",
-    "fixtures/surface-control-software-v1.3.json":
-        "fd153591d8f4815357068b36141e9dc418f2f67f787367e3f75e945283eabb85",
-    "docs/surface-control-tools.json":
-        "2bf891a9a358a7928bd063e59094f041e040447b7a833d5d267b359ee1c8292e",
-    "docs/surface-control-examples.json":
-        "0b8cb50fa2771dcea604665a1cff43310f763cac69cd1cfb760855873099206d",
+    "fixtures/surface-control-software-v1.json": "e7d1fe278026778fd1c148f8d1fcfa334cbac6a3202ec01bf52594c205d80f18",
+    "fixtures/surface-control-software-v1.1.json": "e94698d0ff44125648cf541498ee88219e590ff65a7829100a31fe6f31248aec",
+    "fixtures/surface-control-software-v1.2.json": "0109293e0aceff6c57d0dee271511ad2a2fc1f3f87e552b34466f93c1c0dcf34",
+    "fixtures/surface-control-software-v1.3.json": "fd153591d8f4815357068b36141e9dc418f2f67f787367e3f75e945283eabb85",
+    "docs/surface-control-tools.json": "2bf891a9a358a7928bd063e59094f041e040447b7a833d5d267b359ee1c8292e",
+    "docs/surface-control-examples.json": "0b8cb50fa2771dcea604665a1cff43310f763cac69cd1cfb760855873099206d",
 }
 
 
@@ -42,11 +36,13 @@ class FrozenSimulationTests(unittest.TestCase):
         discovery = samples[0]["result"]
         self.assertEqual(discovery["contract_version"], "1.3")
         self.assertEqual(discovery["source"], "simulation")
-        canonical = json.dumps(discovery, sort_keys=True, separators=(",", ":"),
-                               ensure_ascii=False, allow_nan=False).encode("utf-8")
+        canonical = json.dumps(
+            discovery, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+        ).encode("utf-8")
         self.assertEqual(len(canonical), 1095)
-        self.assertEqual(hashlib.sha256(canonical).hexdigest(),
-                         "10271322a0b0a58fab15f1a6f9c1d15e04e41aa26cc2bbb0135856f49284a728")
+        self.assertEqual(
+            hashlib.sha256(canonical).hexdigest(), "10271322a0b0a58fab15f1a6f9c1d15e04e41aa26cc2bbb0135856f49284a728"
+        )
 
 
 if __name__ == "__main__":

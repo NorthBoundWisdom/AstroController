@@ -1,16 +1,19 @@
 """H-10 validator unit data only; these tests do not execute either controller host."""
+
 import contextlib
 import copy
 import hashlib
 import importlib.util
 import io
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-SPEC = importlib.util.spec_from_file_location("controller_regression_validator", ROOT / "scripts/validate_controller_regression.py")
+SPEC = importlib.util.spec_from_file_location(
+    "controller_regression_validator", ROOT / "scripts/validate_controller_regression.py"
+)
 validator = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(validator)
 
@@ -20,7 +23,9 @@ class ControllerRegressionValidatorTests(unittest.TestCase):
     def setUpClass(cls):
         cls.fixture_path = ROOT / "fixtures/controller-regression-v1.json"
         cls.fixture = validator.validate_fixture(cls.fixture_path)
-        cls.features = validator.load(ROOT / "docs/controller-regression-results.schema.json")["properties"]["features"]["items"]["enum"]
+        cls.features = validator.load(ROOT / "docs/controller-regression-results.schema.json")["properties"][
+            "features"
+        ]["items"]["enum"]
 
     def validate_fixture_copy(self, value):
         with tempfile.TemporaryDirectory() as scratch:
@@ -31,21 +36,40 @@ class ControllerRegressionValidatorTests(unittest.TestCase):
     def report(self, features=None):
         """Synthetic envelopes for validator tests, never a host conformance result."""
         features = list(self.features if features is None else features)
-        report = {"schema_version": 1, "artifact": "neutral-controller-regression-results",
-                  "fixture_sha256": hashlib.sha256(self.fixture_path.read_bytes()).hexdigest(),
-                  "host_revision": "0" * 40, "host_id": "validator.synthetic.unit.data",
-                  "qualification": "test-only-fake-device", "features": features, "results": []}
+        report = {
+            "schema_version": 1,
+            "artifact": "neutral-controller-regression-results",
+            "fixture_sha256": hashlib.sha256(self.fixture_path.read_bytes()).hexdigest(),
+            "host_revision": "0" * 40,
+            "host_id": "validator.synthetic.unit.data",
+            "qualification": "test-only-fake-device",
+            "features": features,
+            "results": [],
+        }
         for scenario in self.fixture["scenarios"]:
             missing = set(scenario["requires_features"]) - set(features)
-            row = {"id": scenario["id"], "status": "not_applicable" if missing else "fail",
-                   "reason": "missing_physical_feature" if missing else "validator_unit_data_not_host_execution", "steps": []}
+            row = {
+                "id": scenario["id"],
+                "status": "not_applicable" if missing else "fail",
+                "reason": "missing_physical_feature" if missing else "validator_unit_data_not_host_execution",
+                "steps": [],
+            }
             if not missing:
                 for index, action in enumerate(scenario["steps"]):
                     step_missing = set(action["requires_features"]) - set(features)
-                    row["steps"].append({"index": index, "operation": action["operation"],
-                                         "status": "not_applicable" if step_missing else "fail",
-                                         "reason": "missing_physical_feature" if step_missing else "validator_unit_data_not_host_execution",
-                                         "before": {}, "after": {}, "effects": []})
+                    row["steps"].append(
+                        {
+                            "index": index,
+                            "operation": action["operation"],
+                            "status": "not_applicable" if step_missing else "fail",
+                            "reason": "missing_physical_feature"
+                            if step_missing
+                            else "validator_unit_data_not_host_execution",
+                            "before": {},
+                            "after": {},
+                            "effects": [],
+                        }
+                    )
             report["results"].append(row)
         return report
 
@@ -58,27 +82,51 @@ class ControllerRegressionValidatorTests(unittest.TestCase):
     def projection_report(self):
         value = self.report()
         record = value["results"][13]["steps"][1]
-        record.update(status="pass", reason=None,
-                      before={"primary": {"value_projection_output_count": 0, "sent_value": 7}},
-                      after={"primary": {"value_projection_output_count": 1, "sent_value": 7}},
-                      effects=[{"instance_id": "primary", "kinds": ["display", "value_projection"],
-                                "endpoint": "axis.display", "value": 7, "accepted": True}])
+        record.update(
+            status="pass",
+            reason=None,
+            before={"primary": {"value_projection_output_count": 0, "sent_value": 7}},
+            after={"primary": {"value_projection_output_count": 1, "sent_value": 7}},
+            effects=[
+                {
+                    "instance_id": "primary",
+                    "kinds": ["display", "value_projection"],
+                    "endpoint": "axis.display",
+                    "value": 7,
+                    "accepted": True,
+                }
+            ],
+        )
         return value
 
     def motor_plan_report(self):
         value = self.report()
         row = value["results"][6]
-        row["steps"][0].update(status="pass", reason=None,
-                               before={"primary": {"device_output_count": 0}},
-                               after={"primary": {"device_output_count": 0, "prepared_motor_plan_count": 1}})
-        row["steps"][2].update(status="pass", reason=None,
-                               before={"primary": {"device_output_count": 0, "motor_output_count": 0}},
-                               after={"primary": {"device_output_count": 0, "motor_output_count": 0,
-                                                  "revoked_motor_plan_count": 1, "pending_motor_count": 1}})
+        row["steps"][0].update(
+            status="pass",
+            reason=None,
+            before={"primary": {"device_output_count": 0}},
+            after={"primary": {"device_output_count": 0, "prepared_motor_plan_count": 1}},
+        )
+        row["steps"][2].update(
+            status="pass",
+            reason=None,
+            before={"primary": {"device_output_count": 0, "motor_output_count": 0}},
+            after={
+                "primary": {
+                    "device_output_count": 0,
+                    "motor_output_count": 0,
+                    "revoked_motor_plan_count": 1,
+                    "pending_motor_count": 1,
+                }
+            },
+        )
         return value
 
     def test_inventory_is_exactly_thirty_scenarios_and_seventy_eight_steps(self):
-        self.assertEqual([row["id"] for row in self.fixture["scenarios"]], ["T" + str(n).zfill(2) for n in range(1, 31)])
+        self.assertEqual(
+            [row["id"] for row in self.fixture["scenarios"]], ["T" + str(n).zfill(2) for n in range(1, 31)]
+        )
         self.assertEqual(sum(len(row["steps"]) for row in self.fixture["scenarios"]), 78)
 
     def test_only_T17_binds_the_second_physical_fader_to_the_shared_parameter(self):
@@ -99,18 +147,30 @@ class ControllerRegressionValidatorTests(unittest.TestCase):
             self.assertEqual(parameters["p2"]["initial"], 96 if index == 28 else 0)
         scenario = self.fixture["scenarios"][28]
         for page, expected in zip(scenario["setup"]["pages"], ("p1", "p2")):
-            self.assertEqual(next(row["target_id"] for row in page["bindings"] if row["element_id"] == "axis"), expected)
-        self.assertEqual(scenario["steps"][0]["expect"], [
-            {"metric": "layer_select_output_count", "relation": "equals", "value": 0},
-            {"metric": "hardware_context", "relation": "equals", "value": "context1"},
-            {"metric": "display_plan_valid", "relation": "equals", "value": True}])
+            self.assertEqual(
+                next(row["target_id"] for row in page["bindings"] if row["element_id"] == "axis"), expected
+            )
+        self.assertEqual(
+            scenario["steps"][0]["expect"],
+            [
+                {"metric": "layer_select_output_count", "relation": "equals", "value": 0},
+                {"metric": "hardware_context", "relation": "equals", "value": "context1"},
+                {"metric": "display_plan_valid", "relation": "equals", "value": True},
+            ],
+        )
 
     def test_T29_incorrect_projection_cannot_claim_pass_but_remains_a_valid_failure(self):
         value = self.report()
         row = value["results"][28]
         record = row["steps"][0]
-        record.update(status="pass", reason=None, before={"primary": {"layer_select_output_count": 0}},
-                      after={"primary": {"layer_select_output_count": 0, "hardware_context": "context1", "display_plan_valid": False}})
+        record.update(
+            status="pass",
+            reason=None,
+            before={"primary": {"layer_select_output_count": 0}},
+            after={
+                "primary": {"layer_select_output_count": 0, "hardware_context": "context1", "display_plan_valid": False}
+            },
+        )
         with self.assertRaisesRegex(validator.Invalid, "false_pass_assertion"):
             self.validate_report_copy(value)
         record.update(status="fail", reason="actual_product_projection_did_not_follow_new_binding")
@@ -145,22 +205,28 @@ class ControllerRegressionValidatorTests(unittest.TestCase):
                     self.validate_report_copy(value)
 
     def test_fixture_rejects_duplicate_ids_and_dangling_references(self):
-        for mutation in (lambda d: d["scenarios"][1].update(id="T01"),
-                         lambda d: d["scenarios"][0]["setup"]["parameters"][1].update(id="p1"),
-                         lambda d: d["scenarios"][0]["steps"][0].update(instance_id="absent"),
-                         lambda d: d["scenarios"][0]["steps"][0]["arguments"].update(element_id="absent")):
+        for mutation in (
+            lambda d: d["scenarios"][1].update(id="T01"),
+            lambda d: d["scenarios"][0]["setup"]["parameters"][1].update(id="p1"),
+            lambda d: d["scenarios"][0]["steps"][0].update(instance_id="absent"),
+            lambda d: d["scenarios"][0]["steps"][0]["arguments"].update(element_id="absent"),
+        ):
             with self.subTest(mutation=mutation):
-                document = copy.deepcopy(self.fixture); mutation(document)
+                document = copy.deepcopy(self.fixture)
+                mutation(document)
                 with self.assertRaises(validator.Invalid):
                     self.validate_fixture_copy(document)
 
     def test_closed_shapes_reject_host_addresses_unknown_operations_and_fake_metrics(self):
-        for mutation in (lambda d: d.update(extra=True),
-                         lambda d: d["scenarios"][0]["steps"][0].update(operation="run_existing_test"),
-                         lambda d: d["scenarios"][0]["steps"][0]["arguments"].update(midi_cc=1),
-                         lambda d: d["scenarios"][0]["steps"][0]["expect"][0].update(metric="always_pass")):
+        for mutation in (
+            lambda d: d.update(extra=True),
+            lambda d: d["scenarios"][0]["steps"][0].update(operation="run_existing_test"),
+            lambda d: d["scenarios"][0]["steps"][0]["arguments"].update(midi_cc=1),
+            lambda d: d["scenarios"][0]["steps"][0]["expect"][0].update(metric="always_pass"),
+        ):
             with self.subTest(mutation=mutation):
-                document = copy.deepcopy(self.fixture); mutation(document)
+                document = copy.deepcopy(self.fixture)
+                mutation(document)
                 with self.assertRaises(validator.Invalid):
                     self.validate_fixture_copy(document)
 
@@ -179,7 +245,8 @@ class ControllerRegressionValidatorTests(unittest.TestCase):
     def test_loader_rejects_duplicate_keys_and_nonfinite_numbers(self):
         for raw in ('{"id":1,"id":2}', '{"value":NaN}', '{"value":Infinity}'):
             with self.subTest(raw=raw), tempfile.TemporaryDirectory() as scratch:
-                path = Path(scratch) / "invalid.json"; path.write_text(raw)
+                path = Path(scratch) / "invalid.json"
+                path.write_text(raw)
                 with self.assertRaises(validator.Invalid):
                     validator.load(path)
 
@@ -201,11 +268,14 @@ class ControllerRegressionValidatorTests(unittest.TestCase):
         self.assertEqual(result["scenario_counts"], {"pass": 0, "not_applicable": 0, "fail": 30})
 
     def test_report_rejects_wrong_hash_missing_rows_or_missing_steps(self):
-        for mutation in (lambda d: d.update(fixture_sha256="0" * 64),
-                         lambda d: d["results"].pop(),
-                         lambda d: d["results"][0]["steps"].pop()):
+        for mutation in (
+            lambda d: d.update(fixture_sha256="0" * 64),
+            lambda d: d["results"].pop(),
+            lambda d: d["results"][0]["steps"].pop(),
+        ):
             with self.subTest(mutation=mutation):
-                value = self.report(); mutation(value)
+                value = self.report()
+                mutation(value)
                 with self.assertRaises(validator.Invalid):
                     self.validate_report_copy(value)
 
@@ -251,10 +321,13 @@ class ControllerRegressionValidatorTests(unittest.TestCase):
             self.validate_report_copy(value)
 
     def test_false_pass_missing_observation_and_copied_semantic_sent_cache_are_rejected(self):
-        for mutation in (lambda r: r["after"]["primary"].update(sent_value=64),
-                         lambda r: r["after"]["primary"].pop("sent_value")):
+        for mutation in (
+            lambda r: r["after"]["primary"].update(sent_value=64),
+            lambda r: r["after"]["primary"].pop("sent_value"),
+        ):
             with self.subTest(mutation=mutation):
-                value = self.projection_report(); mutation(value["results"][13]["steps"][1])
+                value = self.projection_report()
+                mutation(value["results"][13]["steps"][1])
                 with self.assertRaises(validator.Invalid):
                     self.validate_report_copy(value)
 

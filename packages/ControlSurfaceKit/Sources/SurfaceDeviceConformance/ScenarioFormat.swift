@@ -158,7 +158,8 @@ public struct ScenarioCatalog: Equatable, Sendable, Codable {
         let catalog = try JSONDecoder().decode(Self.self, from: data)
         guard catalog.schemaVersion == 1,
               catalog.artifact == "neutral-controller-regression",
-              Set(catalog.scenarios.map(\.id)).count == catalog.scenarios.count else {
+              Set(catalog.scenarios.map(\.id)).count == catalog.scenarios.count
+        else {
             throw ConformanceError.invalidEnvelope
         }
         return catalog
@@ -171,7 +172,8 @@ public enum AssertionEvaluator: Sendable {
     /// Missing observations, invalid values or an incompatible numeric relation
     /// are errors; they cannot silently become pass or not-applicable.
     public static func evaluate(_ assertion: ScenarioAssertion, instanceID: String,
-                                before: TraceObservations, after: TraceObservations) throws -> Bool {
+                                before: TraceObservations, after: TraceObservations) throws -> Bool
+    {
         let instance = assertion.instanceID ?? instanceID
         func observation(_ values: TraceObservations, phase: String) throws -> TraceValue {
             guard let value = values[instance]?[assertion.metric] else {

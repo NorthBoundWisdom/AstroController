@@ -11,7 +11,8 @@ private func makeSession(
 ) throws -> XTouchOneSession {
     var session = try XTouchOneSession(
         source: .simulation, profile: XTouchOneMIDIProfile(mode: .midi, channel: 2),
-        displayRate: .unlimited, outputPolicy: output, mechanismPolicy: mechanism, faderRateHz: faderRateHz)
+        displayRate: .unlimited, outputPolicy: output, mechanismPolicy: mechanism, faderRateHz: faderRateHz
+    )
     try session.attach(route)
     return session
 }
@@ -25,7 +26,8 @@ struct RecallTests {
     @Test func recallIsRefusedUnlessEveryConditionHolds() throws {
         var defaults = try XTouchOneSession(
             source: .simulation, profile: XTouchOneMIDIProfile(mode: .midi, channel: 2),
-            displayRate: .unlimited)
+            displayRate: .unlimited
+        )
         #expect(defaults.mechanismPolicy == .disabled && defaults.outputPolicy == .observe)
         #expect(try defaults.recallFader(to: 1) == .refused(.notConnected))
         var observing = try makeSession(output: .observe)

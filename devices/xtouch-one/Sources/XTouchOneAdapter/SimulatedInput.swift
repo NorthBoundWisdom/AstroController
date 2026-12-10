@@ -10,26 +10,29 @@ extension XTouchOneMIDIProfile {
         guard let input = decodeInput(message) else { return nil }
         let context = try DeviceContext(
             id: contextID,
-            generation: String(generation), mappingRevision: mappingRevision)
+            generation: String(generation), mappingRevision: mappingRevision
+        )
         let endpoint = try EndpointProvenance(
             endpointID: nil, deviceID: nil,
-            connectionGeneration: generation, transportOrigin: .unknown)
+            connectionGeneration: generation, transportOrigin: .unknown
+        )
         return try DeviceInputEvent(
             elementID: input.id, kind: input.kind, value: input.value,
-            context: context, endpoint: endpoint, source: .simulation, at: at)
+            context: context, endpoint: endpoint, source: .simulation, at: at
+        )
     }
 
     /// Device facts only. Callers attach context, endpoint, source and time.
     func decodeInput(_ message: [UInt8]) -> (id: String, kind: InputKind, value: DeviceValue)? {
         guard message.count == 3, message[0] & 0x0F == channelNibble,
-            message[1] < 0x80, message[2] < 0x80
+              message[1] < 0x80, message[2] < 0x80
         else { return nil }
         let status = message[0] & 0xF0
         let address = message[1]
         let data = message[2]
 
         if status == mode.buttonStatus, let button = XTouchOneButton(rawValue: address),
-            let pressed = Self.switchState(data)
+           let pressed = Self.switchState(data)
         {
             return (button.elementID, pressed ? .press : .release, .flag(pressed))
         }

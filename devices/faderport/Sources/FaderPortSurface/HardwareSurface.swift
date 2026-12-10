@@ -20,15 +20,16 @@ extension FaderPortMIDIProfile {
             button("foot-switch"),
             button("fader.touch"),
             .init(id: "fader", inputKind: .absolute, encoding: .scalar, range: faderSpan, acceptsInput: false),
-            .init(id: "encoder.turn", inputKind: .relative, encoding: .signedDelta, range: detent, acceptsInput: false),
+            .init(id: "encoder.turn", inputKind: .relative, encoding: .signedDelta, range: detent, acceptsInput: false)
         ]
         return .init(
             id: "faderport.v2.hardware", version: "1.4", controls: controls,
             capabilities: [
                 "hardware", "controls.stable_ids", "controls.input_declared", "input.absolute", "input.relative",
                 "input.button", "feedback.indicator", "feedback.unsequenced",
-                "input.independent_sequence", "events.writer_id", "x.faderport.\(mode.rawValue).ch\(channel)",
-            ])
+                "input.independent_sequence", "events.writer_id", "x.faderport.\(mode.rawValue).ch\(channel)"
+            ]
+        )
     }
 }
 
@@ -50,12 +51,14 @@ public struct FaderPortHardwareSurface: Sendable {
         guard hardwareWriterID != remoteWriterID else { throw ControlContractError("invalid_argument") }
         controls = try SurfaceControlSession(
             instanceID: instanceID, epoch: epoch, profile: profile.hardwareControlProfile,
-            eventCapacity: eventCapacity)
+            eventCapacity: eventCapacity
+        )
         try controls.validateWriterID(hardwareWriterID)
         try controls.validateWriterID(remoteWriterID)
         device = try FaderPortSession(
             source: .hardware, profile: profile, displayRate: displayRate,
-            outputPolicy: outputPolicy)
+            outputPolicy: outputPolicy
+        )
         self.hardwareWriterID = hardwareWriterID
         self.remoteWriterID = remoteWriterID
     }
@@ -66,7 +69,8 @@ public struct FaderPortHardwareSurface: Sendable {
         if next.device.isConnected { try next.device.detach() }
         if let route { try next.device.attach(route) }
         try next.controls.transitionHardware(
-            epoch: epoch, linkState: route == nil ? .disconnected : .connected, at: time)
+            epoch: epoch, linkState: route == nil ? .disconnected : .connected, at: time
+        )
         self = next
     }
 
@@ -75,7 +79,8 @@ public struct FaderPortHardwareSurface: Sendable {
         var next = self
         try next.controls.transitionHardware(
             epoch: epoch, linkState: device.isConnected ? .connected : .disconnected,
-            profile: profile.hardwareControlProfile, at: time)
+            profile: profile.hardwareControlProfile, at: time
+        )
         try next.device.selectProfile(profile)
         self = next
     }
@@ -105,9 +110,11 @@ public struct FaderPortHardwareSurface: Sendable {
         default: throw ControlContractError("invalid_value")
         }
         let input = ControlHardwareInput(
-            expected: controls.expected, controlID: id, encoding: encoding.rawValue, value: value)
+            expected: controls.expected, controlID: id, encoding: encoding.rawValue, value: value
+        )
         let recorded = try next.controls.recordHardwareInput(
-            input, disposition: .accepted, at: time, writerID: hardwareWriterID)
+            input, disposition: .accepted, at: time, writerID: hardwareWriterID
+        )
         self = next
         return recorded
     }
@@ -131,7 +138,8 @@ public struct FaderPortHardwareSurface: Sendable {
         let states: [String: FaderPortButtonLED] = ["off": .off, "on": .on, "blink": .flash]
         guard
             let button = update.control_id.split(separator: ".").last.flatMap({ UInt8($0) }).flatMap(
-                FaderPortButton.init),
+                FaderPortButton.init
+            ),
             button.elementID == update.control_id, button.hasLED,
             let state = update.value.stringValue.flatMap({ states[$0] })
         else {
@@ -164,7 +172,8 @@ public struct FaderPortHardwareSurface: Sendable {
             throw ControlContractError("invalid_transition")
         }
         let event = try next.controls.recordFeedback(
-            update, origin: .remote, at: time, writerID: writerID ?? remoteWriterID)
+            update, origin: .remote, at: time, writerID: writerID ?? remoteWriterID
+        )
         self = next
         return event
     }

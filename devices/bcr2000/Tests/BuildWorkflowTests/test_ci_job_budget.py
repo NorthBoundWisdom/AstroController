@@ -71,4 +71,6 @@ class CIJobBudgetTests(unittest.TestCase):
         monorepo_root = Path(__file__).resolve().parents[4]
         text = (monorepo_root / ".github/workflows/ci.yml").read_text()
         self.assertIn("exceeded the 300-second push budget", text)
-        self.assertIn('"--scratch-path"', (Path(__file__).resolve().parents[2] / "configs/check_domain_boundaries.py").read_text())
+        self.assertIn(
+            '"--scratch-path"', (Path(__file__).resolve().parents[2] / "configs/check_domain_boundaries.py").read_text()
+        )

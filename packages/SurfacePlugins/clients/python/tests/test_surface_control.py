@@ -12,12 +12,11 @@ from surface_control import (  # noqa: E402
     CommandCursor,
     EventCursor,
     SurfaceError,
-    __version__,
-    admits,
     accepts_input,
-    validate_input_declarations,
+    admits,
     mapping_document,
     mapping_revision,
+    validate_input_declarations,
 )
 
 ROLES = ("arm", "start", "pause", "cancel")
@@ -325,15 +324,32 @@ class V12Tests(unittest.TestCase):
         return client
 
     def reply(self, client, suffix="feedback", sequence="1"):
-        return {"expected": client.expected, "source": "simulation", "sequence": sequence,
-                "time": 1, "origin": "remote", "kind": suffix, "disposition": "accepted",
-                "control_id": "arm", "encoding": "indicator" if suffix == "feedback" else "scalar",
-                "value": "on" if suffix == "feedback" else 127}
+        return {
+            "expected": client.expected,
+            "source": "simulation",
+            "sequence": sequence,
+            "time": 1,
+            "origin": "remote",
+            "kind": suffix,
+            "disposition": "accepted",
+            "control_id": "arm",
+            "encoding": "indicator" if suffix == "feedback" else "scalar",
+            "value": "on" if suffix == "feedback" else 127,
+        }
 
     def test_same_swift_v12_hash_and_absent_field_preserves_legacy_hash(self):
-        prof = {"controls": [{"id": "button", "input_kind": "button", "encoding": "boolean",
-                             "feedback_kinds": ["indicator"], "hold": {"rest_value": False, "max_hold_s": 2},
-                             "accepts_input": True}]}
+        prof = {
+            "controls": [
+                {
+                    "id": "button",
+                    "input_kind": "button",
+                    "encoding": "boolean",
+                    "feedback_kinds": ["indicator"],
+                    "hold": {"rest_value": False, "max_hold_s": 2},
+                    "accepts_input": True,
+                }
+            ]
+        }
         self.assertEqual(mapping_revision(prof), "d7291a4e96e8aba4")
         prof["controls"][0]["accepts_input"] = False
         self.assertNotEqual(mapping_revision(prof), "d7291a4e96e8aba4")
@@ -435,9 +451,11 @@ class V12Tests(unittest.TestCase):
         self.assertEqual(client.latest_sequence, "0")
 
     def test_unsequenced_feedback_rejects_bad_identity_sequence_and_origin(self):
-        for mutate in (lambda r: r.__setitem__("sequence", "0"),
-                       lambda r: r.__setitem__("expected", {}),
-                       lambda r: r.__setitem__("origin", "hardware")):
+        for mutate in (
+            lambda r: r.__setitem__("sequence", "0"),
+            lambda r: r.__setitem__("expected", {}),
+            lambda r: r.__setitem__("origin", "hardware"),
+        ):
             client = self.client()
             reply = self.reply(client)
             mutate(reply)
@@ -450,6 +468,7 @@ class V12Tests(unittest.TestCase):
         client = self.client()
         original = client.call
         calls = []
+
         def call(name, arguments=None):
             calls.append((name, arguments))
             if name.endswith("input"):
@@ -457,6 +476,7 @@ class V12Tests(unittest.TestCase):
                     raise SurfaceError("stale_sequence")
                 return self.reply(client, "input", "3")
             return original(name, arguments)
+
         client.call = call
         with self.assertRaises(SurfaceError) as error:
             client.input("arm", "scalar", 127)
@@ -469,9 +489,11 @@ class V12Tests(unittest.TestCase):
         self.assertEqual(len(calls), 3)
 
     def test_refresh_preserves_identity_time_and_sequence_fences(self):
-        for mutate in (lambda r: r["discovery"].__setitem__("expected", {}),
-                       lambda r: r.__setitem__("latest_sequence", "0"),
-                       lambda r: r.__setitem__("server_time", 0)):
+        for mutate in (
+            lambda r: r["discovery"].__setitem__("expected", {}),
+            lambda r: r.__setitem__("latest_sequence", "0"),
+            lambda r: r.__setitem__("server_time", 0),
+        ):
             client = self.client()
             client.latest_sequence = "1"
             client.server_time = 1
@@ -488,9 +510,11 @@ class V12Tests(unittest.TestCase):
     def test_transport_unknown_feedback_never_retries(self):
         client = self.client()
         calls = []
+
         def fail(name, arguments=None):
             calls.append(name)
             raise SurfaceError("transport_unknown")
+
         client.call = fail
         with self.assertRaises(SurfaceError) as error:
             client.feedback("arm", "indicator", "on")
@@ -502,8 +526,13 @@ class V12Tests(unittest.TestCase):
         events = EventCursor(client, clock=lambda: 1)
         events.bootstrap(client.snapshot())
         for holds in ({"arm": 2}, {"arm": 3}, {}):
-            client.response_override = {"expected": client.expected, "latest_sequence": "0", "server_time": 1,
-                                        "events": [], **({"holds": holds} if holds else {})}
+            client.response_override = {
+                "expected": client.expected,
+                "latest_sequence": "0",
+                "server_time": 1,
+                "events": [],
+                **({"holds": holds} if holds else {}),
+            }
             self.assertEqual(events.poll(), [])
             self.assertEqual(events.sequence, 0)
             self.assertEqual(events.holds, holds)
@@ -514,8 +543,13 @@ class V12Tests(unittest.TestCase):
             client = self.client()
             events = EventCursor(client, clock=lambda: 1)
             events.bootstrap(client.snapshot())
-            client.response_override = {"expected": client.expected, "latest_sequence": "0", "server_time": 1,
-                                        "events": [], "holds": bad}
+            client.response_override = {
+                "expected": client.expected,
+                "latest_sequence": "0",
+                "server_time": 1,
+                "events": [],
+                "holds": bad,
+            }
             with self.assertRaises(SurfaceError) as error:
                 events.poll()
             self.assertEqual(error.exception.code, "invalid_events")
@@ -697,9 +731,9 @@ class CursorTests(unittest.TestCase):
         self.assertEqual(events.sequence, 1)
 
 
-
 class QFixture(Fixture):
     """Deterministic contract-1.3 server; state is independent of the SDK's highwaters."""
+
     def __init__(self, *, independent=True, writers=True, limits=True):
         prof = profile(version="1.3")
         prof["capabilities"] += ["feedback.unsequenced"]
@@ -721,8 +755,13 @@ class QFixture(Fixture):
         if "input.independent_sequence" in self.prof["capabilities"]:
             result["latest_input_sequence"] = str(self.input_head)
         if "writes.independent_limits" in self.prof["capabilities"]:
-            result["write_limits"] = {"window_s": 1, "input_per_window": 60, "feedback_per_window": 20,
-                                      "renew_per_window": 60, "admin_per_window": 5}
+            result["write_limits"] = {
+                "window_s": 1,
+                "input_per_window": 60,
+                "feedback_per_window": 20,
+                "renew_per_window": 60,
+                "admin_per_window": 5,
+            }
         return result
 
     def event(self, control, value, **fields):
@@ -732,7 +771,9 @@ class QFixture(Fixture):
         if "input.independent_sequence" in self.prof["capabilities"]:
             self.rows[-1]["input_sequence"] = str(self.input_head)
         if "events.writer_id" in self.prof["capabilities"]:
-            self.rows[-1]["writer_id"] = "principal.system" if fields.get("reason") == "hold_expired" else "principal.remote"
+            self.rows[-1]["writer_id"] = (
+                "principal.system" if fields.get("reason") == "hold_expired" else "principal.remote"
+            )
 
     def call(self, name, arguments=None):
         if self.response_override is not None:
@@ -749,14 +790,20 @@ class QFixture(Fixture):
                 self.epoch += "-reset"
                 return self.disc()
             feedback = name.endswith("feedback")
-            self.event(arguments["control_id"], arguments["value"], kind="feedback" if feedback else "input",
-                       encoding=arguments["kind"] if feedback else arguments["encoding"])
+            self.event(
+                arguments["control_id"],
+                arguments["value"],
+                kind="feedback" if feedback else "input",
+                encoding=arguments["kind"] if feedback else arguments["encoding"],
+            )
             return copy.deepcopy(self.rows[-1])
         result = super().call(name, arguments)
         if name.endswith(("snapshot", "events")) and "input.independent_sequence" in self.prof["capabilities"]:
             result["latest_input_sequence"] = str(self.input_head)
         if name.endswith("events"):
-            result["events"] = [row for row in result["events"] if int(row["sequence"]) > int(arguments["after_sequence"])][:arguments["limit"]]
+            result["events"] = [
+                row for row in result["events"] if int(row["sequence"]) > int(arguments["after_sequence"])
+            ][: arguments["limit"]]
         return result
 
 
@@ -823,11 +870,13 @@ class V13Tests(unittest.TestCase):
         self.assertEqual(events.sequence, 4)
 
     def test_event_input_highwater_and_writer_are_checked_and_failure_invalidates(self):
-        for mutate in (lambda row: row.pop("writer_id"),
-                       lambda row: row.__setitem__("writer_id", "bad id"),
-                       lambda row: row.pop("input_sequence"),
-                       lambda row: row.__setitem__("input_sequence", "0"),
-                       lambda row: row.__setitem__("input_sequence", "2")):
+        for mutate in (
+            lambda row: row.pop("writer_id"),
+            lambda row: row.__setitem__("writer_id", "bad id"),
+            lambda row: row.pop("input_sequence"),
+            lambda row: row.__setitem__("input_sequence", "0"),
+            lambda row: row.__setitem__("input_sequence", "2"),
+        ):
             client = self.client()
             events = EventCursor(client, clock=lambda: 1)
             events.bootstrap(client.snapshot())
@@ -845,12 +894,14 @@ class V13Tests(unittest.TestCase):
             events.poll()
 
     def test_discovery_extensions_are_capability_consistent_and_limits_strict(self):
-        for mutate in (lambda d: d.pop("latest_input_sequence"),
-                       lambda d: d.__setitem__("latest_input_sequence", "1"),
-                       lambda d: d["write_limits"].__setitem__("input_per_window", True),
-                       lambda d: d["write_limits"].__setitem__("window_s", 2),
-                       lambda d: d["write_limits"].__setitem__("extra", 1),
-                       lambda d: d.pop("write_limits")):
+        for mutate in (
+            lambda d: d.pop("latest_input_sequence"),
+            lambda d: d.__setitem__("latest_input_sequence", "1"),
+            lambda d: d["write_limits"].__setitem__("input_per_window", True),
+            lambda d: d["write_limits"].__setitem__("window_s", 2),
+            lambda d: d["write_limits"].__setitem__("extra", 1),
+            lambda d: d.pop("write_limits"),
+        ):
             client = QFixture()
             value = client.disc()
             mutate(value)
@@ -865,13 +916,26 @@ class V13Tests(unittest.TestCase):
             client.discover()
 
     def test_mutation_metadata_is_checked_before_highwaters_change(self):
-        for mutate in (lambda row: row.pop("writer_id"),
-                       lambda row: row.__setitem__("input_sequence", "0"),
-                       lambda row: row.__setitem__("input_sequence", "2")):
+        for mutate in (
+            lambda row: row.pop("writer_id"),
+            lambda row: row.__setitem__("input_sequence", "0"),
+            lambda row: row.__setitem__("input_sequence", "2"),
+        ):
             client = self.client()
-            row = {"expected": client.expected, "source": "simulation", "sequence": "1", "input_sequence": "1",
-                   "writer_id": "principal.remote", "time": 1, "origin": "remote", "kind": "input",
-                   "disposition": "accepted", "control_id": "arm", "encoding": "scalar", "value": 127}
+            row = {
+                "expected": client.expected,
+                "source": "simulation",
+                "sequence": "1",
+                "input_sequence": "1",
+                "writer_id": "principal.remote",
+                "time": 1,
+                "origin": "remote",
+                "kind": "input",
+                "disposition": "accepted",
+                "control_id": "arm",
+                "encoding": "scalar",
+                "value": 127,
+            }
             mutate(row)
             client.response_override = row
             with self.assertRaises(SurfaceError):

@@ -16,7 +16,8 @@ private func makeSurface(
         instanceID: "one.test", epoch: "e0",
         profile: XTouchOneMIDIProfile(mode: mode, channel: 1),
         displayRate: .unlimited, outputPolicy: policy,
-        hardwareWriterID: "hardware", remoteWriterID: "remote")
+        hardwareWriterID: "hardware", remoteWriterID: "remote"
+    )
     if connected { try surface.transition(epoch: "e1", route: route, at: 1) }
     return surface
 }
@@ -33,12 +34,14 @@ struct HardwareSurfaceTests {
         let profile = try XTouchOneMIDIProfile(mode: mode, channel: 7).hardwareControlProfile
         try profile.validate()
         #expect(
-            profile.controls.count == 41 && profile.controls.allSatisfy { $0.accepts_input == false && $0.hold == nil })
+            profile.controls.count == 41 && profile.controls.allSatisfy { $0.accepts_input == false && $0.hold == nil }
+        )
         #expect(
             profile.capabilities.contains("x.xtouch-one.\(mode.rawValue).ch7")
-                && !profile.capabilities.contains("simulation"))
+                && !profile.capabilities.contains("simulation")
+        )
         let withFeedback = profile.controls.filter { !$0.feedback_kinds.isEmpty }.map(\.id)
-        #expect(withFeedback == (0...34).map { "button.\($0)" } + ["encoder.turn", "meter"])
+        #expect(withFeedback == (0 ... 34).map { "button.\($0)" } + ["encoder.turn", "meter"])
         let relative = mode == .midiRelative || mode == .controlChangeRelative
         #expect(profile.controls.first { $0.id == "encoder.turn" }?.input_kind == (relative ? .relative : .absolute))
 
@@ -47,7 +50,8 @@ struct HardwareSurfaceTests {
         #expect(discovery.source == .hardware && discovery.contract_version == "1.4")
         let input = ControlInput(
             expected: surface.controls.expected, expectedInputSequence: "0", controlID: "button.0",
-            encoding: "boolean", value: .bool(true))
+            encoding: "boolean", value: .bool(true)
+        )
         #expect(throws: ControlContractError("permission_denied")) { try surface.controls.validateInput(input) }
     }
 
@@ -57,7 +61,7 @@ struct HardwareSurfaceTests {
         var device = XTouchOneSimulatedDevice(mode: mode, channel: 1)
         var events: [ControlEvent] = []
         func feed(_ bytes: [UInt8]) throws { if let event = try surface.receive(bytes, at: 2) { events.append(event) } }
-        for address in UInt8(0)...34 {
+        for address in UInt8(0) ... 34 {
             try feed(device.setButton(address, pressed: true))
             try feed(device.setButton(address, pressed: false))
         }
@@ -73,8 +77,9 @@ struct HardwareSurfaceTests {
             events.allSatisfy {
                 $0.origin == .hardware && $0.source == .hardware && $0.writer_id == "hardware"
                     && $0.disposition == .accepted && $0.expected.epoch == "e1"
-            })
-        #expect(events.map(\.input_sequence) == (1...75).map { String($0) })
+            }
+        )
+        #expect(events.map(\.input_sequence) == (1 ... 75).map { String($0) })
         let relative = mode == .midiRelative || mode == .controlChangeRelative
         #expect(events.suffix(5).map(\.control_id) == ["foot-switch", "fader.touch", "fader", "jog", "encoder.turn"])
         #expect(events.suffix(5).map(\.value) == [.bool(true), .bool(true), .number(99), .number(-1), .number(1)])
@@ -114,7 +119,7 @@ struct HardwareSurfaceTests {
         let requests = [
             feedback(surface, "button.3", "indicator", .string("blink")),
             feedback(surface, "encoder.turn", "value", .number(64)),
-            feedback(surface, "meter", "value", .double(12)),
+            feedback(surface, "meter", "value", .double(12))
         ]
         for request in requests {
             let send = try surface.issueDisplay(request, allowed: true, at: 2)
@@ -129,8 +134,9 @@ struct HardwareSurfaceTests {
             try surface.controls.snapshot(at: 3).feedback == [
                 "button.3": ["indicator": .string("blink")],
                 "encoder.turn": ["value": .number(64)],
-                "meter": ["value": .number(12)],
-            ])
+                "meter": ["value": .number(12)]
+            ]
+        )
 
         let failing = feedback(surface, "meter", "value", .number(1))
         let send = try surface.issueDisplay(failing, allowed: true, at: 4)
@@ -151,7 +157,7 @@ struct HardwareSurfaceTests {
             ("button.1", "indicator", .string("dim"), "invalid_value"),
             ("button.1", "value", .bool(true), "unsupported_feedback"),
             ("meter", "value", .number(128), "invalid_value"),
-            ("meter", "value", .double(1.5), "invalid_value"),
+            ("meter", "value", .double(1.5), "invalid_value")
         ]
         for (control, kind, value, code) in cases {
             #expect(throws: ControlContractError(code), "\(control) \(kind)") {
@@ -189,7 +195,8 @@ struct HardwareSurfaceTests {
         #expect(throws: ControlContractError("invalid_argument")) {
             try XTouchOneHardwareSurface(
                 instanceID: "one", epoch: "e", profile: XTouchOneMIDIProfile(mode: .midi, channel: 1),
-                displayRate: .unlimited, hardwareWriterID: "same", remoteWriterID: "same")
+                displayRate: .unlimited, hardwareWriterID: "same", remoteWriterID: "same"
+            )
         }
     }
 }

@@ -12,9 +12,11 @@ struct ConsoleWorkspaceTests {
         faderMaximum: 16383,
         standardParameters: [
             try! ParameterDefinition(
-                id: "level", nameKey: "推子", group: "主控", minimum: 0, maximum: 16383, defaultValue: 0, step: 1),
+                id: "level", nameKey: "推子", group: "主控", minimum: 0, maximum: 16383, defaultValue: 0, step: 1
+            ),
             try! ParameterDefinition(
-                id: "encoder", nameKey: "编码器", group: "主控", minimum: 0, maximum: 127, defaultValue: 0, step: 1),
+                id: "encoder", nameKey: "编码器", group: "主控", minimum: 0, maximum: 127, defaultValue: 0, step: 1
+            )
         ],
         standardBindings: ["fader": .parameter("level"), "encoder.turn": .parameter("encoder")]
     )
@@ -25,8 +27,10 @@ struct ConsoleWorkspaceTests {
             elementID: "fader", kind: .absolute, value: .number(16383),
             context: try DeviceContext(id: "default", generation: "1", mappingRevision: nil),
             endpoint: try EndpointProvenance(
-                endpointID: "sim", deviceID: nil, connectionGeneration: 1, transportOrigin: .localVirtual),
-            source: .simulation, at: 0)
+                endpointID: "sim", deviceID: nil, connectionGeneration: 1, transportOrigin: .localVirtual
+            ),
+            source: .simulation, at: 0
+        )
         _ = try workspace.receive(event)
         #expect(workspace.values["level"] == 16383)
         try workspace.saveScene(named: "high")

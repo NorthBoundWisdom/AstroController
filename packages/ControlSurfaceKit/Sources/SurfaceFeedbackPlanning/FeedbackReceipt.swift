@@ -12,6 +12,7 @@ public enum FeedbackAttemptResult: Equatable, Sendable {
         if case .notAttempted = self { return false }
         return true
     }
+
     public var successfulSend: Bool { self == .accepted }
     public var transmissionOutcome: TransmissionOutcome? {
         switch self {

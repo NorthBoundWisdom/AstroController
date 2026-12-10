@@ -19,6 +19,8 @@ for p in (str(REPO_ROOT), str(MONOREPO_ROOT / "configs")):
     if p not in sys.path:
         sys.path.insert(0, p)
 
+from monorepo_packages import control_surface_kit_path, monorepo_dirty, monorepo_revision, surface_plugins_path
+
 from configs.app_build import load_app_build_settings
 from configs.build_environment import (
     ensure_local_build_environment,
@@ -26,7 +28,6 @@ from configs.build_environment import (
 )
 from configs.build_paths import build_path
 from configs.validate_repo_commands import main as validate_commands
-from monorepo_packages import control_surface_kit_path, monorepo_dirty, monorepo_revision, surface_plugins_path
 
 
 def ensure_dependency(_root: Path = REPO_ROOT, **_kwargs) -> Path:

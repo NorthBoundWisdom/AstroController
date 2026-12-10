@@ -2,7 +2,9 @@
 
 This separate package is not the runtime SDK. Scripts are trusted test setup, never remote tools.
 """
+
 from __future__ import annotations
+
 import copy
 import hmac
 import json
@@ -11,6 +13,7 @@ import socket
 import socketserver
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
 from surface_control import SurfaceError, admits, cursor, mapping_revision, validate_hardware_profile
 
 
@@ -63,11 +66,49 @@ WARNING = "TEST DOUBLE ONLY: not a physical device; cannot be acceptance evidenc
 
 def example_profile():
     controls = [
-        {"id": "axis", "input_kind": "absolute", "encoding": "scalar", "range": {"minimum": 0, "maximum": 127, "step": 1}, "feedback_kinds": ["value"], "accepts_input": False},
-        {"id": "delta", "input_kind": "relative", "encoding": "signedDelta", "range": {"minimum": -8, "maximum": 8, "step": 1}, "feedback_kinds": [], "accepts_input": False},
-        {"id": "button", "input_kind": "button", "encoding": "boolean", "feedback_kinds": ["indicator"], "accepts_input": False},
-        {"id": "touch", "input_kind": "button", "encoding": "boolean", "feedback_kinds": [], "accepts_input": False}]
-    return {"id": "test-only.hardware", "version": "1", "capabilities": ["hardware", "controls.input_declared", "input.absolute", "input.relative", "input.button", "feedback.value", "feedback.indicator", "feedback.unsequenced", "input.independent_sequence", "events.writer_id", "writes.independent_limits"], "controls": controls}
+        {
+            "id": "axis",
+            "input_kind": "absolute",
+            "encoding": "scalar",
+            "range": {"minimum": 0, "maximum": 127, "step": 1},
+            "feedback_kinds": ["value"],
+            "accepts_input": False,
+        },
+        {
+            "id": "delta",
+            "input_kind": "relative",
+            "encoding": "signedDelta",
+            "range": {"minimum": -8, "maximum": 8, "step": 1},
+            "feedback_kinds": [],
+            "accepts_input": False,
+        },
+        {
+            "id": "button",
+            "input_kind": "button",
+            "encoding": "boolean",
+            "feedback_kinds": ["indicator"],
+            "accepts_input": False,
+        },
+        {"id": "touch", "input_kind": "button", "encoding": "boolean", "feedback_kinds": [], "accepts_input": False},
+    ]
+    return {
+        "id": "test-only.hardware",
+        "version": "1",
+        "capabilities": [
+            "hardware",
+            "controls.input_declared",
+            "input.absolute",
+            "input.relative",
+            "input.button",
+            "feedback.value",
+            "feedback.indicator",
+            "feedback.unsequenced",
+            "input.independent_sequence",
+            "events.writer_id",
+            "writes.independent_limits",
+        ],
+        "controls": controls,
+    }
 
 
 class TestOnlyHardwareHost:
@@ -77,6 +118,7 @@ class TestOnlyHardwareHost:
     control_id, value, disposition?, reason?}. Input encoding comes from the test profile.
     No network request can execute a script or inject input.
     """
+
     __test__ = False
 
     def __init__(self, token, *, instance_id="test-double-instance", profile=None, capacity=1024, allow_feedback=True):
@@ -101,15 +143,34 @@ class TestOnlyHardwareHost:
 
     @property
     def expected(self):
-        return {"instance_id": self.instance_id, "epoch": "test-epoch-" + str(self.generation), "mapping_revision": mapping_revision(self.profile), "profile_id": self.profile["id"], "profile_version": self.profile["version"]}
+        return {
+            "instance_id": self.instance_id,
+            "epoch": "test-epoch-" + str(self.generation),
+            "mapping_revision": mapping_revision(self.profile),
+            "profile_id": self.profile["id"],
+            "profile_version": self.profile["version"],
+        }
 
     def discover(self):
-        result = {"schema_version": 1, "contract_version": "1.4", "source": "hardware", "expected": self.expected, "profile": copy.deepcopy(self.profile), "latest_sequence": str(self.sequence)}
+        result = {
+            "schema_version": 1,
+            "contract_version": "1.4",
+            "source": "hardware",
+            "expected": self.expected,
+            "profile": copy.deepcopy(self.profile),
+            "latest_sequence": str(self.sequence),
+        }
         capabilities = self.profile["capabilities"]
         if "input.independent_sequence" in capabilities:
             result["latest_input_sequence"] = str(self.input_sequence)
         if "writes.independent_limits" in capabilities:
-            result["write_limits"] = {"window_s": 1, "input_per_window": 60, "feedback_per_window": 20, "renew_per_window": 60, "admin_per_window": 5}
+            result["write_limits"] = {
+                "window_s": 1,
+                "input_per_window": 60,
+                "feedback_per_window": 20,
+                "renew_per_window": 60,
+                "admin_per_window": 5,
+            }
         return result
 
     def _control(self, ident):
@@ -123,7 +184,18 @@ class TestOnlyHardwareHost:
             raise ValueError("test result needs ignored reason")
         self.sequence += 1
         self.input_sequence += kind == "input"
-        event = {"expected": self.expected, "sequence": str(self.sequence), "source": "hardware", "origin": "hardware" if kind == "input" else "remote", "kind": kind, "control_id": row["id"], "encoding": encoding, "value": value, "disposition": disposition, "time": self.time}
+        event = {
+            "expected": self.expected,
+            "sequence": str(self.sequence),
+            "source": "hardware",
+            "origin": "hardware" if kind == "input" else "remote",
+            "kind": kind,
+            "control_id": row["id"],
+            "encoding": encoding,
+            "value": value,
+            "disposition": disposition,
+            "time": self.time,
+        }
         if "input.independent_sequence" in self.profile["capabilities"]:
             event["input_sequence"] = str(self.input_sequence)
         if "events.writer_id" in self.profile["capabilities"]:
@@ -131,7 +203,7 @@ class TestOnlyHardwareHost:
         if reason is not None:
             event["reason"] = reason
         self.records.append(event)
-        self.records = self.records[-self.capacity:]
+        self.records = self.records[-self.capacity :]
         return copy.deepcopy(event)
 
     def apply_step(self, step):
@@ -181,7 +253,14 @@ class TestOnlyHardwareHost:
             if name == "surface_control_snapshot":
                 if arguments != {"instance_id": self.instance_id}:
                     raise SurfaceError("instance_mismatch")
-                result = {"discovery": self.discover(), "server_time": self.time, "latest_sequence": str(self.sequence), "inputs": dict(self.inputs), "feedback": copy.deepcopy(self.feedback_values), "link": {"state": "connected" if self.connected else "disconnected"}}
+                result = {
+                    "discovery": self.discover(),
+                    "server_time": self.time,
+                    "latest_sequence": str(self.sequence),
+                    "inputs": dict(self.inputs),
+                    "feedback": copy.deepcopy(self.feedback_values),
+                    "link": {"state": "connected" if self.connected else "disconnected"},
+                }
                 if "input.independent_sequence" in self.profile["capabilities"]:
                     result["latest_input_sequence"] = str(self.input_sequence)
                 return result
@@ -196,15 +275,31 @@ class TestOnlyHardwareHost:
                 first = int(self.records[0]["sequence"]) if self.records else self.sequence + 1
                 if after > self.sequence or after + 1 < first:
                     raise SurfaceError("event_gap")
-                result = {"server_time": self.time, "expected": self.expected, "latest_sequence": str(self.sequence), "events": copy.deepcopy([e for e in self.records if int(e["sequence"]) > after][:limit]), "link": {"state": "connected" if self.connected else "disconnected"}}
+                result = {
+                    "server_time": self.time,
+                    "expected": self.expected,
+                    "latest_sequence": str(self.sequence),
+                    "events": copy.deepcopy([e for e in self.records if int(e["sequence"]) > after][:limit]),
+                    "link": {"state": "connected" if self.connected else "disconnected"},
+                }
                 if "input.independent_sequence" in self.profile["capabilities"]:
                     result["latest_input_sequence"] = str(self.input_sequence)
                 return result
             expected = arguments.get("expected", {})
-            for field, code in (("instance_id", "instance_mismatch"), ("profile_id", "unsupported_profile"), ("profile_version", "unsupported_profile"), ("mapping_revision", "stale_mapping"), ("epoch", "stale_epoch")):
+            for field, code in (
+                ("instance_id", "instance_mismatch"),
+                ("profile_id", "unsupported_profile"),
+                ("profile_version", "unsupported_profile"),
+                ("mapping_revision", "stale_mapping"),
+                ("epoch", "stale_epoch"),
+            ):
                 if expected.get(field) != self.expected[field]:
                     raise SurfaceError(code)
-            rejected = {"surface_control_input": "permission_denied", "surface_control_renew": "unsupported_hold", "surface_control_reset": "unsupported_tool"}
+            rejected = {
+                "surface_control_input": "permission_denied",
+                "surface_control_renew": "unsupported_hold",
+                "surface_control_reset": "unsupported_tool",
+            }
             if name in rejected:
                 raise SurfaceError(rejected[name])
             if name != "surface_control_feedback":
@@ -242,7 +337,9 @@ class TestOnlyHardwareHost:
                 pass
 
             def do_POST(self):
-                if self.path != "/mcp" or not hmac.compare_digest(self.headers.get("Authorization", "").encode(), ("Bearer " + host.token).encode()):
+                if self.path != "/mcp" or not hmac.compare_digest(
+                    self.headers.get("Authorization", "").encode(), ("Bearer " + host.token).encode()
+                ):
                     self.send_error(403)
                     return
                 try:
@@ -256,7 +353,11 @@ class TestOnlyHardwareHost:
                         self.end_headers()
                         return
                     if method == "initialize":
-                        result = {"protocolVersion": request["params"]["protocolVersion"], "capabilities": {"tools": {}}, "serverInfo": {"name": TEST_DOUBLE_ID, "version": "1"}}
+                        result = {
+                            "protocolVersion": request["params"]["protocolVersion"],
+                            "capabilities": {"tools": {}},
+                            "serverInfo": {"name": TEST_DOUBLE_ID, "version": "1"},
+                        }
                     elif method == "tools/call":
                         params = request["params"]
                         try:
@@ -264,7 +365,11 @@ class TestOnlyHardwareHost:
                             failed = False
                         except SurfaceError as error:
                             value, failed = {"code": error.code}, True
-                        result = {"structuredContent": value, "isError": failed, "content": [{"type": "text", "text": json.dumps(value)}]}
+                        result = {
+                            "structuredContent": value,
+                            "isError": failed,
+                            "content": [{"type": "text", "text": json.dumps(value)}],
+                        }
                     else:
                         raise ValueError("method")
                     body = json.dumps({"jsonrpc": "2.0", "id": ident, "result": result}, allow_nan=False).encode()

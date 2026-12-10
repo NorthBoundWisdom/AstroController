@@ -10,7 +10,7 @@ struct UniversalPacketTests {
         #expect(Packets.words(for: [0xC1, 5]) == [0x20C1_0500])
         #expect(Packets.words(for: [0xE0, 0x7F, 0x7F]) == [0x20E0_7F7F])
         for invalid: [UInt8] in [
-            [], [0x90, 1], [0x90, 1, 2, 3], [0x90, 0x80, 0], [0x10, 1, 2], [0xF8], [0xF0, 1], [0xF0, 0x80, 0xF7],
+            [], [0x90, 1], [0x90, 1, 2, 3], [0x90, 0x80, 0], [0x10, 1, 2], [0xF8], [0xF0, 1], [0xF0, 0x80, 0xF7]
         ] {
             #expect(Packets.words(for: invalid) == nil)
         }
@@ -28,8 +28,9 @@ struct UniversalPacketTests {
         #expect(reader.messages(from: Array(words.prefix(3))).isEmpty)
         #expect(
             reader.messages(from: Array(words.dropFirst(3)) + [0x2090_0A7F, 0x3000_0000, 0]) == [
-                lcd, [0x90, 10, 127], [0xF0, 0xF7],
-            ])
+                lcd, [0x90, 10, 127], [0xF0, 0xF7]
+            ]
+        )
         #expect(reader.droppedPacketCount == 0)
     }
 
@@ -37,11 +38,11 @@ struct UniversalPacketTests {
         var reader = Packets.Reader()
         let words: [UInt32] = [
             0x10F8_0000, 0x4090_3C00, 0xFFFF_0000, 0x5000_0000, 1, 2, 3, 0x20C2_0900,
-            0x3026_0102, 0, 0x2000_0000, 0x3036_0102, 0, 0x3010_0000, 0, 0x3010_0000, 0, 0x3030_0000, 0,
+            0x3026_0102, 0, 0x2000_0000, 0x3036_0102, 0, 0x3010_0000, 0, 0x3010_0000, 0, 0x3030_0000, 0
         ]
         #expect(reader.messages(from: words) == [[0xC2, 9], [0xF0, 0xF7]])
         #expect(reader.droppedPacketCount == 7)
-        let long = (0..<50).flatMap { _ -> [UInt32] in [0x3026_0101, 0x0101_0101] }
+        let long = (0 ..< 50).flatMap { _ -> [UInt32] in [0x3026_0101, 0x0101_0101] }
         #expect(reader.messages(from: [0x3016_0101, 0x0101_0101] + long + [0x3030_0000, 0]).isEmpty)
     }
 

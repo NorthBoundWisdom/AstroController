@@ -2,9 +2,9 @@ import Foundation
 import CoreFoundation
 import BCRSurfaceDomain
 #if canImport(Darwin)
-import Darwin
+    import Darwin
 #else
-import Glibc
+    import Glibc
 #endif
 
 private enum BridgeFailure: Error { case invalid(String), forbiddenIO }
@@ -16,7 +16,8 @@ private func exactKeys(_ object: [String: Any], required: Set<String>, optional:
 }
 
 private func identifier(_ value: Any?) throws -> String {
-    guard let value = value as? String, !value.isEmpty, value.utf8.count <= 128 else { throw BridgeFailure.invalid("identifier") }
+    guard let value = value as? String, !value.isEmpty,
+          value.utf8.count <= 128 else { throw BridgeFailure.invalid("identifier") }
     return value
 }
 
@@ -28,7 +29,8 @@ private func number(_ value: Any?) throws -> Double {
 }
 
 private func boolean(_ value: Any?) throws -> Bool {
-    guard let value = value as? NSNumber, CFGetTypeID(value) == CFBooleanGetTypeID() else { throw BridgeFailure.invalid("boolean") }
+    guard let value = value as? NSNumber,
+          CFGetTypeID(value) == CFBooleanGetTypeID() else { throw BridgeFailure.invalid("boolean") }
     return value.boolValue
 }
 
@@ -41,8 +43,10 @@ private final class BridgeDiagnostics {
     var monitorOutputCalls = 0
     var forbiddenCallbackCalls = 0
     func assertNoIO() throws {
-        guard hardwareSendAttempts == 0, monitorOutputCalls == 0, forbiddenCallbackCalls == 0 else { throw BridgeFailure.forbiddenIO }
+        guard hardwareSendAttempts == 0, monitorOutputCalls == 0,
+              forbiddenCallbackCalls == 0 else { throw BridgeFailure.forbiddenIO }
     }
+
     var values: [String: Any] {
         ["hardware_send_attempts": hardwareSendAttempts, "monitor_output_calls": monitorOutputCalls,
          "forbidden_callbacks": forbiddenCallbackCalls]
@@ -82,11 +86,13 @@ private final class AuthorityInstance {
             let definition = ParameterDefinition(
                 id: .init(rawValue: try identifier(fields["id"])), name: try identifier(fields["id"]),
                 minimum: try number(fields["minimum"]), maximum: try number(fields["maximum"]),
-                defaultValue: try number(fields["initial"]), step: try fields["step"].map { try number($0) })
+                defaultValue: try number(fields["initial"]), step: try fields["step"].map { try number($0) }
+            )
             try definition.validate()
             return definition
         }
-        guard Set(parameters.map(\.id)).count == parameters.count else { throw BridgeFailure.invalid("duplicate_parameter") }
+        guard Set(parameters.map(\.id)).count == parameters.count
+        else { throw BridgeFailure.invalid("duplicate_parameter") }
         clock.value = at
         let clock = self.clock
         let configuration = SurfaceConfiguration(name: "isolated authority", parameters: parameters, assignments: [])
@@ -100,7 +106,8 @@ private final class AuthorityInstance {
             }),
             generationFactory: { id + ".authority.epoch" },
             saveHardwareMap: { _ in diagnostics.forbiddenCallbackCalls += 1; throw BridgeFailure.forbiddenIO },
-            saveConfiguration: { _ in diagnostics.forbiddenCallbackCalls += 1; throw BridgeFailure.forbiddenIO })
+            saveConfiguration: { _ in diagnostics.forbiddenCallbackCalls += 1; throw BridgeFailure.forbiddenIO }
+        )
         _ = session.observeMonitor { [weak self] event, _ in
             if event.direction == .output {
                 diagnostics.monitorOutputCalls += 1
@@ -118,7 +125,8 @@ private final class AuthorityInstance {
         try diagnostics.assertNoIO()
         guard session.source == .mock,
               session.engine.configuration.allAssignmentSets.allSatisfy(\.isEmpty),
-              noIO.attempts == 0, monitorOutputCalls == 0 else {
+              noIO.attempts == 0, monitorOutputCalls == 0
+        else {
             throw BridgeFailure.forbiddenIO
         }
     }
@@ -126,10 +134,15 @@ private final class AuthorityInstance {
     func snapshot() throws -> [String: Any] {
         try invariants()
         let authorization: Any = session.parameterWriteContext.map { context -> [String: Any] in
-            ["source": context.source.rawValue, "generation": context.generation, "mapping_revision": context.mappingRevision,
-             "identities": context.identities.map(\.rawValue).sorted(),
-             "parameters": context.parameters.map { $0.map(\.rawValue).sorted() } as Any? ?? NSNull(),
-             "allows_write": context.allowsWrite, "allows_display": context.allowsDisplay]
+            [
+                "source": context.source.rawValue,
+                "generation": context.generation,
+                "mapping_revision": context.mappingRevision,
+                "identities": context.identities.map(\.rawValue).sorted(),
+                "parameters": context.parameters.map { $0.map(\.rawValue).sorted() } as Any? ?? NSNull(),
+                "allows_write": context.allowsWrite,
+                "allows_display": context.allowsDisplay
+            ]
         } ?? NSNull()
         return ["values": session.parameterSnapshot().values, "can_undo": session.canUndo,
                 "can_redo": session.canRedo, "source": session.source.rawValue,
@@ -145,10 +158,16 @@ private final class AuthorityInstance {
         clock.value = at
         switch op {
         case "permissions":
-            try exactKeys(arguments, required: ["allows_write", "allows_display", "identities"], optional: ["parameters"])
-            guard let rawIdentities = arguments["identities"] as? [String], rawIdentities.count <= 3 else { throw BridgeFailure.invalid("identities") }
+            try exactKeys(
+                arguments,
+                required: ["allows_write", "allows_display", "identities"],
+                optional: ["parameters"]
+            )
+            guard let rawIdentities = arguments["identities"] as? [String],
+                  rawIdentities.count <= 3 else { throw BridgeFailure.invalid("identities") }
             let identities = try rawIdentities.map { raw -> ParameterWriteIdentity in
-                guard let identity = ParameterWriteIdentity(rawValue: raw) else { throw BridgeFailure.invalid("identity") }
+                guard let identity = ParameterWriteIdentity(rawValue: raw)
+                else { throw BridgeFailure.invalid("identity") }
                 return identity
             }
             var parameterNames: [String]?
@@ -157,23 +176,31 @@ private final class AuthorityInstance {
                 parameterNames = try names.map { try identifier($0) }
             }
             session.configureParameterWrites(allowsWrite: try boolean(arguments["allows_write"]),
-                allowsDisplay: try boolean(arguments["allows_display"]), identities: Set(identities),
-                parameters: parameterNames.map { Set($0.map { .init(rawValue: $0) }) })
+                                             allowsDisplay: try boolean(arguments["allows_display"]),
+                                             identities: Set(identities),
+                                             parameters: parameterNames.map { Set($0.map { .init(rawValue: $0) }) })
         case "authority_reply":
             try exactKeys(arguments, required: ["parameter", "accepted"], optional: ["actual_value", "reason"])
             let parameter = try identifier(arguments["parameter"])
-            guard session.engine.configuration.parameter(.init(rawValue: parameter)) != nil else { throw BridgeFailure.invalid("parameter") }
+            guard session.engine.configuration.parameter(.init(rawValue: parameter)) != nil
+            else { throw BridgeFailure.invalid("parameter") }
             if try boolean(arguments["accepted"]) {
-                guard arguments["actual_value"] == nil, arguments["reason"] == nil else { throw BridgeFailure.invalid("accept_fields") }
+                guard arguments["actual_value"] == nil,
+                      arguments["reason"] == nil else { throw BridgeFailure.invalid("accept_fields") }
                 replies[parameter] = .accept
             } else {
-                replies[parameter] = .reject(actual: try number(arguments["actual_value"]), reason: try identifier(arguments["reason"]))
+                replies[parameter] = .reject(
+                    actual: try number(arguments["actual_value"]),
+                    reason: try identifier(arguments["reason"])
+                )
             }
         case "write":
             try exactKeys(arguments, required: ["parameter", "canonical_value", "identity"])
-            guard let identity = ParameterWriteIdentity(rawValue: try identifier(arguments["identity"])) else { throw BridgeFailure.invalid("identity") }
+            guard let identity = ParameterWriteIdentity(rawValue: try identifier(arguments["identity"]))
+            else { throw BridgeFailure.invalid("identity") }
             let parameter = try identifier(arguments["parameter"])
-            guard session.engine.configuration.parameter(.init(rawValue: parameter)) != nil else { throw BridgeFailure.invalid("parameter") }
+            guard session.engine.configuration.parameter(.init(rawValue: parameter)) != nil
+            else { throw BridgeFailure.invalid("parameter") }
             let value = try number(arguments["canonical_value"])
             try session.withWriteOrigin(identity == .remote ? .agent : .software) {
                 try session.setAuthorizedParameter(.init(rawValue: parameter), to: value, identity: identity)
@@ -236,7 +263,10 @@ private struct AuthorityBridge {
             case .denied: return ["code": "denied"]
             case .staleContext: return ["code": "stale_context"]
             case .invalidAuthority: return ["code": "invalid_authority"]
-            case .authorityRejected(let reason): return ["code": "authority_rejected", "reason": String(reason.prefix(128))]
+            case .authorityRejected(let reason): return [
+                    "code": "authority_rejected",
+                    "reason": String(reason.prefix(128))
+                ]
             }
         }
         if case BridgeFailure.invalid(let field) = error { return ["code": "invalid_frame", "field": field] }
@@ -260,11 +290,13 @@ private struct AuthorityBridge {
             while let line = try reader.next() {
                 commands += 1
                 guard commands <= 2048,
-                      let request = try JSONSerialization.jsonObject(with: line) as? [String: Any] else { throw BridgeFailure.invalid("request") }
+                      let request = try JSONSerialization.jsonObject(with: line) as? [String: Any]
+                else { throw BridgeFailure.invalid("request") }
                 try exactKeys(request, required: ["version", "id", "op", "instance", "at", "arguments"])
                 guard try number(request["version"]) == 1,
                       let id = Int(exactly: try number(request["id"])), id > previousID,
-                      let arguments = request["arguments"] as? [String: Any] else { throw BridgeFailure.invalid("header") }
+                      let arguments = request["arguments"] as? [String: Any]
+                else { throw BridgeFailure.invalid("header") }
                 previousID = id
                 let op = try identifier(request["op"])
                 let instanceID = try identifier(request["instance"])
@@ -282,8 +314,14 @@ private struct AuthorityBridge {
                     if op == "create" {
                         try exactKeys(arguments, required: ["definitions"])
                         guard instances[instanceID] == nil, instances.count < 8,
-                              let definitions = arguments["definitions"] as? [[String: Any]] else { throw BridgeFailure.invalid("instance") }
-                        instances[instanceID] = try AuthorityInstance(id: instanceID, definitions: definitions, at: at, diagnostics: diagnostics)
+                              let definitions = arguments["definitions"] as? [[String: Any]]
+                        else { throw BridgeFailure.invalid("instance") }
+                        instances[instanceID] = try AuthorityInstance(
+                            id: instanceID,
+                            definitions: definitions,
+                            at: at,
+                            diagnostics: diagnostics
+                        )
                     } else if op == "destroy" {
                         try exactKeys(arguments, required: [])
                         guard let instance = instances[instanceID] else { throw BridgeFailure.invalid("instance") }
@@ -298,7 +336,8 @@ private struct AuthorityBridge {
                 } catch {
                     if case BridgeFailure.forbiddenIO = error { throw error }
                     try emit(["version": 1, "id": id, "instance": instanceID, "ok": false,
-                              "error": errorValue(error), "snapshot": try instances[instanceID]?.snapshot() ?? NSNull()])
+                              "error": errorValue(error),
+                              "snapshot": try instances[instanceID]?.snapshot() ?? NSNull()])
                 }
             }
             throw BridgeFailure.invalid("unfinished_eof")

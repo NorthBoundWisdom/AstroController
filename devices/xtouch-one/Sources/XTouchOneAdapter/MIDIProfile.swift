@@ -22,7 +22,7 @@ public enum XTouchOneMIDIMode: String, CaseIterable, Sendable {
 }
 
 public struct XTouchOneButton: RawRepresentable, Equatable, Sendable {
-    static let addresses: ClosedRange<UInt8> = 0...34
+    static let addresses: ClosedRange<UInt8> = 0 ... 34
     public let rawValue: UInt8
 
     public init?(rawValue: UInt8) {
@@ -72,7 +72,7 @@ public struct XTouchOneMIDIProfile: Equatable, Sendable {
     public var contextID: String { "xtouch-one.\(mode.rawValue).ch\(channel)" }
 
     public init(mode: XTouchOneMIDIMode, channel: UInt8) throws {
-        guard (1...16).contains(channel) else { throw XTouchOneMIDIError.invalidChannel }
+        guard (1 ... 16).contains(channel) else { throw XTouchOneMIDIError.invalidChannel }
         self.mode = mode
         self.channel = channel
     }
@@ -82,7 +82,7 @@ public struct XTouchOneMIDIProfile: Equatable, Sendable {
         let modes = try XTouchOneMIDIMode.allCases.map { mode in
             let buttonInputs = [
                 InputCapability(kind: .press, valueKind: .flag),
-                InputCapability(kind: .release, valueKind: .flag),
+                InputCapability(kind: .release, valueKind: .flag)
             ]
             let buttons = try XTouchOneButton.addresses.map { address in
                 try displayElement(id: "button.\(address)", kind: "button-led", value: .text, inputs: buttonInputs)
@@ -92,33 +92,39 @@ public struct XTouchOneMIDIProfile: Equatable, Sendable {
                 inputs: [
                     InputCapability(kind: .absolute, valueKind: .number),
                     InputCapability(kind: .contactBegan, valueKind: .flag),
-                    InputCapability(kind: .contactEnded, valueKind: .flag),
+                    InputCapability(kind: .contactEnded, valueKind: .flag)
                 ], displays: [],
                 effects: [
                     EffectCapability(
                         kind: "motor-target", classification: .mechanism,
-                        sideEffects: [])
-                ])
+                        sideEffects: []
+                    )
+                ]
+            )
             let jog = try ElementCapability(
                 elementID: Element.jog,
                 inputs: [
                     InputCapability(kind: .relative, valueKind: .number)
-                ], displays: [], effects: [])
+                ], displays: [], effects: []
+            )
             let foot = try ElementCapability(
                 elementID: Element.footSwitch, inputs: buttonInputs,
-                displays: [], effects: [])
+                displays: [], effects: []
+            )
             let encoder = try displayElement(
                 id: Element.encoder, kind: "encoder-ring", value: .number,
                 inputs: [
                     InputCapability(kind: mode.encoderKind, valueKind: .number)
-                ])
+                ]
+            )
             let displays = try [
                 displayElement(id: Element.meter, kind: "meter", value: .number),
                 displayElement(id: Element.lcd, kind: "lcd", value: .text),
-                displayElement(id: Element.segments, kind: "segment-display", value: .none),
+                displayElement(id: Element.segments, kind: "segment-display", value: .none)
             ]
             return try ProtocolModeCapability(
-                id: mode.rawValue, elements: buttons + [fader, jog, foot, encoder] + displays)
+                id: mode.rawValue, elements: buttons + [fader, jog, foot, encoder] + displays
+            )
         }
         return try DeviceCapabilities(profileID: "xtouch-one", modes: modes)
     }
@@ -130,6 +136,7 @@ public struct XTouchOneMIDIProfile: Equatable, Sendable {
         try ElementCapability(
             elementID: id, inputs: inputs,
             displays: [DisplayCapability(kind: kind, valueKind: value)],
-            effects: [EffectCapability(kind: kind, classification: .display, sideEffects: [])])
+            effects: [EffectCapability(kind: kind, classification: .display, sideEffects: [])]
+        )
     }
 }

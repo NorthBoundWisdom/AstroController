@@ -8,7 +8,7 @@ public struct MinimalDisplayBackend: Sendable {
     public init() {}
     public mutating func receive(_ packet: MinimalPacket) throws {
         guard case .brightness(let address, let value) = packet, address == "lamp.output",
-              value.isFinite, (0...127).contains(value) else { throw MinimalCodecError.invalidValue }
+              value.isFinite, (0 ... 127).contains(value) else { throw MinimalCodecError.invalidValue }
         lastAcceptedBrightness = value
         received.append(packet)
     }

@@ -31,6 +31,7 @@ def ensure_dependency(_root: Path = ROOT, **_kwargs) -> Path:
 def ensure_kit_dependency(_root: Path = ROOT, **_kwargs) -> Path:
     return control_surface_kit_path(root=MONOREPO_ROOT)
 
+
 ALLOWED = {
     "BCRCodexAdapter": {"BCRFoundation"},
     "BCRConfigurationAdapter": {

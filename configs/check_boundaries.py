@@ -76,10 +76,7 @@ def check_manifest_and_dependencies() -> list[str]:
         extra = sorted(set(dev_by_dir) - actual_devs)
         errors.append(f"devices/ vs manifest.json mismatch: unregistered={missing}, missing_on_disk={extra}")
 
-    path_to_id = {
-        (ROOT / item["path"]).resolve(): item["id"]
-        for item in (*packages, *devices)
-    }
+    path_to_id = {(ROOT / item["path"]).resolve(): item["id"] for item in (*packages, *devices)}
     packages_root = (ROOT / "packages").resolve()
     devices_root = (ROOT / "devices").resolve()
 
@@ -99,9 +96,7 @@ def check_manifest_and_dependencies() -> list[str]:
                 continue
             if dep_path.parent == devices_root:
                 if is_device:
-                    errors.append(
-                        f"Cross-device dependency forbidden: {item['path']} -> {dep_path.relative_to(ROOT)}"
-                    )
+                    errors.append(f"Cross-device dependency forbidden: {item['path']} -> {dep_path.relative_to(ROOT)}")
                 else:
                     errors.append(
                         f"Reverse package->device dependency forbidden: {item['path']} -> {dep_path.relative_to(ROOT)}"
@@ -109,9 +104,7 @@ def check_manifest_and_dependencies() -> list[str]:
             elif dep_path.parent == packages_root:
                 dep_name = dep_path.name
                 if not is_device and entry_dir.name in BASE_PACKAGES:
-                    errors.append(
-                        f"Base package {entry_dir.name} must not depend on sibling package {dep_name}"
-                    )
+                    errors.append(f"Base package {entry_dir.name} must not depend on sibling package {dep_name}")
                 dep_id = path_to_id.get(dep_path)
                 if dep_id is None:
                     errors.append(f"{item['path']} depends on unregistered package {dep_path.relative_to(ROOT)}")
@@ -154,7 +147,10 @@ def check_legacy_residue() -> list[str]:
 
 def check_freecm_manifests() -> list[str]:
     errors: list[str] = []
-    roots = [ROOT, *(p for p in sorted((ROOT / "devices").iterdir()) if (p / "configs/freecm.commands.jsonc").is_file())]
+    roots = [
+        ROOT,
+        *(p for p in sorted((ROOT / "devices").iterdir()) if (p / "configs/freecm.commands.jsonc").is_file()),
+    ]
     for target in roots:
         if not (target / "configs/freecm.commands.jsonc").is_file():
             continue

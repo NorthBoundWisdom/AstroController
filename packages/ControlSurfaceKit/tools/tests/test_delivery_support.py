@@ -1,11 +1,11 @@
 import hashlib
 import os
-from pathlib import Path
 import shutil
 import tempfile
 import unittest
-from unittest.mock import patch
 import zipfile
+from pathlib import Path
+from unittest.mock import patch
 
 from tools import delivery_support as delivery
 
@@ -72,7 +72,16 @@ class DeliverySupportTests(unittest.TestCase):
         self.assertEqual(list(selected), ["pkg/z.md", "pkg/a.py"])
 
     def test_reject_unsafe_paths_and_duplicate_destinations(self):
-        for name in ("../escape", "pkg/../escape", "//absolute", "/absolute", "C:\\absolute", "pkg//x", "pkg/./x", "x\0y"):
+        for name in (
+            "../escape",
+            "pkg/../escape",
+            "//absolute",
+            "/absolute",
+            "C:\\absolute",
+            "pkg//x",
+            "pkg/./x",
+            "x\0y",
+        ):
             with self.subTest(name=name):
                 with self.assertRaises(ValueError):
                     delivery.copy_files(self.source, self.stage, [("pkg/a.py", name)])

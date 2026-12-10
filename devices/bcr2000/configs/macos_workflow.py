@@ -36,6 +36,7 @@ def ensure_dependency(_root: Path = REPO_ROOT, **_kwargs) -> Path:
 def ensure_kit_dependency(_root: Path = REPO_ROOT, **_kwargs) -> Path:
     return control_surface_kit_path(root=MONOREPO_ROOT)
 
+
 BUILD_ROOT = REPO_ROOT / "build"
 SWIFTPM_BUILD_ROOT = BUILD_ROOT / "swiftpm"
 APP_BUNDLE = BUILD_ROOT / "app/BCRAgentConsole.app"

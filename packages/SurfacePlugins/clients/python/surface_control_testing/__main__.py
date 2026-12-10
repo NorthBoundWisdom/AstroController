@@ -1,10 +1,12 @@
 """TEST DOUBLE ONLY — not hardware; cannot be acceptance evidence."""
+
 import argparse
 import json
-from pathlib import Path
 import threading
 import time
-from surface_control_testing import TestOnlyHardwareHost, TEST_DOUBLE_ID, WARNING
+from pathlib import Path
+
+from surface_control_testing import TEST_DOUBLE_ID, WARNING, TestOnlyHardwareHost
 
 
 def main():
@@ -18,10 +20,26 @@ def main():
     script = json.loads(Path(args.script).read_text())
     if not isinstance(script, list):
         parser.error("script must be a list of trusted timed steps")
-    host = TestOnlyHardwareHost(Path(args.token_file).read_text().strip(), instance_id=args.instance_id).start(args.port)
+    host = TestOnlyHardwareHost(Path(args.token_file).read_text().strip(), instance_id=args.instance_id).start(
+        args.port
+    )
     print(WARNING, flush=True)
-    Path(args.ready_file).write_text(json.dumps({"artifact": TEST_DOUBLE_ID, "qualification": "test-only", "url": host.url, "instance_id": host.instance_id, "source": "hardware", "contract_version": "1.4", "warning": WARNING}) + "\n")
+    Path(args.ready_file).write_text(
+        json.dumps(
+            {
+                "artifact": TEST_DOUBLE_ID,
+                "qualification": "test-only",
+                "url": host.url,
+                "instance_id": host.instance_id,
+                "source": "hardware",
+                "contract_version": "1.4",
+                "warning": WARNING,
+            }
+        )
+        + "\n"
+    )
     stopped = threading.Event()
+
     def replay():
         started = time.monotonic()
         try:
@@ -33,6 +51,7 @@ def main():
         except Exception:
             print("TEST DOUBLE script failed; stopping test server", flush=True)
             stopped.set()
+
     thread = threading.Thread(target=replay, daemon=True)
     thread.start()
     try:

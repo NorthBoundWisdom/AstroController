@@ -24,6 +24,7 @@ public struct FeedbackQueueEntry<Key: Hashable & Sendable, Item: Sendable>: Send
     public let item: Item
     public init(key: Key, item: Item) { self.key = key; self.item = item }
 }
+
 extension FeedbackQueueEntry: Equatable where Item: Equatable {}
 
 /// A value-owned FIFO with last-value replacement, explicit time and no I/O.
@@ -47,6 +48,7 @@ public struct FeedbackQueue<Key: Hashable & Sendable, Item: Sendable>: Sendable 
     public var orderedEntries: [FeedbackQueueEntry<Key, Item>] {
         orderedKeys.map { FeedbackQueueEntry(key: $0, item: items[$0]!) }
     }
+
     public func item(for key: Key) -> Item? { items[key] }
 
     /// Replacement retains the original position. Cancel and reinsert appends.

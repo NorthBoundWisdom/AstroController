@@ -4,7 +4,8 @@ import ParameterOutputPlugin
 
 final class Float32SeedSafetyTests: XCTestCase {
     private func gate(maximum: Double = 1, precision: MotionOutputPrecision = .float32,
-                      actual: Double) throws -> MotionSafetyGate {
+                      actual: Double) throws -> MotionSafetyGate
+    {
         var gate = try MotionSafetyGate(limits: [.init(id: "x", minimum: 0, maximum: maximum,
                                                        maximumChange: 1, maximumVelocity: 1)], precision: precision)
         gate.setConnected(true, at: 0); gate.receiveHeartbeat(at: 0)
@@ -12,8 +13,13 @@ final class Float32SeedSafetyTests: XCTestCase {
         _ = gate.evaluate(targets: [:], enabled: false, at: 0)
         return gate
     }
+
     func testNonrepresentableBoundaryAndInteriorSeedsFailClosed() throws {
-        for (maximum, actual) in [(0.1, 0.1), (1.0, 0.05), (Double.greatestFiniteMagnitude, Double.greatestFiniteMagnitude)] {
+        for (maximum, actual) in [
+            (0.1, 0.1),
+            (1.0, 0.05),
+            (Double.greatestFiniteMagnitude, Double.greatestFiniteMagnitude)
+        ] {
             var gate = try gate(maximum: maximum, actual: actual)
             let result = gate.evaluate(targets: ["x": actual], enabled: true, at: 0)
             XCTAssertEqual(result.status, .invalidActual)
@@ -24,6 +30,7 @@ final class Float32SeedSafetyTests: XCTestCase {
             XCTAssertTrue(gate.baseline.isEmpty)
         }
     }
+
     func testRepresentableWireActualSeedsWithoutMovement() throws {
         for actual in [0.0, 0.0625, Double(Float(0.05))] {
             var gate = try gate(actual: actual)
@@ -34,6 +41,7 @@ final class Float32SeedSafetyTests: XCTestCase {
             XCTAssertEqual(Double(Float(try XCTUnwrap(result.command?.values["x"]))), actual)
         }
     }
+
     func testDoublePrecisionKeepsNonrepresentableActual() throws {
         var gate = try gate(maximum: 0.1, precision: .double, actual: 0.1)
         let result = gate.evaluate(targets: ["x": 0.1], enabled: true, at: 0)
@@ -41,6 +49,7 @@ final class Float32SeedSafetyTests: XCTestCase {
         XCTAssertEqual(result.command, .init(enabled: true, values: ["x": 0.1]))
         XCTAssertEqual(gate.baseline["x"], 0.1)
     }
+
     func testFreshRepresentableActualDoesNotAutomaticallyRearm() throws {
         var gate = try gate(maximum: 0.1, actual: 0.1)
         XCTAssertEqual(gate.evaluate(targets: ["x": 0.1], enabled: true, at: 0).status, .invalidActual)
@@ -53,6 +62,7 @@ final class Float32SeedSafetyTests: XCTestCase {
         XCTAssertEqual(rearmed.status, .ready)
         XCTAssertEqual(rearmed.command?.values["x"], 0.0625)
     }
+
     func testReadyOutputIsNotReseededByUnrelatedDoubleActual() throws {
         var gate = try gate(maximum: 0.1, actual: 0)
         _ = gate.evaluate(targets: ["x": 0.1], enabled: true, at: 0)

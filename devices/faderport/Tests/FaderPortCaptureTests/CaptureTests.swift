@@ -5,7 +5,13 @@ import Testing
 
 struct CaptureTests {
     @Test func roundTripsCompleteCaptureAndDetectsMotorOutputs() throws {
-        let header = FaderPortCaptureHeader(mode: .native, channel: 1, source: "simulation", inputID: "1", inputName: "sim")
+        let header = FaderPortCaptureHeader(
+            mode: .native,
+            channel: 1,
+            source: "simulation",
+            inputID: "1",
+            inputName: "sim"
+        )
         let device = FaderPortSimulatedDevice(mode: .native, channel: 1)
         var records: [FaderPortCaptureRecord] = [
             .init(seq: 1, at: 0, generation: 1, content: .connected)
@@ -41,10 +47,10 @@ struct CaptureTests {
 
     @Test func inspectionHandlesForeignCaptureFormat() throws {
         let foreign = """
-            {"kind":"capture-start","session":{"deviceModel":"X-TOUCH COMPACT"}}
-            {"direction":"IN"}
-            {"direction":"OUT"}
-            """
+        {"kind":"capture-start","session":{"deviceModel":"X-TOUCH COMPACT"}}
+        {"direction":"IN"}
+        {"direction":"OUT"}
+        """
         let inspection = try FaderPortCaptureInspection(jsonLines: foreign)
         if case .compatibleSummary(let device, let inputs, let outputs) = inspection {
             #expect(device == "X-TOUCH COMPACT" && inputs == 1 && outputs == 1)

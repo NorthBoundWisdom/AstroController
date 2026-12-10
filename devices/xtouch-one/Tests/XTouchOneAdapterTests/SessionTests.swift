@@ -11,14 +11,16 @@ private func makeSession(
 ) throws -> XTouchOneSession {
     var session = try XTouchOneSession(
         source: source, profile: XTouchOneMIDIProfile(mode: .midi, channel: 1),
-        displayRate: rate, outputPolicy: policy, mappingRevision: "rev-1")
+        displayRate: rate, outputPolicy: policy, mappingRevision: "rev-1"
+    )
     if attached { try session.attach(usb) }
     session.grantDisplay(to: .local)
     return session
 }
 
 private let usb = try! XTouchOneRoute(
-    inputID: "in-1", outputID: "out-1", deviceID: "one-1", transportOrigin: .physicalUSB)
+    inputID: "in-1", outputID: "out-1", deviceID: "one-1", transportOrigin: .physicalUSB
+)
 private let other = try! XTouchOneRoute(inputID: "in-2", outputID: "out-2", transportOrigin: .localVirtual)
 
 private func led(_ address: UInt8, _ state: XTouchOneButtonLED) -> XTouchOneDisplay {
@@ -65,7 +67,7 @@ struct SessionLifecycleTests {
 
         let changes: [(inout XTouchOneSession) throws -> XTouchOneLifecycleChange] = [
             { try $0.detach() }, { try $0.attach(usb) }, { try $0.attach(other) },
-            { try $0.selectProfile(XTouchOneMIDIProfile(mode: .midi, channel: 2)) },
+            { try $0.selectProfile(XTouchOneMIDIProfile(mode: .midi, channel: 2)) }
         ]
         for (index, change) in changes.enumerated() {
             if session.isConnected { _ = try session.receive([0xB0 | UInt8(index / 3), 70, 1], at: 5) }
@@ -133,7 +135,8 @@ struct SessionFeedbackTests {
         let on = try #require(try session.drainDisplay(at: 1).first)
         #expect(
             try session.complete(off, result: .accepted, at: 1).creditedToCurrentScope == false,
-            "a later send to the same target was already issued")
+            "a later send to the same target was already issued"
+        )
         #expect(try session.requestDisplay(led(1, .on), origin: .local) == .queued)
         let latest = on
         #expect(try session.complete(latest, result: .accepted, at: 1.1).creditedToCurrentScope)
@@ -158,7 +161,8 @@ struct SessionFeedbackTests {
         #expect(failed.evidence?.outcome == .rejected(reason: "transport"))
         #expect(
             try session.requestDisplay(.encoderRing(7), origin: .local) == .queued,
-            "an uncertain target is repainted even with the previously accepted bytes")
+            "an uncertain target is repainted even with the previously accepted bytes"
+        )
         #expect(try session.drainDisplay(at: 1.5).isEmpty)
         #expect(try session.drainDisplay(at: 2).map(\.bytes) == [[0xB0, 80, 7]])
         _ = try session.requestDisplay(.meter(1), origin: .local)
@@ -168,7 +172,8 @@ struct SessionFeedbackTests {
         }
         #expect(
             try session.complete(pending, result: .accepted, at: 3).creditedToCurrentScope,
-            "a refused completion leaves the send outstanding")
+            "a refused completion leaves the send outstanding"
+        )
     }
 
     @Test func directWritesAreNeverSuppressedAndReplaceAQueuedRepaint() throws {
@@ -176,7 +181,7 @@ struct SessionFeedbackTests {
         let lcd = XTouchOneDisplay.lcd(upper: "Run", lower: "", color: .green, invertUpper: false, invertLower: false)
         _ = try session.requestDisplay(lcd, origin: .local)
         var sends: [XTouchOneSend] = []
-        for _ in 0..<3 {
+        for _ in 0 ..< 3 {
             guard case .send(let send) = try session.writeDisplay(lcd, origin: .local) else {
                 Issue.record("expected a direct send")
                 return
@@ -214,7 +219,7 @@ struct SessionFeedbackTests {
                 try $0.detach()
                 try $0.attach(usb)
             }, { try $0.attach(other) },
-            { try $0.selectProfile(XTouchOneMIDIProfile(mode: .controlChange, channel: 1)) },
+            { try $0.selectProfile(XTouchOneMIDIProfile(mode: .controlChange, channel: 1)) }
         ]
         for change in changes {
             var session = try makeSession()
@@ -246,13 +251,14 @@ struct SessionFeedbackTests {
     func noDisplayRequestCanProduceAFaderTarget(_ mode: XTouchOneMIDIMode) throws {
         var session = try XTouchOneSession(
             source: .hardware, profile: XTouchOneMIDIProfile(mode: mode, channel: 1),
-            displayRate: .unlimited, outputPolicy: .write)
+            displayRate: .unlimited, outputPolicy: .write
+        )
         try session.attach(usb)
         session.grantDisplay(to: .local)
-        var displays = (UInt8(0)...34).flatMap { address in
+        var displays = (UInt8(0) ... 34).flatMap { address in
             [XTouchOneButtonLED.off, .flash, .on].map { led(address, $0) }
         }
-        displays += (UInt8(0)...127).flatMap { [XTouchOneDisplay.encoderRing($0), .meter($0)] }
+        displays += (UInt8(0) ... 127).flatMap { [XTouchOneDisplay.encoderRing($0), .meter($0)] }
         displays.append(.lcd(upper: "A", lower: "B", color: .white, invertUpper: false, invertLower: true))
         displays.append(.segmentDisplay(segments: Array(repeating: 0x7F, count: 12), dotsLow: 0x7F, dotsHigh: 0x1F))
         for display in displays {

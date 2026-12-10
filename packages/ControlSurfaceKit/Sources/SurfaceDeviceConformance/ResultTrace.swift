@@ -44,7 +44,8 @@ public struct ScenarioStepTrace: Equatable, Sendable, Codable {
     public let effects: [ScenarioEffectTrace]
 
     public init(index: Int, operation: String, status: ScenarioStatus, reason: String?,
-                before: TraceObservations, after: TraceObservations, effects: [ScenarioEffectTrace]) {
+                before: TraceObservations, after: TraceObservations, effects: [ScenarioEffectTrace])
+    {
         self.index = index
         self.operation = operation
         self.status = status

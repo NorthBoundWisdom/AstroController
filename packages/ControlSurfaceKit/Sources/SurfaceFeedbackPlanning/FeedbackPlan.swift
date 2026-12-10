@@ -12,8 +12,9 @@ public enum FeedbackDispatchChoice: Equatable, Sendable { case enqueue, send }
 /// Complete immutable dispatch facts. Reference is caller-owned and need not be
 /// globally unique. Native payload/evidence are opaque values, not device policy.
 public struct FeedbackPlan<Payload: Equatable & Sendable, Origin: Equatable & Sendable,
-                           Scope: Equatable & Sendable, Reference: Equatable & Sendable,
-                           CapturedEvidence: Equatable & Sendable>: Equatable, Sendable {
+    Scope: Equatable & Sendable, Reference: Equatable & Sendable,
+    CapturedEvidence: Equatable & Sendable>: Equatable, Sendable
+{
     public let reference: Reference
     public let payload: Payload
     public let origin: Origin
@@ -32,7 +33,8 @@ public struct FeedbackPlan<Payload: Equatable & Sendable, Origin: Equatable & Se
     public init(reference: Reference, payload: Payload, origin: Origin, scope: Scope,
                 source: DeviceSource, endpointEvidence: EndpointProvenance, capturedEvidence: CapturedEvidence,
                 targetID: String, affectedElements: Set<String>, classification: EffectClassification,
-                sideEffects: Set<EffectDirection>, deliveryMode: FeedbackDeliveryMode) throws {
+                sideEffects: Set<EffectDirection>, deliveryMode: FeedbackDeliveryMode) throws
+    {
         guard !targetID.isEmpty else { throw DeviceContractError.emptyIdentifier("feedback.targetID") }
         for element in affectedElements {
             guard !element.isEmpty else { throw DeviceContractError.emptyIdentifier("feedback.affectedElements") }

@@ -15,7 +15,9 @@ private struct FaderPortRecorderSession: ConsoleMonitorRecorderSession {
         try session.attach(
             FaderPortRoute(
                 inputID: inputID, outputID: "not-opened",
-                transportOrigin: isVirtual ? .localVirtual : .physicalUSB))
+                transportOrigin: isVirtual ? .localVirtual : .physicalUSB
+            )
+        )
     }
 
     mutating func detach() throws { try session.detach() }
@@ -46,14 +48,16 @@ private struct FaderPortMonitorConsole: ConsoleMonitorConsoleBackend {
         console.log.map {
             ConsoleSessionLogEntry(
                 id: $0.id, at: $0.at, generation: $0.generation, kind: $0.kind.rawValue,
-                bytes: $0.bytes, detail: $0.text, result: $0.result)
+                bytes: $0.bytes, detail: $0.text, result: $0.result
+            )
         }
     }
 
     mutating func attach(inputID: String, outputID: String, deviceID: String, at time: Double) throws {
         try console.attach(
             FaderPortRoute(inputID: inputID, outputID: outputID, deviceID: deviceID, transportOrigin: .physicalUSB),
-            at: time)
+            at: time
+        )
     }
 
     mutating func detach(at time: Double) throws { try console.detach(at: time) }
@@ -105,23 +109,23 @@ private enum FaderPortMonitorSpec: ConsoleMonitorDeviceSpec {
     static let recallRangeHelpText = "recall requires a 0 to 16383 target and, on hardware, a generation"
     static let deviceMatcher = MIDIDeviceMatcher(manufacturer: "PreSonus", models: ["PreSonus FP2", "FaderPort"])
     static let usage = """
-        usage:
-          faderport-monitor list [--json]
-          faderport-monitor probe  --input <unique-id> [--seconds <n>]
-          faderport-monitor record --input <unique-id> --mode <Native|MCU> [--channel 1]
-                                   --source <hardware|simulation> --out <capture.jsonl>
-                                   [--seconds <n>] [--firmware <text>] [--note <text>]
-          faderport-monitor show   --mode <Native|MCU> [--channel 1] --source <hardware|simulation>
-                                   [--input <unique-id> --output <unique-id>] [--write]
-                                   led <note-dec> <off|flash|on> | rgb <note-dec> <red|green|blue> <0-127>
-          faderport-monitor session --source simulation --mode <Native|MCU> [--channel 1]
-          faderport-monitor session --source hardware   --mode <Native|MCU> [--channel 1]
-                                    --input <unique-id> [--output <unique-id> --write [--allow-recall]]
+    usage:
+      faderport-monitor list [--json]
+      faderport-monitor probe  --input <unique-id> [--seconds <n>]
+      faderport-monitor record --input <unique-id> --mode <Native|MCU> [--channel 1]
+                               --source <hardware|simulation> --out <capture.jsonl>
+                               [--seconds <n>] [--firmware <text>] [--note <text>]
+      faderport-monitor show   --mode <Native|MCU> [--channel 1] --source <hardware|simulation>
+                               [--input <unique-id> --output <unique-id>] [--write]
+                               led <note-dec> <off|flash|on> | rgb <note-dec> <red|green|blue> <0-127>
+      faderport-monitor session --source simulation --mode <Native|MCU> [--channel 1]
+      faderport-monitor session --source hardware   --mode <Native|MCU> [--channel 1]
+                                --input <unique-id> [--output <unique-id> --write [--allow-recall]]
 
-        list, probe and record never send. probe observes for 10 seconds by default.
-        show requires both endpoints with --write and sends one display message.
-        session accepts newline-delimited JSON on standard input and responds on standard output.
-        """
+    list, probe and record never send. probe observes for 10 seconds by default.
+    show requires both endpoints with --write and sends one display message.
+    session accepts newline-delimited JSON on standard input and responds on standard output.
+    """
 
     static func profileMode(_ profile: FaderPortMIDIProfile) -> String { profile.mode.rawValue }
     static func profileChannel(_ profile: FaderPortMIDIProfile) -> UInt8 { profile.channel }
@@ -138,7 +142,9 @@ private enum FaderPortMonitorSpec: ConsoleMonitorDeviceSpec {
                 link: mock ? .mock : .hardware, profile: profile,
                 displayRate: mock ? .unlimited : FaderPortConsole.hardwareDisplayRate,
                 outputPolicy: writeOutput ? .write : .observe,
-                mechanismPolicy: allowRecall ? .localRecall : .disabled, demoLinks: false))
+                mechanismPolicy: allowRecall ? .localRecall : .disabled, demoLinks: false
+            )
+        )
     }
 
     static func parseDisplay(_ words: [String], invertUpper: Bool, invertLower: Bool) throws -> FaderPortDisplay {
@@ -152,14 +158,14 @@ private enum FaderPortMonitorSpec: ConsoleMonitorDeviceSpec {
         case "led":
             let states: [String: FaderPortButtonLED] = ["off": .off, "flash": .flash, "on": .on]
             guard words.count == 3,
-                let button = FaderPortButton(rawValue: try byte(1)), button.hasLED,
-                let state = states[words[2]]
+                  let button = FaderPortButton(rawValue: try byte(1)), button.hasLED,
+                  let state = states[words[2]]
             else { throw ConsoleControlError.invalidArguments("invalid display arguments") }
             return .buttonLED(button, state)
         case "rgb":
             guard words.count == 4,
-                let button = FaderPortButton(rawValue: try byte(1)), button.supportsRGB,
-                let colorChannel = FaderPortRGBChannel(rawValue: words[2])
+                  let button = FaderPortButton(rawValue: try byte(1)), button.supportsRGB,
+                  let colorChannel = FaderPortRGBChannel(rawValue: words[2])
             else { throw ConsoleControlError.invalidArguments("invalid display arguments") }
             return .buttonRGB(button, colorChannel, try byte(3))
         default: throw ConsoleControlError.invalidArguments("invalid display arguments")
@@ -204,33 +210,36 @@ private enum FaderPortMonitorSpec: ConsoleMonitorDeviceSpec {
     static func isDeviceMIDIError(_ error: any Error) -> Bool { error is FaderPortMIDIError }
 
     #if canImport(CoreMIDI)
-    static func sendSingleDisplay(
-        source: DeviceSource, profile: FaderPortMIDIProfile,
-        inputID: Int32, outputID: Int32, outputIsVirtual: Bool, display: FaderPortDisplay
-    ) throws -> (resultText: String, accepted: Bool) {
-        var session = try FaderPortSession(
-            source: source, profile: profile, displayRate: .unlimited, outputPolicy: .write)
-        try session.attach(
-            FaderPortRoute(
-                inputID: String(inputID), outputID: String(outputID),
-                transportOrigin: outputIsVirtual ? .localVirtual : .physicalUSB))
-        session.grantDisplay(to: .local)
-        guard case .send(let send) = try session.writeDisplay(display, origin: .local) else {
-            throw ConsoleControlError.displayUnavailable
+        static func sendSingleDisplay(
+            source: DeviceSource, profile: FaderPortMIDIProfile,
+            inputID: Int32, outputID: Int32, outputIsVirtual: Bool, display: FaderPortDisplay
+        ) throws -> (resultText: String, accepted: Bool) {
+            var session = try FaderPortSession(
+                source: source, profile: profile, displayRate: .unlimited, outputPolicy: .write
+            )
+            try session.attach(
+                FaderPortRoute(
+                    inputID: String(inputID), outputID: String(outputID),
+                    transportOrigin: outputIsVirtual ? .localVirtual : .physicalUSB
+                )
+            )
+            session.grantDisplay(to: .local)
+            guard case .send(let send) = try session.writeDisplay(display, origin: .local) else {
+                throw ConsoleControlError.displayUnavailable
+            }
+            guard session.preflight(send) == .permitted else {
+                throw ConsoleControlError.invalidRequest("refused by the final gate: \(session.preflight(send))")
+            }
+            let result: FeedbackAttemptResult
+            do {
+                try ConsoleMIDIOutput(destinationUniqueID: outputID, clientName: programName).write(send.bytes)
+                result = .accepted
+            } catch {
+                result = .rejected(reason: "\(error)")
+            }
+            let receipt = try session.complete(send, result: result, at: ProcessInfo.processInfo.systemUptime)
+            return ("\(receipt.fact.result)", receipt.fact.successfulSend)
         }
-        guard session.preflight(send) == .permitted else {
-            throw ConsoleControlError.invalidRequest("refused by the final gate: \(session.preflight(send))")
-        }
-        let result: FeedbackAttemptResult
-        do {
-            try ConsoleMIDIOutput(destinationUniqueID: outputID, clientName: programName).write(send.bytes)
-            result = .accepted
-        } catch {
-            result = .rejected(reason: "\(error)")
-        }
-        let receipt = try session.complete(send, result: result, at: ProcessInfo.processInfo.systemUptime)
-        return ("\(receipt.fact.result)", receipt.fact.successfulSend)
-    }
     #endif
 }
 

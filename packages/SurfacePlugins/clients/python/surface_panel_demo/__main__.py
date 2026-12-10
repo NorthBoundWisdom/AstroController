@@ -1,4 +1,5 @@
 """Run synthetic display-only panel feedback against an explicitly selected host."""
+
 import argparse
 import json
 import os
@@ -9,6 +10,7 @@ import sys
 import time
 
 from surface_control import SurfaceError, require
+
 from surface_panel_demo import DisplayClient, ReferenceSource, load_mapping, run
 
 
@@ -31,7 +33,9 @@ def read_token(fd, timeout=2):
         data += part
         require(len(data) <= 16384, "invalid_credential_pipe")
     token = data.decode("ascii").strip()
-    require(token and all(33 <= ord(c) < 127 for c in token) and not token.startswith(("{", "[")), "invalid_credential_pipe")
+    require(
+        token and all(33 <= ord(c) < 127 for c in token) and not token.startswith(("{", "[")), "invalid_credential_pipe"
+    )
     return token
 
 
@@ -59,17 +63,37 @@ def main(argv=None):
         args = parser.parse_args(argv)
         token = read_token(args.token_fd)
         os.close(args.token_fd)
-        client = DisplayClient(args.url, token, args.instance_id, protocol=args.protocol, accepted_sources=(args.source,), provider_id=args.provider_id, provider_header=args.provider_header)
+        client = DisplayClient(
+            args.url,
+            token,
+            args.instance_id,
+            protocol=args.protocol,
+            accepted_sources=(args.source,),
+            provider_id=args.provider_id,
+            provider_header=args.provider_header,
+        )
         mapping = load_mapping(args.mapping)
         for number in (signal.SIGINT, signal.SIGTERM):
             handlers[number] = signal.signal(number, stop)
-        report = run(client, mapping, source=ReferenceSource(stop_after=args.source_stops_after), hz=args.hz,
-                     duration=args.duration, max_age=args.max_age, stopped=lambda: interrupted)
+        report = run(
+            client,
+            mapping,
+            source=ReferenceSource(stop_after=args.source_stops_after),
+            hz=args.hz,
+            duration=args.duration,
+            max_age=args.max_age,
+            stopped=lambda: interrupted,
+        )
         print(json.dumps(report, sort_keys=True))
         return report["exit_code"]
     except (OSError, ValueError, TypeError, KeyError, SurfaceError):
         # Do not render remote errors, argv, paths or credentials, even on malformed input.
-        print(json.dumps({"qualification": "synthetic-display-demo-only", "reason": "invalid_configuration", "exit_code": 2}), file=sys.stderr)
+        print(
+            json.dumps(
+                {"qualification": "synthetic-display-demo-only", "reason": "invalid_configuration", "exit_code": 2}
+            ),
+            file=sys.stderr,
+        )
         return 2
     finally:
         for number, handler in handlers.items():

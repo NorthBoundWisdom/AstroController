@@ -58,15 +58,15 @@ extension FaderPortMIDIProfile {
         guard bytes.count == 3, bytes[1] < 0x80, bytes[2] < 0x80 else { return false }
         let status = bytes[0]
         if status == (0x90 | channelNibble),
-            let button = FaderPortButton(rawValue: bytes[1]),
-            button.hasLED,
-            FaderPortButtonLED(rawValue: bytes[2]) != nil
+           let button = FaderPortButton(rawValue: bytes[1]),
+           button.hasLED,
+           FaderPortButtonLED(rawValue: bytes[2]) != nil
         {
             return true
         }
-        if mode.supportsRGB, (0x91...0x93).contains(status),
-            let button = FaderPortButton(rawValue: bytes[1]),
-            button.supportsRGB
+        if mode.supportsRGB, (0x91 ... 0x93).contains(status),
+           let button = FaderPortButton(rawValue: bytes[1]),
+           button.supportsRGB
         {
             return true
         }

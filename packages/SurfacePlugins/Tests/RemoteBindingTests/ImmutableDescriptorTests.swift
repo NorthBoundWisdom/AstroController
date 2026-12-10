@@ -32,7 +32,11 @@ final class ImmutableDescriptorTests: XCTestCase {
             _ = try binding.handle(.stop, at: 1)
             XCTAssertEqual(binding.tools, tools)
             // Instance routing remains a per-call check even when descriptors share storage.
-            XCTAssertThrowsError(try binding.call(tools[0].name, arguments: .object(["instance_id": .string(other.instanceID)]), context: .init(time: 1)))
+            XCTAssertThrowsError(try binding.call(
+                tools[0].name,
+                arguments: .object(["instance_id": .string(other.instanceID)]),
+                context: .init(time: 1)
+            ))
         }
     }
 }

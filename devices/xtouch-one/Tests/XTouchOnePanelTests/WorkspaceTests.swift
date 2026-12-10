@@ -13,7 +13,8 @@ struct WorkspaceTests {
         var console = try XTouchOneConsole(
             link: .hardware, profile: profile, displayRate: .unlimited,
             outputPolicy: .observe, mechanismPolicy: .disabled, demoLinks: false,
-            workspace: XTouchOneWorkspace(configuration: configuration))
+            workspace: XTouchOneWorkspace(configuration: configuration)
+        )
         try console.attach(XTouchOneRoute(inputID: "a", outputID: "b", transportOrigin: .physicalUSB), at: 0)
         try console.receive([0xB0, 70, 100], at: 1)
         #expect(console.faderPosition == 100 && console.workspace.values["level"] == 0)
@@ -66,7 +67,8 @@ struct WorkspaceTests {
             try workspace.apply(configuration, preserveValues: false)
         }
         #expect(
-            workspace.configuration.device == XTouchOneConfiguration.deviceName && workspace.values["encoder"] == 88)
+            workspace.configuration.device == XTouchOneConfiguration.deviceName && workspace.values["encoder"] == 88
+        )
     }
 
     @Test func replayFramingAndLifecycleNeverReplayRecordedMotorOutput() throws {
@@ -79,7 +81,7 @@ struct WorkspaceTests {
             .init(seq: 5, at: 3, generation: 1, content: .input([0x90, 2, 127])),
             .init(seq: 6, at: 4, generation: 1, content: .disconnected),
             .init(seq: 7, at: 5, generation: 3, content: .connected),
-            .init(seq: 8, at: 6, generation: 3, content: .input([0xB0, 88, 1])),
+            .init(seq: 8, at: 6, generation: 3, content: .input([0xB0, 88, 1]))
         ]
         let replay = try XTouchOneCaptureReplay(XTouchOneCapture(header: header, records: records))
         #expect(replay.replayedMessages == 3 && replay.console.jogTicks == -1 && replay.console.pressed.isEmpty)

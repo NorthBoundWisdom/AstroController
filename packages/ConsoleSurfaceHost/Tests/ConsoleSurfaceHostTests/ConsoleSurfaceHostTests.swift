@@ -15,12 +15,14 @@ private struct DummySimulation: ConsoleSurfaceSimulationBackend {
             controls: [
                 ControlDescriptor(
                     id: "button.1", inputKind: .button, encoding: .boolean,
-                    feedbackKinds: [.indicator], acceptsInput: true)
+                    feedbackKinds: [.indicator], acceptsInput: true
+                )
             ],
             capabilities: [
                 "simulation", "controls.stable_ids", "controls.input_declared", "input.button",
-                "feedback.indicator", "feedback.unsequenced", "input.independent_sequence", "events.writer_id",
-            ])
+                "feedback.indicator", "feedback.unsequenced", "input.independent_sequence", "events.writer_id"
+            ]
+        )
         controls = try SurfaceControlSession(instanceID: instanceID, epoch: epoch, profile: profile)
         try controls.seedInputs(["button.1": .bool(false)], at: 0)
     }
@@ -31,7 +33,8 @@ private struct DummySimulation: ConsoleSurfaceSimulationBackend {
         _ = try controls.validateInput(input, at: time, writerID: "sim.test")
         return try controls.recordInput(
             input, disposition: .accepted, mappedValue: nil, reason: nil, origin: .remote, at: time,
-            writerID: "sim.test")
+            writerID: "sim.test"
+        )
     }
 
     mutating func feedback(_ feedback: ControlFeedback, at time: Double) throws -> ControlEvent {
@@ -54,7 +57,13 @@ private struct DummyHardware: ConsoleHardwareSurfaceBackend {
     typealias DisplaySend = [UInt8]
     var controls: SurfaceControlSession
 
-    mutating func transition(epoch: String, inputID: String, outputID: String, deviceID: String, at time: Double) throws {}
+    mutating func transition(
+        epoch: String,
+        inputID: String,
+        outputID: String,
+        deviceID: String,
+        at time: Double
+    ) throws {}
     mutating func disconnect(epoch: String, at time: Double) throws {}
     mutating func receive(_ message: [UInt8], at time: Double) throws -> ControlEvent? { nil }
     mutating func issueDisplay(_ update: ControlFeedback, allowed: Bool, at time: Double) throws -> [UInt8] { [] }
@@ -98,11 +107,12 @@ struct ConsoleSurfaceHostTests {
             deviceDisplayName: "Dummy Console",
             writes: false,
             admin: false,
-            modules: try ConsoleSimulationModules([.robot]))
+            modules: try ConsoleSimulationModules([.robot])
+        )
 
         // Pre-init request rejected with -32002
         let pre = server.handle(try encode(.object([
-            "jsonrpc": .string("2.0"), "id": .number(1), "method": .string("tools/list"),
+            "jsonrpc": .string("2.0"), "id": .number(1), "method": .string("tools/list")
         ])))
         #expect(pre?.value(for: "error")?.value(for: "code")?.exactIntValue == -32002)
 
@@ -113,16 +123,17 @@ struct ConsoleSurfaceHostTests {
         // Initialize + initialized notification
         let initResp = server.handle(try encode(.object([
             "jsonrpc": .string("2.0"), "id": .number(2), "method": .string("initialize"),
-            "params": .object(["protocolVersion": .string("2025-11-25")]),
+            "params": .object(["protocolVersion": .string("2025-11-25")])
         ])))
-        #expect(initResp?.value(for: "result")?.value(for: "serverInfo")?.value(for: "name") == .string("dummy-surface"))
+        #expect(initResp?.value(for: "result")?.value(for: "serverInfo")?
+            .value(for: "name") == .string("dummy-surface"))
         #expect(server.handle(try encode(.object([
-            "jsonrpc": .string("2.0"), "method": .string("notifications/initialized"),
+            "jsonrpc": .string("2.0"), "method": .string("notifications/initialized")
         ]))) == nil)
 
         // tools/list includes both surface tools and simulation module tools
         let listResp = server.handle(try encode(.object([
-            "jsonrpc": .string("2.0"), "id": .number(3), "method": .string("tools/list"),
+            "jsonrpc": .string("2.0"), "id": .number(3), "method": .string("tools/list")
         ])))
         let names = listResp?.value(for: "result")?.value(for: "tools")?.arrayValue?
             .compactMap { $0.value(for: "name")?.stringValue } ?? []
@@ -133,7 +144,7 @@ struct ConsoleSurfaceHostTests {
         // Read-only allows discover
         let discover = server.handle(try encode(.object([
             "jsonrpc": .string("2.0"), "id": .number(4), "method": .string("tools/call"),
-            "params": .object(["name": .string("surface_control_discover"), "arguments": .object([:])]),
+            "params": .object(["name": .string("surface_control_discover"), "arguments": .object([:])])
         ])))
         let expected = discover?.value(for: "result")?.value(for: "structuredContent")?.value(for: "expected")
         #expect(expected != nil)
@@ -148,9 +159,9 @@ struct ConsoleSurfaceHostTests {
                     "expected_input_sequence": .string("0"),
                     "control_id": .string("button.1"),
                     "encoding": .string("boolean"),
-                    "value": .bool(true),
-                ]),
-            ]),
+                    "value": .bool(true)
+                ])
+            ])
         ])))
         #expect(denied?.value(for: "result")?.value(for: "isError") == .bool(true))
     }
@@ -163,20 +174,22 @@ struct ConsoleSurfaceHostTests {
             deviceDisplayName: "Dummy Console",
             writes: true,
             admin: false,
-            modules: try ConsoleSimulationModules([]))
+            modules: try ConsoleSimulationModules([])
+        )
         _ = server.handle(try encode(.object([
             "jsonrpc": .string("2.0"), "id": .number(1), "method": .string("initialize"),
-            "params": .object(["protocolVersion": .string("2025-11-25")]),
+            "params": .object(["protocolVersion": .string("2025-11-25")])
         ])))
         _ = server.handle(try encode(.object([
-            "jsonrpc": .string("2.0"), "method": .string("notifications/initialized"),
+            "jsonrpc": .string("2.0"), "method": .string("notifications/initialized")
         ])))
         let discover = server.handle(try encode(.object([
             "jsonrpc": .string("2.0"), "id": .number(2), "method": .string("tools/call"),
-            "params": .object(["name": .string("surface_control_discover"), "arguments": .object([:])]),
+            "params": .object(["name": .string("surface_control_discover"), "arguments": .object([:])])
         ])))
         let expected = try #require(
-            discover?.value(for: "result")?.value(for: "structuredContent")?.value(for: "expected"))
+            discover?.value(for: "result")?.value(for: "structuredContent")?.value(for: "expected")
+        )
 
         // Write permitted for input
         let inputResp = server.handle(try encode(.object([
@@ -188,9 +201,9 @@ struct ConsoleSurfaceHostTests {
                     "expected_input_sequence": .string("0"),
                     "control_id": .string("button.1"),
                     "encoding": .string("boolean"),
-                    "value": .bool(true),
-                ]),
-            ]),
+                    "value": .bool(true)
+                ])
+            ])
         ])))
         #expect(inputResp?.value(for: "result")?.value(for: "isError") == .bool(false))
 
@@ -199,8 +212,8 @@ struct ConsoleSurfaceHostTests {
             "jsonrpc": .string("2.0"), "id": .number(4), "method": .string("tools/call"),
             "params": .object([
                 "name": .string("surface_control_reset"),
-                "arguments": .object(["expected": expected, "expected_sequence": .string("1")]),
-            ]),
+                "arguments": .object(["expected": expected, "expected_sequence": .string("1")])
+            ])
         ])))
         #expect(resetResp?.value(for: "result")?.value(for: "isError") == .bool(true))
     }
@@ -215,15 +228,18 @@ struct ConsoleSurfaceHostTests {
         }
         #expect(throws: ControlContractError.self) {
             _ = try ConsoleSurfaceParsedArgs.parse(
-                ["--hardware-output", "10", "--write"], defaultMode: "Native", defaultChannel: 1)
+                ["--hardware-output", "10", "--write"], defaultMode: "Native", defaultChannel: 1
+            )
         }
         #expect(throws: ControlContractError.self) {
             _ = try ConsoleSurfaceParsedArgs.parse(
-                ["--hardware-input", "10", "--write"], defaultMode: "Native", defaultChannel: 1)
+                ["--hardware-input", "10", "--write"], defaultMode: "Native", defaultChannel: 1
+            )
         }
         #expect(throws: ControlContractError.self) {
             _ = try ConsoleSurfaceParsedArgs.parse(
-                ["--hardware-input", "10", "--agent-sim"], defaultMode: "Native", defaultChannel: 1)
+                ["--hardware-input", "10", "--agent-sim"], defaultMode: "Native", defaultChannel: 1
+            )
         }
     }
 
@@ -234,7 +250,8 @@ struct ConsoleSurfaceHostTests {
         #expect(usage.stderr.contains("usage: dummy-review"))
 
         let missing = ConsoleReviewCLI.evaluate(
-            DummyCaptureSpec.self, programName: "dummy-review", arguments: ["/nonexistent/path.jsonl"])
+            DummyCaptureSpec.self, programName: "dummy-review", arguments: ["/nonexistent/path.jsonl"]
+        )
         #expect(missing.exitCode == 2)
         #expect(missing.stderr.contains("dummy-review:"))
     }

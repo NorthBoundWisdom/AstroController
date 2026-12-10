@@ -11,39 +11,62 @@ public struct ChassisPlugin: ControlPlugin {
     private var lastTime: Double?
     private var eventPolicy: SimulationEventPolicy
     public let maxCatchUpGap: Double
-    public init(deviceID: String = "chassis.reference", model: AckermannModel = .reference, instanceID: String, motionEventInterval: Double = 0.25, maxCatchUpGap: Double = 2) throws {
+    public init(
+        deviceID: String = "chassis.reference",
+        model: AckermannModel = .reference,
+        instanceID: String,
+        motionEventInterval: Double = 0.25,
+        maxCatchUpGap: Double = 2
+    ) throws {
         guard maxCatchUpGap.isFinite, maxCatchUpGap > 0 else { throw PluginError(code: .invalidParameter) }
         self.maxCatchUpGap = maxCatchUpGap
         simulator = try ChassisSimulator(deviceID: deviceID, model: model, instanceID: instanceID)
         eventPolicy = try .init(initial: Self.eventState(simulator.snapshot()), motionInterval: motionEventInterval)
     }
+
     private static func eventState(_ snapshot: ChassisSnapshot) -> SimulationEventState {
-        .init(metadata: snapshot.metadata, motionActive: snapshot.metadata.state == "running" || snapshot.metadata.state == "stopping", actual: snapshot.actual.map { $0.pose_m_rad + [$0.speed_m_s, $0.steering_angle_rad, $0.yaw_rate_rad_s] + $0.rear_wheel_velocity_rad_s })
+        .init(
+            metadata: snapshot.metadata,
+            motionActive: snapshot.metadata.state == "running" || snapshot.metadata.state == "stopping",
+            actual: snapshot.actual
+                .map {
+                    $0.pose_m_rad + [$0.speed_m_s, $0.steering_angle_rad, $0.yaw_rate_rad_s] + $0
+                        .rear_wheel_velocity_rad_s
+                }
+        )
     }
+
     /// Typed host adapters call after simulator updates; same filter/throttle as handle.
     public mutating func simulationEvent(at time: PluginTime) throws -> PluginEvent? {
         try eventPolicy.update(Self.eventState(simulator.snapshot()), at: time, code: "chassis.simulation.updated")
     }
+
     /// Remote adapters use the same lifecycle gate as the semantic surface.
     public var acceptsWrites: Bool { started && !stopping }
     /// Explicit simulation stepping may finish a pending stop, but never restarts an instance.
     public mutating func advanceSimulation(_ dt: Double) throws {
         try simulator.advance(dt)
-        if stopping && !(!simulator.snapshot().stopped && simulator.snapshot().actual != nil) { started = false; stopping = false }
+        if stopping &&
+            !(!simulator.snapshot().stopped && simulator.snapshot().actual != nil) { started = false; stopping = false }
     }
+
     public var surface: SurfaceDescriptor {
         .init(actions: [.init(id: "chassis.stop", nameKey: "chassis.stop")],
               indicators: [.init(id: "chassis.state", nameKey: "chassis.state")])
     }
+
     public func snapshot() -> PluginSnapshot {
         let s = simulator.snapshot()
-        let semantic: IndicatorSemantic = s.metadata.fault != nil ? .fault : stopping ? .active : !s.stopped && s.actual != nil ? .active : s.stopped ? .stopped : .idle
+        let semantic: IndicatorSemantic = s.metadata.fault != nil ? .fault : stopping ? .active : !s.stopped && s
+            .actual != nil ? .active : s.stopped ? .stopped : .idle
         return .init(isStarted: started, indicators: ["chassis.state": .init(semantic: semantic)])
     }
+
     public mutating func handle(_ input: PluginInput, at time: PluginTime) throws -> PluginUpdate {
         do { return try apply(input, at: time) }
         catch let failure as SimulationError { throw failure.pluginError }
     }
+
     private mutating func apply(_ input: PluginInput, at time: PluginTime) throws -> PluginUpdate {
         guard time.isFinite, lastTime.map({ time >= $0 }) ?? true else { throw PluginError(code: .invalidTime) }
         var next = self
@@ -52,7 +75,8 @@ public struct ChassisPlugin: ControlPlugin {
             guard !stopping else { throw PluginError(code: .stopped) }
             next.started = true
         case .stop:
-            next.simulator.revokeControl(); next.stopping = !next.simulator.snapshot().stopped && next.simulator.snapshot().actual != nil
+            next.simulator.revokeControl(); next.stopping = !next.simulator.snapshot().stopped && next.simulator
+                .snapshot().actual != nil
             next.started = next.stopping
         case .advance:
             if let previous = lastTime, started {
@@ -75,7 +99,8 @@ public struct ChassisPlugin: ControlPlugin {
             }
         case let .invoke(ref, _):
             guard started && !stopping else { throw PluginError(code: .stopped) }
-            guard ref.pluginID == manifest.id && ref.actionID == "chassis.stop" else { throw PluginError(code: .unknownAction) }
+            guard ref.pluginID == manifest.id && ref.actionID == "chassis.stop"
+            else { throw PluginError(code: .unknownAction) }
             guard ref.index == nil else { throw PluginError(code: .indexOutOfRange) }
             next.simulator.revokeControl()
         case .parameterChanged:

@@ -1,12 +1,12 @@
 """Build-time file operations for a private delivery stage."""
 
-from contextlib import contextmanager
 import hashlib
 import os
-from pathlib import Path, PurePosixPath, PureWindowsPath
 import shutil
 import stat
 import zipfile
+from contextlib import contextmanager
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 
 def _root(path):

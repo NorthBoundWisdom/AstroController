@@ -24,7 +24,8 @@ public enum OSCCodec {
         var data = Data()
         switch packet {
         case let .message(message):
-            guard message.address.hasPrefix("/"), message.address.utf8.count <= 512 else { throw MotionSafetyError("output.reason.018") }
+            guard message.address.hasPrefix("/"),
+                  message.address.utf8.count <= 512 else { throw MotionSafetyError("output.reason.018") }
             try string(message.address, into: &data)
             let tags = "," + message.arguments.map { argument in
                 switch argument { case .int: "i"; case .float: "f"; case .string: "s" }

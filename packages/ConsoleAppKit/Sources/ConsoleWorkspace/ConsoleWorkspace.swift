@@ -132,8 +132,8 @@ public struct ConsoleConfiguration: Equatable, Codable, Sendable {
         let ids = Set(parameters.map(\.id))
         guard ids.count == parameters.count else { throw ConsoleWorkspaceError.duplicateParameter }
         for (name, actions) in programs {
-            guard Self.valid(name), (1...64).contains(actions.count),
-                actions.allSatisfy({ valid($0, parameters: ids) })
+            guard Self.valid(name), (1 ... 64).contains(actions.count),
+                  actions.allSatisfy({ valid($0, parameters: ids) })
             else {
                 throw ConsoleWorkspaceError.invalidProgram
             }
@@ -153,7 +153,7 @@ public struct ConsoleConfiguration: Equatable, Codable, Sendable {
                     throw ConsoleWorkspaceError.invalidBinding
                 }
             case .agent(let slot):
-                guard profile.triggerControls.contains(control), (1...8).contains(slot) else {
+                guard profile.triggerControls.contains(control), (1 ... 8).contains(slot) else {
                     throw ConsoleWorkspaceError.invalidBinding
                 }
             }
@@ -173,14 +173,14 @@ public struct ConsoleConfiguration: Equatable, Codable, Sendable {
         switch action {
         case .set(_, let value), .step(_, let value): return value.isFinite
         case .toggle: return true
-        case .cycle(_, let values): return (2...64).contains(values.count) && values.allSatisfy(\.isFinite)
+        case .cycle(_, let values): return (2 ... 64).contains(values.count) && values.allSatisfy(\.isFinite)
         case .resetGroup(let group): return !group.isEmpty && parameters.contains { $0.group == group }
         }
     }
 
     public static func valid(_ name: String) -> Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed == name && (1...64).contains(name.count)
+        return trimmed == name && (1 ... 64).contains(name.count)
             && !name.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
     }
 }
@@ -232,7 +232,7 @@ public struct ConsoleWorkspace: Sendable {
 
     /// Apply all steps on a candidate state. Even very large or nonfinite inputs cannot commit a partial macro.
     public mutating func run(_ actions: [ConsoleParameterAction]) throws {
-        guard (1...64).contains(actions.count) else { throw ConsoleWorkspaceError.invalidProgram }
+        guard (1 ... 64).contains(actions.count) else { throw ConsoleWorkspaceError.invalidProgram }
         var next = values
         for action in actions { try apply(action, to: &next) }
         commit(next)
@@ -281,8 +281,8 @@ public struct ConsoleWorkspace: Sendable {
             let fullScale = profile.faderMaximum
             let scaled =
                 raw >= fullScale
-                ? definition.maximum
-                : definition.minimum + (definition.maximum - definition.minimum) * (raw / fullScale)
+                    ? definition.maximum
+                    : definition.minimum + (definition.maximum - definition.minimum) * (raw / fullScale)
             try inputValue(id, value: scaled, element: event.elementID)
         case (.parameter(let id), .relative, .number(let delta)):
             guard let definition = definition(id), let current = values[id] else {
@@ -291,8 +291,8 @@ public struct ConsoleWorkspace: Sendable {
             let step = definition.step ?? (definition.maximum - definition.minimum) / 127
             let target =
                 definition.kind == .toggle
-                ? (delta > 0 ? definition.maximum : definition.minimum)
-                : (current + step * delta)
+                    ? (delta > 0 ? definition.maximum : definition.minimum)
+                    : (current + step * delta)
             try inputValue(id, value: target, element: event.elementID)
         case (.action(let action), .press, _): try run([action])
         case (.program(let name), .press, _): try runProgram(named: name)
@@ -325,7 +325,7 @@ public struct ConsoleWorkspace: Sendable {
         case .step(_, let delta): value = current + delta
         case .toggle: value = current >= definition.midpoint ? definition.minimum : definition.maximum
         case .cycle(_, let options):
-            guard (2...64).contains(options.count) else { throw ConsoleWorkspaceError.invalidProgram }
+            guard (2 ... 64).contains(options.count) else { throw ConsoleWorkspaceError.invalidProgram }
             let canonical = try options.map(definition.clamp)
             value = canonical.firstIndex(of: current).map { canonical[($0 + 1) % canonical.count] } ?? canonical[0]
         case .resetGroup: return

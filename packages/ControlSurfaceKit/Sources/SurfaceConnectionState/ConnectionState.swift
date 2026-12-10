@@ -10,7 +10,13 @@ public struct ConnectionSnapshot<Extra: Equatable & Sendable>: Equatable, Sendab
     public let isConnected: Bool
     public let extra: Extra
 
-    public init(inputID: String?, outputID: String?, transportGeneration: UInt64?, isConnected: Bool, extra: Extra) throws {
+    public init(
+        inputID: String?,
+        outputID: String?,
+        transportGeneration: UInt64?,
+        isConnected: Bool,
+        extra: Extra
+    ) throws {
         if inputID?.isEmpty == true { throw BindingContextError.emptyIdentifier("inputID") }
         if outputID?.isEmpty == true { throw BindingContextError.emptyIdentifier("outputID") }
         self.inputID = inputID
@@ -22,7 +28,7 @@ public struct ConnectionSnapshot<Extra: Equatable & Sendable>: Equatable, Sendab
 
     public func hasSameRoute(as other: Self) -> Bool {
         inputID == other.inputID && outputID == other.outputID &&
-        transportGeneration == other.transportGeneration && extra == other.extra
+            transportGeneration == other.transportGeneration && extra == other.extra
     }
 }
 

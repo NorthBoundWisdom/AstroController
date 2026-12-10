@@ -46,7 +46,8 @@ public struct ElementCapability: Equatable, Sendable {
     public let effects: [EffectCapability]
 
     public init(elementID: String, inputs: [InputCapability], displays: [DisplayCapability],
-                effects: [EffectCapability]) throws {
+                effects: [EffectCapability]) throws
+    {
         try requireID(elementID, field: "capability.elementID")
         self.elementID = elementID
         self.inputs = inputs
@@ -76,7 +77,8 @@ public struct DeviceCapabilities: Equatable, Sendable {
 
     public init(profileID: String, modes: [ProtocolModeCapability]) throws {
         try requireID(profileID, field: "profileID")
-        guard Set(modes.map(\.id)).count == modes.count else { throw DeviceContractError.duplicateIdentifier("mode.id") }
+        guard Set(modes.map(\.id)).count == modes.count
+        else { throw DeviceContractError.duplicateIdentifier("mode.id") }
         self.profileID = profileID
         self.modes = modes
     }

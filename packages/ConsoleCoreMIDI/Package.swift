@@ -5,7 +5,7 @@ let package = Package(
     name: "ConsoleCoreMIDI",
     platforms: [.macOS(.v14)],
     products: [
-        .library(name: "ConsoleCoreMIDI", targets: ["ConsoleCoreMIDI"]),
+        .library(name: "ConsoleCoreMIDI", targets: ["ConsoleCoreMIDI"])
     ],
     targets: [
         .target(
@@ -15,7 +15,7 @@ let package = Package(
         .testTarget(
             name: "ConsoleCoreMIDITests",
             dependencies: ["ConsoleCoreMIDI"]
-        ),
+        )
     ],
     swiftLanguageModes: [.v6]
 )

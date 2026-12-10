@@ -13,15 +13,18 @@ struct SchedulerJSONGuard: Sendable {
         guardValue.whitespace()
         guard guardValue.index == guardValue.bytes.count else { throw SchedulerCandidateError.invalid("trailing JSON") }
     }
+
     private var current: UInt8? { index < bytes.count ? bytes[index] : nil }
     private mutating func whitespace() {
         while let byte = current, [9, 10, 13, 32].contains(byte) { index += 1 }
     }
+
     private mutating func take(_ expected: UInt8) throws {
         whitespace()
         guard current == expected else { throw SchedulerCandidateError.invalid("JSON punctuation") }
         index += 1
     }
+
     private mutating func string() throws -> String {
         whitespace()
         guard current == 34 else { throw SchedulerCandidateError.invalid("JSON string") }
@@ -29,7 +32,7 @@ struct SchedulerJSONGuard: Sendable {
         while let byte = current {
             index += 1
             if byte == 34 {
-                return try JSONDecoder().decode(String.self, from: Data(bytes[start..<index]))
+                return try JSONDecoder().decode(String.self, from: Data(bytes[start ..< index]))
             }
             if byte == 92 {
                 guard current != nil else { throw SchedulerCandidateError.invalid("JSON escape") }
@@ -38,6 +41,7 @@ struct SchedulerJSONGuard: Sendable {
         }
         throw SchedulerCandidateError.invalid("unterminated string")
     }
+
     private mutating func value(depth: Int) throws {
         guard depth <= 128 else { throw SchedulerCandidateError.invalid("JSON depth") }
         whitespace()

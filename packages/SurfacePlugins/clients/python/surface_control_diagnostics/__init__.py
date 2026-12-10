@@ -1,4 +1,5 @@
 """Bounded, read-only software diagnostics. No device qualification or business interpretation."""
+
 from __future__ import annotations
 
 import copy
@@ -6,26 +7,97 @@ import json
 import re
 import time
 
-from surface_control import Client, EventCursor, SurfaceError, __version__, admits, cursor, decode, finite
 from surface_conformance import safe_error
+from surface_control import Client, EventCursor, SurfaceError, __version__, admits, cursor, decode, finite
 
 ARTIFACT = "surface-control-diagnostic-capture"
 QUALIFICATION = "software-diagnostic-only"
 READ_TOOLS = frozenset(("surface_control_discover", "surface_control_snapshot", "surface_control_events"))
 MAX_CAPTURE_BYTES = 16 * 1024 * 1024
-DEFAULT_LIMITS = {"duration_s": 10.0, "interval_s": 0.1, "max_polls": 100, "max_events": 1024,
-                  "max_bytes": 8 * 1024 * 1024, "max_age_s": 2.0}
-ENVELOPE = {"schema_version", "artifact", "qualification", "sdk_version", "requested", "limits", "discovery", "snapshot", "pages", "clock_origin_s", "elapsed_s", "end"}
+DEFAULT_LIMITS = {
+    "duration_s": 10.0,
+    "interval_s": 0.1,
+    "max_polls": 100,
+    "max_events": 1024,
+    "max_bytes": 8 * 1024 * 1024,
+    "max_age_s": 2.0,
+}
+ENVELOPE = {
+    "schema_version",
+    "artifact",
+    "qualification",
+    "sdk_version",
+    "requested",
+    "limits",
+    "discovery",
+    "snapshot",
+    "pages",
+    "clock_origin_s",
+    "elapsed_s",
+    "end",
+}
 
-ERROR_CODES = frozenset(("credential_reflection", "untrusted_error", "unsupported_contract", "unsupported_profile", "unsupported_control",
-    "invalid_argument", "invalid_profile", "invalid_identity", "invalid_response", "invalid_snapshot", "invalid_events", "invalid_event",
-    "invalid_link", "invalid_input_sequence", "invalid_sequence", "invalid_writer", "invalid_write_limits", "invalid_time", "time_rollback",
-    "instance_mismatch", "stale_epoch", "stale_mapping", "stale_sequence", "context_changed", "session_changed", "provider_mismatch",
-    "event_gap", "sequence_rollback", "transport_unknown", "rpc_error", "initialization_failed", "redirect_refused", "invalid_clock",
-    "input_stale", "link_disconnected", "permission_denied", "byte_limit", "not_initialized", "tool_error",
-    "invalid_value", "unsupported_encoding", "unsupported_feedback", "invalid_result", "sequence_exhausted",
-    "unsupported_hold", "hold_expired", "hold_expiry_pending", "stale_input_sequence", "invalid_capture", "invalid_limits", "readonly_client_required", "invalid_profile_pin", "invalid_required_controls",
-    "invalid_source_allowlist", "invalid_output_path", "invalid_arguments"))
+ERROR_CODES = frozenset(
+    (
+        "credential_reflection",
+        "untrusted_error",
+        "unsupported_contract",
+        "unsupported_profile",
+        "unsupported_control",
+        "invalid_argument",
+        "invalid_profile",
+        "invalid_identity",
+        "invalid_response",
+        "invalid_snapshot",
+        "invalid_events",
+        "invalid_event",
+        "invalid_link",
+        "invalid_input_sequence",
+        "invalid_sequence",
+        "invalid_writer",
+        "invalid_write_limits",
+        "invalid_time",
+        "time_rollback",
+        "instance_mismatch",
+        "stale_epoch",
+        "stale_mapping",
+        "stale_sequence",
+        "context_changed",
+        "session_changed",
+        "provider_mismatch",
+        "event_gap",
+        "sequence_rollback",
+        "transport_unknown",
+        "rpc_error",
+        "initialization_failed",
+        "redirect_refused",
+        "invalid_clock",
+        "input_stale",
+        "link_disconnected",
+        "permission_denied",
+        "byte_limit",
+        "not_initialized",
+        "tool_error",
+        "invalid_value",
+        "unsupported_encoding",
+        "unsupported_feedback",
+        "invalid_result",
+        "sequence_exhausted",
+        "unsupported_hold",
+        "hold_expired",
+        "hold_expiry_pending",
+        "stale_input_sequence",
+        "invalid_capture",
+        "invalid_limits",
+        "readonly_client_required",
+        "invalid_profile_pin",
+        "invalid_required_controls",
+        "invalid_source_allowlist",
+        "invalid_output_path",
+        "invalid_arguments",
+    )
+)
+
 
 def safe_code(error, token=None):
     code = safe_error(error, token)
@@ -57,12 +129,49 @@ def reject_reflection(value, token):
 
 def reject_extra_fields(name, value):
     """Capture only contract data, never unknown transport/debug fields or headers."""
-    discovery = {"schema_version", "contract_version", "source", "expected", "profile", "latest_sequence", "latest_input_sequence", "write_limits"}
+    discovery = {
+        "schema_version",
+        "contract_version",
+        "source",
+        "expected",
+        "profile",
+        "latest_sequence",
+        "latest_input_sequence",
+        "write_limits",
+    }
     profile = {"id", "version", "controls", "capabilities"}
-    control = {"id", "input_kind", "encoding", "range", "feedback_range", "feedback_kinds", "mapping", "hold", "accepts_input"}
-    event = {"expected", "sequence", "input_sequence", "writer_id", "time", "source", "origin", "kind", "control_id", "encoding", "value", "disposition", "mapped_value", "reason", "hold_deadline"}
+    control = {
+        "id",
+        "input_kind",
+        "encoding",
+        "range",
+        "feedback_range",
+        "feedback_kinds",
+        "mapping",
+        "hold",
+        "accepts_input",
+    }
+    event = {
+        "expected",
+        "sequence",
+        "input_sequence",
+        "writer_id",
+        "time",
+        "source",
+        "origin",
+        "kind",
+        "control_id",
+        "encoding",
+        "value",
+        "disposition",
+        "mapped_value",
+        "reason",
+        "hold_deadline",
+    }
+
     def fields(row, allowed):
         check(isinstance(row, dict) and set(row) <= allowed, "invalid_response")
+
     def discovered(row):
         fields(row, discovery)
         fields(row.get("profile"), profile)
@@ -70,13 +179,28 @@ def reject_extra_fields(name, value):
         check(isinstance(controls, list), "invalid_response")
         for item in controls:
             fields(item, control)
+
     if name == "surface_control_discover":
         discovered(value)
     elif name == "surface_control_snapshot":
-        fields(value, {"discovery", "server_time", "latest_sequence", "latest_input_sequence", "inputs", "feedback", "holds", "link"})
+        fields(
+            value,
+            {
+                "discovery",
+                "server_time",
+                "latest_sequence",
+                "latest_input_sequence",
+                "inputs",
+                "feedback",
+                "holds",
+                "link",
+            },
+        )
         discovered(value.get("discovery"))
     else:
-        fields(value, {"server_time", "expected", "latest_sequence", "latest_input_sequence", "events", "holds", "link"})
+        fields(
+            value, {"server_time", "expected", "latest_sequence", "latest_input_sequence", "events", "holds", "link"}
+        )
         check(isinstance(value.get("events"), list), "invalid_response")
         for item in value["events"]:
             fields(item, event)
@@ -84,6 +208,7 @@ def reject_extra_fields(name, value):
 
 class ReadOnlyClient(Client):
     """SDK transport fenced to three reads, even on failure paths. Never issues mutation probes."""
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.last_page = None
@@ -111,8 +236,9 @@ def validate_limits(limits):
 def validate_observations(client, snapshot):
     """Only validate recorded values; missing controls remain unknown."""
     d = snapshot["discovery"]
-    check(d.get("profile") == client.profile and d.get("contract_version") == client.contract_version,
-          "context_changed")
+    check(
+        d.get("profile") == client.profile and d.get("contract_version") == client.contract_version, "context_changed"
+    )
     check(d.get("latest_sequence") == snapshot.get("latest_sequence"), "invalid_snapshot")
     for ident, value in snapshot["inputs"].items():
         check(admits(client.control(ident), value), "invalid_snapshot")
@@ -168,14 +294,26 @@ def _end(document, trigger, reason, elapsed, event_count, polls):
             last_sequence = events[-1]["sequence"] if events else last["latest_sequence"]
             pending = cursor(last_sequence) < cursor(last["latest_sequence"])
     if reason is None:
-        reason = "unknown_inputs" if unknown else ("pending_events" if pending else ("no_poll_evidence" if polls == 0 else "bounded_complete"))
+        reason = (
+            "unknown_inputs"
+            if unknown
+            else ("pending_events" if pending else ("no_poll_evidence" if polls == 0 else "bounded_complete"))
+        )
     document["elapsed_s"] = elapsed
-    document["end"] = {"trigger": trigger, "reason": reason, "exit_code": 0 if reason == "bounded_complete" else 1,
-                       "event_count": event_count, "poll_count": polls, "unknown_controls": unknown,
-                       "pending_events": pending}
+    document["end"] = {
+        "trigger": trigger,
+        "reason": reason,
+        "exit_code": 0 if reason == "bounded_complete" else 1,
+        "event_count": event_count,
+        "poll_count": polls,
+        "unknown_controls": unknown,
+        "pending_events": pending,
+    }
 
 
-def capture(client, profile_id, profile_version, *, required_controls=None, limits=None, clock=time.monotonic, sleep=time.sleep):
+def capture(
+    client, profile_id, profile_version, *, required_controls=None, limits=None, clock=time.monotonic, sleep=time.sleep
+):
     """Collect one pinned generation. Unknown controls yield exit 1 at the bound, not default values.
 
     Only successful validated data or a final SDK-rejected page is retained. Errors without a page
@@ -184,16 +322,40 @@ def capture(client, profile_id, profile_version, *, required_controls=None, limi
     check(isinstance(client, ReadOnlyClient), "readonly_client_required")
     limits = {**DEFAULT_LIMITS, **(limits or {})}
     validate_limits(limits)
-    check(isinstance(profile_id, str) and profile_id and isinstance(profile_version, str) and profile_version, "invalid_profile_pin")
-    check(required_controls is None or isinstance(required_controls, (list, tuple)) and required_controls
-          and all(isinstance(item, str) and item for item in required_controls)
-          and len(set(required_controls)) == len(required_controls), "invalid_required_controls")
+    check(
+        isinstance(profile_id, str) and profile_id and isinstance(profile_version, str) and profile_version,
+        "invalid_profile_pin",
+    )
+    check(
+        required_controls is None
+        or isinstance(required_controls, (list, tuple))
+        and required_controls
+        and all(isinstance(item, str) and item for item in required_controls)
+        and len(set(required_controls)) == len(required_controls),
+        "invalid_required_controls",
+    )
     source = "hardware" if tuple(client.accepted_sources) == ("hardware",) else "simulation"
     check(tuple(client.accepted_sources) in (("hardware",), ("simulation",)), "invalid_source_allowlist")
-    document = {"schema_version": 1, "artifact": ARTIFACT, "qualification": QUALIFICATION, "sdk_version": __version__,
-                "requested": {"source": source, "instance_id": client.instance_id, "profile_id": profile_id,
-                              "profile_version": profile_version, "required_controls": list(required_controls) if required_controls else None},
-                "limits": limits, "discovery": None, "snapshot": None, "pages": [], "clock_origin_s": 0.0, "elapsed_s": 0.0, "end": None}
+    document = {
+        "schema_version": 1,
+        "artifact": ARTIFACT,
+        "qualification": QUALIFICATION,
+        "sdk_version": __version__,
+        "requested": {
+            "source": source,
+            "instance_id": client.instance_id,
+            "profile_id": profile_id,
+            "profile_version": profile_version,
+            "required_controls": list(required_controls) if required_controls else None,
+        },
+        "limits": limits,
+        "discovery": None,
+        "snapshot": None,
+        "pages": [],
+        "clock_origin_s": 0.0,
+        "elapsed_s": 0.0,
+        "end": None,
+    }
     reject_reflection(document, client.token)
     start = clock()
     check(finite(start), "invalid_clock")
@@ -245,10 +407,12 @@ def capture(client, profile_id, profile_version, *, required_controls=None, limi
             client.timeout = min(client.timeout, max(0.001, limits["duration_s"] - elapsed()))
             client.last_page = None
             ticks = []
+
             def record_clock():
                 value = clock()
                 ticks.append(value)
                 return value
+
             tracker.clock = record_clock
             try:
                 entries = tracker.poll()
@@ -261,8 +425,13 @@ def capture(client, profile_id, profile_version, *, required_controls=None, limi
                 if client.last_page is None:
                     raise
             check(len(ticks) == 2, "invalid_clock")
-            record = {"started_s": ticks[0], "received_s": ticks[1], "page": client.last_page,
-                      "result": "error" if page_error else "ok", "error_code": page_error}
+            record = {
+                "started_s": ticks[0],
+                "received_s": ticks[1],
+                "page": client.last_page,
+                "result": "error" if page_error else "ok",
+                "error_code": page_error,
+            }
             candidate = {**document, "pages": document["pages"] + [record]}
             budget(candidate)
             document = candidate
@@ -285,6 +454,7 @@ def capture(client, profile_id, profile_version, *, required_controls=None, limi
 
 class _ReplayClient(Client):
     """In-memory SDK adapter; construction and all reads are offline."""
+
     def call(self, name, arguments=None):
         check(name in READ_TOOLS)
         if name == "surface_control_discover":
@@ -302,12 +472,18 @@ def _verify(document):
     No offline check establishes authenticity, unrecorded actions or physical device qualification.
     """
     check(isinstance(document, dict))
-    rehearsal = "session.owned_virtual_rehearsal" in ((document.get("discovery") or {}).get("profile") or {}).get("capabilities", [])
+    rehearsal = "session.owned_virtual_rehearsal" in ((document.get("discovery") or {}).get("profile") or {}).get(
+        "capabilities", []
+    )
     check(set(document) == ENVELOPE | ({"rehearsal"} if rehearsal else set()))
     if rehearsal:
         marker = document["rehearsal"]
-        check(isinstance(marker, dict) and set(marker) == {"owned_virtual_rehearsal", "physical_evidence"}
-              and marker["owned_virtual_rehearsal"] is True and marker["physical_evidence"] is False)
+        check(
+            isinstance(marker, dict)
+            and set(marker) == {"owned_virtual_rehearsal", "physical_evidence"}
+            and marker["owned_virtual_rehearsal"] is True
+            and marker["physical_evidence"] is False
+        )
     check(type(document["schema_version"]) is int and document["schema_version"] == 1)
     check(document["artifact"] == ARTIFACT and document["qualification"] == QUALIFICATION)
     check(document["sdk_version"] in ("1.4.0", "1.5.0"))
@@ -318,15 +494,33 @@ def _verify(document):
     limits = document["limits"]
     check(len(encoded(document)) <= limits["max_bytes"])
     requested = document["requested"]
-    check(isinstance(requested, dict) and set(requested) == {"source", "instance_id", "profile_id", "profile_version", "required_controls"})
+    check(
+        isinstance(requested, dict)
+        and set(requested) == {"source", "instance_id", "profile_id", "profile_version", "required_controls"}
+    )
     check(requested["source"] in ("simulation", "hardware"))
-    check(all(isinstance(requested[key], str) and requested[key] for key in ("instance_id", "profile_id", "profile_version")))
+    check(
+        all(
+            isinstance(requested[key], str) and requested[key]
+            for key in ("instance_id", "profile_id", "profile_version")
+        )
+    )
     required = requested["required_controls"]
-    check(required is None or isinstance(required, list) and required and all(isinstance(item, str) and item for item in required) and len(set(required)) == len(required))
+    check(
+        required is None
+        or isinstance(required, list)
+        and required
+        and all(isinstance(item, str) and item for item in required)
+        and len(set(required)) == len(required)
+    )
     pages, end = document["pages"], document["end"]
     check(isinstance(pages, list) and len(pages) <= limits["max_polls"])
     check(finite(document["elapsed_s"]) and document["elapsed_s"] >= 0 and finite(document["clock_origin_s"]))
-    check(isinstance(end, dict) and set(end) == {"trigger", "reason", "exit_code", "event_count", "poll_count", "unknown_controls", "pending_events"})
+    check(
+        isinstance(end, dict)
+        and set(end)
+        == {"trigger", "reason", "exit_code", "event_count", "poll_count", "unknown_controls", "pending_events"}
+    )
     check(end["trigger"] in ("setup", "error", "duration_limit", "poll_limit", "event_limit"))
     check(isinstance(end["reason"], str) and re.fullmatch(r"[a-z][a-z0-9_]{0,63}", end["reason"]) is not None)
     check(type(end["exit_code"]) is int and end["exit_code"] in (0, 1))
@@ -334,7 +528,12 @@ def _verify(document):
     check(type(end["event_count"]) is int and 0 <= end["event_count"] <= limits["max_events"])
     check(type(end["poll_count"]) is int and end["poll_count"] == len(pages))
     checked, unavailable = ["bounded_capture_structure"], []
-    client = _ReplayClient("http://127.0.0.1:1024/mcp", "offline-placeholder", requested["instance_id"], accepted_sources=(requested["source"],))
+    client = _ReplayClient(
+        "http://127.0.0.1:1024/mcp",
+        "offline-placeholder",
+        requested["instance_id"],
+        accepted_sources=(requested["source"],),
+    )
     client.document, client.page = document, None
     if document["discovery"] is not None:
         reject_extra_fields("surface_control_discover", document["discovery"])
@@ -356,7 +555,9 @@ def _verify(document):
         client.snapshot()
         validate_observations(client, document["snapshot"])
         checked.append("snapshot_values_and_unknowns")
-        tracker = EventCursor(client, clock=lambda: now[0], max_age=limits["max_age_s"], limit=min(128, limits["max_events"]))
+        tracker = EventCursor(
+            client, clock=lambda: now[0], max_age=limits["max_age_s"], limit=min(128, limits["max_events"])
+        )
         try:
             tracker.bootstrap(document["snapshot"])
         except SurfaceError as error:
@@ -374,9 +575,12 @@ def _verify(document):
     page_error = None
     for index, record in enumerate(pages):
         check(isinstance(record, dict) and set(record) == {"started_s", "received_s", "page", "result", "error_code"})
-        check(finite(record["started_s"]) and finite(record["received_s"])
-              and last_received <= record["started_s"] <= record["received_s"]
-              and record["received_s"] - document["clock_origin_s"] <= document["elapsed_s"])
+        check(
+            finite(record["started_s"])
+            and finite(record["received_s"])
+            and last_received <= record["started_s"] <= record["received_s"]
+            and record["received_s"] - document["clock_origin_s"] <= document["elapsed_s"]
+        )
         check(record["result"] in ("ok", "error") and isinstance(record["page"], dict))
         check(tracker is not None and snapshot_error is None and page_error is None)
         tracker.limit = min(128, limits["max_events"] - event_count)
@@ -391,8 +595,13 @@ def _verify(document):
             check(all(tracker.fresh(entry, now=record["received_s"]) for entry in entries), "input_stale")
         except SurfaceError as error:
             page_error = safe_code(error)
-            check(record["result"] == "error" and record["error_code"] == page_error
-                  and index == len(pages) - 1 and end["trigger"] == "error" and end["reason"] == page_error)
+            check(
+                record["result"] == "error"
+                and record["error_code"] == page_error
+                and index == len(pages) - 1
+                and end["trigger"] == "error"
+                and end["reason"] == page_error
+            )
         else:
             check(record["result"] == "ok" and record["error_code"] is None)
             event_count += len(entries)
@@ -412,7 +621,10 @@ def _verify(document):
     check(unknown_controls(document) == end["unknown_controls"])
     rebuilt = copy.deepcopy(document)
     if end["trigger"] == "error":
-        check((end["reason"] in ERROR_CODES or re.fullmatch(r"http_[1-5][0-9]{2}", end["reason"])) and end["exit_code"] == 1)
+        check(
+            (end["reason"] in ERROR_CODES or re.fullmatch(r"http_[1-5][0-9]{2}", end["reason"]))
+            and end["exit_code"] == 1
+        )
         if page_error is None and snapshot_error is None:
             unavailable.append("terminal_error_without_response_evidence")
     else:
@@ -425,18 +637,37 @@ def _verify(document):
             check(document["elapsed_s"] >= limits["duration_s"])
         else:
             check(False)
-    _end(rebuilt, end["trigger"], end["reason"] if end["trigger"] == "error" else None, document["elapsed_s"], event_count, len(pages))
+    _end(
+        rebuilt,
+        end["trigger"],
+        end["reason"] if end["trigger"] == "error" else None,
+        document["elapsed_s"],
+        event_count,
+        len(pages),
+    )
     check(rebuilt["end"] == end)
-    result = {"schema_version": 1, "qualification": QUALIFICATION, "capture_integrity": "verified_recorded_invariants",
-            "diagnostic_status": "bounded_complete" if end["exit_code"] == 0 else "incomplete_or_failed",
-            "exit_code": end["exit_code"], "termination": end["reason"], "checked": checked,
-            "unavailable": unavailable, "event_count": event_count, "page_count": len(pages),
-            "validated_page_count": good_pages, "rejected_page_count": len(pages) - good_pages,
-            "unknown_control_count": len(end["unknown_controls"]) if end["unknown_controls"] is not None else None,
-            "required_control_scope": "explicit_subset" if required is not None else "all_profile_controls",
-            "required_control_count": len(required) if required is not None else (len(client.profile["controls"]) if client.profile else None),
-            "source": document["discovery"]["source"] if document["discovery"] is not None else None,
-            "authenticity_verified": False, "physical_qualification": False}
+    result = {
+        "schema_version": 1,
+        "qualification": QUALIFICATION,
+        "capture_integrity": "verified_recorded_invariants",
+        "diagnostic_status": "bounded_complete" if end["exit_code"] == 0 else "incomplete_or_failed",
+        "exit_code": end["exit_code"],
+        "termination": end["reason"],
+        "checked": checked,
+        "unavailable": unavailable,
+        "event_count": event_count,
+        "page_count": len(pages),
+        "validated_page_count": good_pages,
+        "rejected_page_count": len(pages) - good_pages,
+        "unknown_control_count": len(end["unknown_controls"]) if end["unknown_controls"] is not None else None,
+        "required_control_scope": "explicit_subset" if required is not None else "all_profile_controls",
+        "required_control_count": len(required)
+        if required is not None
+        else (len(client.profile["controls"]) if client.profile else None),
+        "source": document["discovery"]["source"] if document["discovery"] is not None else None,
+        "authenticity_verified": False,
+        "physical_qualification": False,
+    }
     if rehearsal:
         result["rehearsal"] = {"owned_virtual_rehearsal": True, "physical_evidence": False}
     return result

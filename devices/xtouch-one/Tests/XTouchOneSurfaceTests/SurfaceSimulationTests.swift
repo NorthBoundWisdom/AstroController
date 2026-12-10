@@ -10,7 +10,8 @@ struct SurfaceSimulationTests {
         let expected = surface.controls.expected
         let input = ControlInput(
             expected: expected, expectedSequence: "0", controlID: "encoder.turn",
-            encoding: "scalar", value: .number(94))
+            encoding: "scalar", value: .number(94)
+        )
         let event = try surface.input(input, at: 1)
         #expect(event.source.rawValue == "simulation" && event.mapped_value?.finiteNumber == 94)
         #expect(surface.console.encoderTicks == 94)
@@ -27,7 +28,8 @@ struct SurfaceSimulationTests {
         let old = surface.controls.expected
         let press = ControlInput(
             expected: old, expectedSequence: "0", controlID: "fader.touch",
-            encoding: "boolean", value: .bool(true), holdSeconds: 0.5)
+            encoding: "boolean", value: .bool(true), holdSeconds: 0.5
+        )
         _ = try surface.input(press, at: 1)
         #expect(surface.console.faderTouched == true)
         try surface.expireHolds(at: 1.5)

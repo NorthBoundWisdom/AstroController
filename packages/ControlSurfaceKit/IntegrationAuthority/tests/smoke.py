@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Prototype only: exercise actual production authority, not shared scenarios."""
+
 import argparse
 import json
-from pathlib import Path
 import subprocess
 import time
+from pathlib import Path
 
 
 def main():
@@ -16,13 +17,17 @@ def main():
     frames = []
 
     def add(op, arguments=None, instance="primary"):
-        frames.append(dict(version=1, id=len(frames) + 1, op=op, instance=instance,
-                           at=len(frames) / 10, arguments=arguments or {}))
+        frames.append(
+            dict(
+                version=1, id=len(frames) + 1, op=op, instance=instance, at=len(frames) / 10, arguments=arguments or {}
+            )
+        )
         return len(frames) - 1
 
     def permissions(write=True, history=True):
-        return dict(allows_write=write, allows_display=True,
-                    identities=["local", "remote"] + (["history"] if history else []))
+        return dict(
+            allows_write=write, allows_display=True, identities=["local", "remote"] + (["history"] if history else [])
+        )
 
     created = add("create", {"definitions": [dict(id="p1", minimum=0, maximum=127, initial=0)]})
     add("permissions", permissions())
@@ -69,25 +74,38 @@ def main():
             snapshot = response["snapshot"]
             assert snapshot["source"] == "mock" and snapshot["assignment_count"] == 0
             assert snapshot["input_epoch"] == request["instance"] + ".authority.epoch"
-            assert all(snapshot[key] == 0 for key in ("hardware_send_attempts", "monitor_output_calls", "forbidden_callbacks"))
+            assert all(
+                snapshot[key] == 0 for key in ("hardware_send_attempts", "monitor_output_calls", "forbidden_callbacks")
+            )
+
     def value(index):
         return responses[index]["snapshot"]["values"]["p1"]
+
     assert value(created) == 0
     assert value(written) == 100 and responses[written]["snapshot"]["can_undo"]
     assert responses[denied]["ok"] is False and responses[denied]["error"]["code"] == "denied" and value(denied) == 100
-    assert responses[undo_denied]["ok"] is False and responses[undo_denied]["error"]["code"] == "denied" and value(undo_denied) == 100
+    assert (
+        responses[undo_denied]["ok"] is False
+        and responses[undo_denied]["error"]["code"] == "denied"
+        and value(undo_denied) == 100
+    )
     assert responses[undo_denied]["snapshot"]["can_undo"]
     assert value(undone) == 0 and responses[undone]["snapshot"]["can_redo"]
     assert value(redone) == 100
-    assert responses[rejected]["ok"] is False and responses[rejected]["error"] == dict(code="authority_rejected", reason="authority_denied")
+    assert responses[rejected]["ok"] is False and responses[rejected]["error"] == dict(
+        code="authority_rejected", reason="authority_denied"
+    )
     assert value(rejected) == value(corrected) == 10
     assert value(accepted_again) == 20 and value(secondary) == 9 and value(isolated) == 20
     assert responses[forbidden]["ok"] is False and responses[forbidden]["error"]["code"] == "invalid_frame"
     assert responses[malformed]["ok"] is False and value(malformed) == value(unchanged) == 20
     assert responses[destroyed]["snapshot"] is None
     assert responses[absent]["ok"] is False and responses[absent]["snapshot"] is None
-    assert responses[finished]["result"] == dict(commands=len(frames), live_instances=0,
-                                                no_io=dict(hardware_send_attempts=0, monitor_output_calls=0, forbidden_callbacks=0))
+    assert responses[finished]["result"] == dict(
+        commands=len(frames),
+        live_instances=0,
+        no_io=dict(hardware_send_attempts=0, monitor_output_calls=0, forbidden_callbacks=0),
+    )
 
     negative_results = []
     for name, payload, expected in [
@@ -101,11 +119,25 @@ def main():
         output = [json.loads(line) for line in negative.stdout.splitlines()]
         assert negative.returncode != 0 and output[-1]["fatal"] and output[-1]["error"]["field"] == expected
         negative_results.append(dict(name=name, exit_code=negative.returncode, expected_error=expected))
-    summary = dict(prototype_smoke="pass", command_frames=len(frames), negative_controls=negative_results,
-                   actual_authority_checks=["create", "write", "permission_denied", "undo_revoked", "real_undo_redo",
-                                            "external_rejection_actual10", "same_value_owner", "instance_isolation",
-                                            "destroy_no_resurrection", "zero_device_io"],
-                   shared_scenarios_executed=0, elapsed_seconds=elapsed)
+    summary = dict(
+        prototype_smoke="pass",
+        command_frames=len(frames),
+        negative_controls=negative_results,
+        actual_authority_checks=[
+            "create",
+            "write",
+            "permission_denied",
+            "undo_revoked",
+            "real_undo_redo",
+            "external_rejection_actual10",
+            "same_value_owner",
+            "instance_isolation",
+            "destroy_no_resurrection",
+            "zero_device_io",
+        ],
+        shared_scenarios_executed=0,
+        elapsed_seconds=elapsed,
+    )
     (args.evidence / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary, sort_keys=True))
 

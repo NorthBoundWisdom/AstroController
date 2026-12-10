@@ -1,7 +1,9 @@
 """Loopback E2E checks using TEST DOUBLE ONLY; no physical device or qualification evidence."""
+
 import sys
 import unittest
 from pathlib import Path
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from surface_control import Client, EventCursor, SurfaceError
 from surface_control_testing import TestOnlyHardwareHost
@@ -31,9 +33,24 @@ class TestDoubleE2ETests(unittest.TestCase):
             self.assertEqual(client.feedback("button", "indicator", "blink")["origin"], "remote")
             self.assertEqual(client.snapshot()["inputs"]["axis"], 12)
             for name, args, code in [
-                ("input", {"expected": client.expected, "expected_sequence": client.latest_sequence, "control_id": "axis", "encoding": "scalar", "value": 0}, "permission_denied"),
+                (
+                    "input",
+                    {
+                        "expected": client.expected,
+                        "expected_sequence": client.latest_sequence,
+                        "control_id": "axis",
+                        "encoding": "scalar",
+                        "value": 0,
+                    },
+                    "permission_denied",
+                ),
                 ("renew", {"expected": client.expected, "control_id": "button", "hold_s": 1}, "unsupported_hold"),
-                ("reset", {"expected": client.expected, "expected_sequence": client.latest_sequence}, "unsupported_tool")]:
+                (
+                    "reset",
+                    {"expected": client.expected, "expected_sequence": client.latest_sequence},
+                    "unsupported_tool",
+                ),
+            ]:
                 before = host.sequence
                 with self.assertRaises(SurfaceError) as error:
                     client.call("surface_control_" + name, args)
@@ -73,7 +90,12 @@ class TestDoubleE2ETests(unittest.TestCase):
             client = self.client(host, accepted_sources=("hardware",))
             client.feedback("axis", "value", 127)
             before = client.snapshot()
-            args = {"instance_id": host.instance_id, "epoch": client.expected["epoch"], "after_sequence": "0", "limit": 128}
+            args = {
+                "instance_id": host.instance_id,
+                "epoch": client.expected["epoch"],
+                "after_sequence": "0",
+                "limit": 128,
+            }
             before_events = client.call("surface_control_events", args)
             host.reject_next_feedback()
             with self.assertRaises(SurfaceError) as error:

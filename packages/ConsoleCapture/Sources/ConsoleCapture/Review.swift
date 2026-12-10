@@ -97,7 +97,7 @@ public struct ConsoleCaptureReview<Spec: ConsoleCaptureDeviceSpec>: Equatable, S
             "capture: \(header.source), mode \(header.mode), channel \(header.channel)",
             "input: \(header.inputName ?? "unnamed") [\(header.inputID ?? "no id")], firmware \(header.firmware ?? "not recorded")",
             "messages: \(inputMessageCount) in, \(outputMessageCount) out, \(motorTargetsSent) motor targets sent, \(unframedByteCount) unframed bytes",
-            "coverage: \(coverage.required.count - coverage.missing.count)/\(coverage.required.count) documented inputs",
+            "coverage: \(coverage.required.count - coverage.missing.count)/\(coverage.required.count) documented inputs"
         ]
         if !coverage.missing.isEmpty { lines.append("missing: " + coverage.missing.joined(separator: ", ")) }
         if !coverage.otherChannels.isEmpty {
@@ -110,7 +110,8 @@ public struct ConsoleCaptureReview<Spec: ConsoleCaptureDeviceSpec>: Equatable, S
         for generation in generations {
             lines.append(
                 "generation \(generation.generation): \(generation.inputMessageCount) inputs from \(generation.firstAt) to \(generation.lastAt)"
-                    + (generation.sawConnected ? ", connection event recorded" : ""))
+                    + (generation.sawConnected ? ", connection event recorded" : "")
+            )
             if let connected = generation.connectedAt, let first = generation.firstInputAt {
                 lines.append("  first input \(first - connected) s after connection")
             }

@@ -17,7 +17,8 @@ public struct XTouchOneCaptureReplay: Sendable {
         let profile = try capture.header.profile()
         console = try XTouchOneConsole(
             link: .mock, profile: profile, displayRate: .unlimited, outputPolicy: .observe,
-            mechanismPolicy: .disabled, demoLinks: false, workspace: workspace)
+            mechanismPolicy: .disabled, demoLinks: false, workspace: workspace
+        )
         let review = try XTouchOneCaptureReview(capture)
         guard review.problems.isEmpty else {
             throw XTouchOneCaptureError.invalidHeader("cannot replay a damaged timeline")

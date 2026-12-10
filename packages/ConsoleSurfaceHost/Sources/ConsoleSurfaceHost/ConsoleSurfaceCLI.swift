@@ -53,7 +53,8 @@ public struct ConsoleSurfaceParsedArgs: Equatable, Sendable {
         if arguments == ["--help"] {
             return Self(
                 showHelp: true, mode: defaultMode, channel: defaultChannel, configurationPath: nil,
-                writes: false, admin: false, inputID: nil, outputID: nil, modules: [])
+                writes: false, admin: false, inputID: nil, outputID: nil, modules: []
+            )
         }
         var mode = defaultMode
         var channel = defaultChannel
@@ -101,12 +102,13 @@ public struct ConsoleSurfaceParsedArgs: Equatable, Sendable {
                 throw ControlContractError("invalid_argument")
             }
             #if !canImport(CoreMIDI)
-            throw ControlContractError("hardware_requires_macos")
+                throw ControlContractError("hardware_requires_macos")
             #endif
         }
         return Self(
             showHelp: false, mode: mode, channel: channel, configurationPath: configurationPath,
-            writes: writes, admin: admin, inputID: inputID, outputID: outputID, modules: modules)
+            writes: writes, admin: admin, inputID: inputID, outputID: outputID, modules: modules
+        )
     }
 }
 
@@ -131,7 +133,8 @@ public enum ConsoleSurfaceCLI {
         arguments: [String]
     ) throws {
         let parsed = try ConsoleSurfaceParsedArgs.parse(
-            arguments, defaultMode: Spec.defaultMode, defaultChannel: Spec.defaultChannel)
+            arguments, defaultMode: Spec.defaultMode, defaultChannel: Spec.defaultChannel
+        )
         if parsed.showHelp {
             FileHandle.standardError.write(Data((Spec.usage + "\n").utf8))
             return
@@ -141,7 +144,8 @@ public enum ConsoleSurfaceCLI {
             let file = try FileHandle(forReadingFrom: URL(fileURLWithPath: path))
             defer { try? file.close() }
             configuration = try Spec.decodeConfiguration(
-                file.read(upToCount: ConsoleConfiguration.maximumBytes + 1) ?? Data())
+                file.read(upToCount: ConsoleConfiguration.maximumBytes + 1) ?? Data()
+            )
         } else {
             configuration = Spec.defaultConfiguration
         }
@@ -150,7 +154,8 @@ public enum ConsoleSurfaceCLI {
             instanceID: UUID().uuidString.lowercased(),
             epoch: UUID().uuidString.lowercased(),
             profile: profile,
-            configuration: configuration)
+            configuration: configuration
+        )
         var server = ConsoleMCPStdioServer<Spec.Simulation, Spec.Hardware>(
             simulation: simulation,
             serverName: Spec.programName,
@@ -158,7 +163,8 @@ public enum ConsoleSurfaceCLI {
             deviceDisplayName: Spec.deviceDisplayName,
             writes: parsed.writes,
             admin: parsed.admin,
-            modules: try ConsoleSimulationModules(parsed.modules))
+            modules: try ConsoleSimulationModules(parsed.modules)
+        )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         func handle(_ line: String) throws {
@@ -168,25 +174,27 @@ public enum ConsoleSurfaceCLI {
             try FileHandle.standardOutput.write(contentsOf: bytes)
         }
         #if canImport(CoreMIDI)
-        if let inputID = parsed.inputID {
-            let hardwareSurface = try Spec.makeHardware(
-                instanceID: UUID().uuidString,
-                epoch: UUID().uuidString,
-                profile: profile,
-                outputPolicyWrite: parsed.outputID != nil,
-                hardwareWriterID: "hardware.input",
-                remoteWriterID: "hardware.stdio")
-            let hardware = try ConsoleHardwareSurfaceRuntime(
-                surface: hardwareSurface,
-                matcher: Spec.deviceMatcher,
-                clientName: Spec.programName,
-                inputID: inputID,
-                outputID: parsed.outputID)
-            defer { hardware.stop() }
-            server.hardware = hardware
-            try runConsoleHardwareRequests(handle: handle, failure: { hardware.failure })
-            return
-        }
+            if let inputID = parsed.inputID {
+                let hardwareSurface = try Spec.makeHardware(
+                    instanceID: UUID().uuidString,
+                    epoch: UUID().uuidString,
+                    profile: profile,
+                    outputPolicyWrite: parsed.outputID != nil,
+                    hardwareWriterID: "hardware.input",
+                    remoteWriterID: "hardware.stdio"
+                )
+                let hardware = try ConsoleHardwareSurfaceRuntime(
+                    surface: hardwareSurface,
+                    matcher: Spec.deviceMatcher,
+                    clientName: Spec.programName,
+                    inputID: inputID,
+                    outputID: parsed.outputID
+                )
+                defer { hardware.stop() }
+                server.hardware = hardware
+                try runConsoleHardwareRequests(handle: handle, failure: { hardware.failure })
+                return
+            }
         #endif
         while let line = readLine() { try handle(line) }
     }

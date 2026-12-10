@@ -22,7 +22,8 @@ public struct FaderPortSurfaceSimulation: Sendable {
         let workspace = try FaderPortWorkspace(configuration: configuration)
         console = try FaderPortConsole(
             link: .mock, profile: profile, displayRate: .unlimited,
-            outputPolicy: .write, mechanismPolicy: .disabled, demoLinks: false, workspace: workspace)
+            outputPolicy: .write, mechanismPolicy: .disabled, demoLinks: false, workspace: workspace
+        )
         let base = profile.hardwareControlProfile
         let descriptors = base.controls.map { descriptor in
             let binding = configuration.bindings[descriptor.id]
@@ -36,11 +37,13 @@ public struct FaderPortSurfaceSimulation: Sendable {
                 feedbackKinds: descriptor.feedback_kinds,
                 mapping: parameter.map { ControlMapping(kind: .parameter, id: $0.id.rawValue) },
                 hold: descriptor.id == "fader.touch" ? .init(restValue: .bool(false), maxHoldSeconds: 10) : nil,
-                acceptsInput: acceptsInput)
+                acceptsInput: acceptsInput
+            )
         }
         let publicProfile = ControlProfile(
             id: "faderport.v2.simulation", version: "1.3", controls: descriptors,
-            capabilities: base.capabilities.filter { $0 != "hardware" } + ["simulation", "input.hold"])
+            capabilities: base.capabilities.filter { $0 != "hardware" } + ["simulation", "input.hold"]
+        )
         controls = try SurfaceControlSession(instanceID: instanceID, epoch: epoch, profile: publicProfile)
         var seed: [String: JSONValue] = [:]
         for descriptor in descriptors where descriptor.input_kind != .relative && descriptor.accepts_input == true {
@@ -67,16 +70,18 @@ public struct FaderPortSurfaceSimulation: Sendable {
         let unchanged = controls.isUnchanged(input)
         let mappedBefore = try controls.snapshot(at: time).inputs[input.control_id]
         if !unchanged,
-            descriptor.input_kind == .relative || mappedBefore != SurfaceControlSession.normalized(input.value)
+           descriptor.input_kind == .relative || mappedBefore != SurfaceControlSession.normalized(input.value)
         {
             try next.console.operate(try action(for: input), at: time)
         }
         let mapped = descriptor.mapping.flatMap { next.console.workspace.values[ParameterID(rawValue: $0.id)] }.map(
-            JSONValue.double)
+            JSONValue.double
+        )
         let recorded = try next.controls.recordInput(
             input, disposition: unchanged ? .ignored : .accepted,
             mappedValue: unchanged ? nil : mapped, reason: unchanged ? "no_change" : nil, origin: .remote, at: time,
-            writerID: Self.writer)
+            writerID: Self.writer
+        )
         self = next
         return recorded
     }
@@ -91,7 +96,7 @@ public struct FaderPortSurfaceSimulation: Sendable {
             return .encoder(clockwise: value > 0)
         default:
             if input.control_id.hasPrefix("button."), let address = UInt8(input.control_id.dropFirst(7)),
-                FaderPortButton(rawValue: address) != nil
+               FaderPortButton(rawValue: address) != nil
             {
                 return .button(address, pressed: input.value.boolValue == true)
             }
@@ -102,11 +107,12 @@ public struct FaderPortSurfaceSimulation: Sendable {
     public mutating func feedback(_ feedback: ControlFeedback, at time: Double) throws -> ControlEvent {
         try controls.validateFeedback(feedback, at: time, writerID: Self.writer)
         guard feedback.control_id.hasPrefix("button."),
-            let address = UInt8(feedback.control_id.dropFirst(7)),
-            let button = FaderPortButton(rawValue: address),
-            button.hasLED,
-            let state = ["off": FaderPortButtonLED.off, "on": .on, "blink": .flash][
-                feedback.value.stringValue ?? ""]
+              let address = UInt8(feedback.control_id.dropFirst(7)),
+              let button = FaderPortButton(rawValue: address),
+              button.hasLED,
+              let state = ["off": FaderPortButtonLED.off, "on": .on, "blink": .flash][
+                  feedback.value.stringValue ?? ""
+              ]
         else {
             throw ControlContractError("unsupported_feedback")
         }
@@ -128,6 +134,7 @@ public struct FaderPortSurfaceSimulation: Sendable {
         try controls.validateSequence(sequence)
         guard newEpoch != expected.epoch else { throw ControlContractError("invalid_argument") }
         self = try Self(
-            instanceID: expected.instance_id, epoch: newEpoch, profile: profile, configuration: configuration)
+            instanceID: expected.instance_id, epoch: newEpoch, profile: profile, configuration: configuration
+        )
     }
 }

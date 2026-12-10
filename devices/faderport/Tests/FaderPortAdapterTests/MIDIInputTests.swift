@@ -32,11 +32,23 @@ struct MIDIInputTests {
     @Test func decodesButtonsTouchFootswitchFaderAndEncoder() throws {
         let profile = try FaderPortMIDIProfile(mode: .native, channel: 1)
         for button in FaderPortButton.allCases {
-            let press = try #require(try profile.decodeSimulatedInput([0x90, button.rawValue, 0x7F], generation: 1, at: 1))
+            let press = try #require(try profile.decodeSimulatedInput(
+                [0x90, button.rawValue, 0x7F],
+                generation: 1,
+                at: 1
+            ))
             #expect(press.elementID == button.elementID && press.kind == .press && press.value == .flag(true))
-            let release = try #require(try profile.decodeSimulatedInput([0x90, button.rawValue, 0x00], generation: 1, at: 2))
+            let release = try #require(try profile.decodeSimulatedInput(
+                [0x90, button.rawValue, 0x00],
+                generation: 1,
+                at: 2
+            ))
             #expect(release.elementID == button.elementID && release.kind == .release && release.value == .flag(false))
-            let noteOff = try #require(try profile.decodeSimulatedInput([0x80, button.rawValue, 0x40], generation: 1, at: 3))
+            let noteOff = try #require(try profile.decodeSimulatedInput(
+                [0x80, button.rawValue, 0x40],
+                generation: 1,
+                at: 3
+            ))
             #expect(noteOff.elementID == button.elementID && noteOff.kind == .release && noteOff.value == .flag(false))
         }
 

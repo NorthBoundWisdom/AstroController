@@ -1,10 +1,10 @@
 import copy
 import json
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import check_boundaries as boundary
@@ -28,7 +28,10 @@ CASES = {
     "address_field": ("let controllerNumber = 7", "protocol address field"),
     "midi_model": ("struct MIDIMessage: Sendable {}", "protocol address"),
     "date_call": ("let instant = Date()", "clock/process access"),
-    "computed_clock": ("struct S: Sendable { var now: Double { Date().timeIntervalSince1970 } }", "clock/process access"),
+    "computed_clock": (
+        "struct S: Sendable { var now: Double { Date().timeIntervalSince1970 } }",
+        "clock/process access",
+    ),
     "date_alias": ("typealias ClockSource = Date", "clock/process access"),
     "dispatch_now": ("let instant = DispatchTime . now()", "clock/process access"),
     "process_clock": ("let instant = ProcessInfo.processInfo.systemUptime", "clock/process access"),
@@ -64,7 +67,7 @@ class SourceBoundaryTests(unittest.TestCase):
             p.write_text(source + "\n")
             cls.paths[name] = p
         cls.safe = root / "safe.swift"
-        cls.safe.write_text('''import Foundation
+        cls.safe.write_text("""import Foundation
 // A comment about Date(), MIDI, X-Touch and static var is not code.
 /* Nested /* clock */ comment */
 public struct NeutralValue: Sendable {
@@ -72,7 +75,7 @@ public struct NeutralValue: Sendable {
     public static let initial = 0
     public func changing() -> Int { var local = count; local += 1; return local }
 }
-''')
+""")
         cls.parsed = boundary.parse_files([*cls.paths.values(), cls.safe])
 
     @classmethod
@@ -80,10 +83,15 @@ public struct NeutralValue: Sendable {
         cls.directory.cleanup()
 
     def test_pure_value_and_local_mutation_are_allowed(self):
-        self.assertEqual(boundary.check_source(self.safe.read_text(), self.parsed[str(self.safe)], "SurfaceDeviceContracts", "safe.swift"), [])
+        self.assertEqual(
+            boundary.check_source(
+                self.safe.read_text(), self.parsed[str(self.safe)], "SurfaceDeviceContracts", "safe.swift"
+            ),
+            [],
+        )
 
     def test_comments_do_not_hide_real_code(self):
-        source = '/* Date() */ let real = Date()'
+        source = "/* Date() */ let real = Date()"
         self.assertIn("Date()", boundary.strip_comments(source))
         self.assertNotIn("/*", boundary.strip_comments(source))
 
@@ -96,6 +104,7 @@ def negative_case(name):
         path = self.paths[name]
         errors = boundary.check_source(path.read_text(), self.parsed[str(path)], "SurfaceDeviceContracts", path.name)
         self.assertTrue(any(CASES[name][1] in error for error in errors), errors)
+
     return test
 
 
@@ -106,7 +115,12 @@ for name in CASES:
 class ManifestBoundaryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        result = subprocess.run(["swift", "package", "--package-path", str(boundary.ROOT), "dump-package"], capture_output=True, text=True, check=True)
+        result = subprocess.run(
+            ["swift", "package", "--package-path", str(boundary.ROOT), "dump-package"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
         cls.manifest = json.loads(result.stdout)
 
     def modified(self):
@@ -117,23 +131,31 @@ class ManifestBoundaryTests(unittest.TestCase):
 
     def test_feedback_direct_earlier_edges_are_explicit(self):
         target = next(t for t in self.manifest["targets"] if t["name"] == "SurfaceFeedbackPlanning")
-        self.assertEqual({boundary.dependency_name(d) for d in target["dependencies"]},
-                         {"SurfaceDeviceContracts", "SurfaceBindingContext", "SurfaceConnectionState"})
+        self.assertEqual(
+            {boundary.dependency_name(d) for d in target["dependencies"]},
+            {"SurfaceDeviceContracts", "SurfaceBindingContext", "SurfaceConnectionState"},
+        )
 
     def test_feedback_cannot_omit_its_required_contract_edge(self):
         value = self.modified()
         target = next(t for t in value["targets"] if t["name"] == "SurfaceFeedbackPlanning")
-        target["dependencies"] = [d for d in target["dependencies"] if boundary.dependency_name(d) != "SurfaceDeviceContracts"]
+        target["dependencies"] = [
+            d for d in target["dependencies"] if boundary.dependency_name(d) != "SurfaceDeviceContracts"
+        ]
         self.assertTrue(boundary.check_manifest(value))
 
     def test_binding_cannot_point_forward_to_feedback(self):
         value = self.modified()
-        next(t for t in value["targets"] if t["name"] == "SurfaceBindingContext")["dependencies"].append({"byName": ["SurfaceFeedbackPlanning", None]})
+        next(t for t in value["targets"] if t["name"] == "SurfaceBindingContext")["dependencies"].append(
+            {"byName": ["SurfaceFeedbackPlanning", None]}
+        )
         self.assertTrue(boundary.check_manifest(value))
 
     def test_connection_cannot_form_a_cycle_with_feedback(self):
         value = self.modified()
-        next(t for t in value["targets"] if t["name"] == "SurfaceConnectionState")["dependencies"].append({"byName": ["SurfaceFeedbackPlanning", None]})
+        next(t for t in value["targets"] if t["name"] == "SurfaceConnectionState")["dependencies"].append(
+            {"byName": ["SurfaceFeedbackPlanning", None]}
+        )
         self.assertTrue(boundary.check_manifest(value))
 
     def test_evaluated_manifest_order_is_irrelevant(self):
@@ -148,12 +170,16 @@ class ManifestBoundaryTests(unittest.TestCase):
 
     def test_reverse_dependency_is_rejected(self):
         value = self.modified()
-        next(t for t in value["targets"] if t["name"] == "SurfaceDeviceContracts")["dependencies"] = [{"byName": ["SurfaceFeedbackPlanning", None]}]
+        next(t for t in value["targets"] if t["name"] == "SurfaceDeviceContracts")["dependencies"] = [
+            {"byName": ["SurfaceFeedbackPlanning", None]}
+        ]
         self.assertTrue(boundary.check_manifest(value))
 
     def test_conformance_cannot_be_a_production_dependency(self):
         value = self.modified()
-        next(t for t in value["targets"] if t["name"] == "SurfaceFeedbackPlanning")["dependencies"].append({"byName": [boundary.CONFORMANCE, None]})
+        next(t for t in value["targets"] if t["name"] == "SurfaceFeedbackPlanning")["dependencies"].append(
+            {"byName": [boundary.CONFORMANCE, None]}
+        )
         self.assertTrue(boundary.check_manifest(value))
 
     def test_external_product_dependency_is_rejected(self):

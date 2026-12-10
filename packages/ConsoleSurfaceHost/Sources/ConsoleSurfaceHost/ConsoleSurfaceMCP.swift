@@ -44,7 +44,7 @@ public struct ConsoleMCPStdioServer<
     public let admin: Bool
     public var modules: ConsoleSimulationModules
     #if canImport(CoreMIDI)
-    public var hardware: ConsoleHardwareSurfaceRuntime<Hardware>?
+        public var hardware: ConsoleHardwareSurfaceRuntime<Hardware>?
     #endif
     private let start = ProcessInfo.processInfo.systemUptime
     private var initialized = false
@@ -70,9 +70,9 @@ public struct ConsoleMCPStdioServer<
 
     private var isHardware: Bool {
         #if canImport(CoreMIDI)
-        hardware != nil
+            hardware != nil
         #else
-        false
+            false
         #endif
     }
 
@@ -84,12 +84,12 @@ public struct ConsoleMCPStdioServer<
 
     public mutating func handle(_ raw: String) -> JSONValue? {
         guard raw.utf8.count <= 64 * 1024,
-            let request = try? JSONDecoder().decode(JSONValue.self, from: Data(raw.utf8))
+              let request = try? JSONDecoder().decode(JSONValue.self, from: Data(raw.utf8))
         else {
             return failure(id: .null, code: -32700, message: "Parse error")
         }
         guard request.value(for: "jsonrpc") == .string("2.0"),
-            let method = request.value(for: "method")?.stringValue
+              let method = request.value(for: "method")?.stringValue
         else {
             return failure(id: .null, code: -32600, message: "Invalid request")
         }
@@ -105,7 +105,7 @@ public struct ConsoleMCPStdioServer<
         guard params.objectValue != nil else { return failure(id: id, code: -32602, message: "Invalid parameters") }
         if method == "ping" { return success(id: id, result: .object([:])) }
         if method == "initialize", !initialized,
-            params.value(for: "protocolVersion")?.stringValue != nil
+           params.value(for: "protocolVersion")?.stringValue != nil
         {
             initialized = true
             return success(
@@ -117,8 +117,10 @@ public struct ConsoleMCPStdioServer<
                     "instructions": .string(
                         isHardware
                             ? "Read the \(deviceDisplayName) input stream and write authorized display targets."
-                            : "Drive an isolated \(deviceDisplayName) simulation through stdio."),
-                ]))
+                            : "Drive an isolated \(deviceDisplayName) simulation through stdio."
+                    )
+                ])
+            )
         }
         guard ready else { return failure(id: id, code: -32002, message: "Server not initialized") }
         switch method {
@@ -127,13 +129,13 @@ public struct ConsoleMCPStdioServer<
                 .object([
                     "name": .string(descriptor.name), "inputSchema": descriptor.inputSchema,
                     "outputSchema": descriptor.outputSchema,
-                    "annotations": .object(["readOnlyHint": .bool(!descriptor.isMutation)]),
+                    "annotations": .object(["readOnlyHint": .bool(!descriptor.isMutation)])
                 ])
             }
             return success(id: id, result: .object(["tools": .array(tools)]))
         case "tools/call":
             guard let name = params.value(for: "name")?.stringValue,
-                let descriptor = descriptors.first(where: { $0.name == name })
+                  let descriptor = descriptors.first(where: { $0.name == name })
             else {
                 return failure(id: id, code: -32602, message: "Unknown tool")
             }
@@ -151,7 +153,8 @@ public struct ConsoleMCPStdioServer<
                 let code = (error as? ControlContractError)?.code ?? RemoteFailure.from(error).code
                 let value = JSONValue.object(["code": .string(code)])
                 return success(
-                    id: id, result: (try? toolResult(value, error: true)) ?? .object(["isError": .bool(true)]))
+                    id: id, result: (try? toolResult(value, error: true)) ?? .object(["isError": .bool(true)])
+                )
             }
         default: return failure(id: id, code: -32601, message: "Method not found")
         }
@@ -159,7 +162,7 @@ public struct ConsoleMCPStdioServer<
 
     private mutating func call(_ request: ControlToolRequest) throws -> JSONValue {
         #if canImport(CoreMIDI)
-        if let hardware { return try hardware.call(request) }
+            if let hardware { return try hardware.call(request) }
         #endif
         let time = now
         try simulation.expireHolds(at: time)
@@ -173,7 +176,9 @@ public struct ConsoleMCPStdioServer<
         case .events(let instanceID, let epoch, let sequence, let limit):
             return try encode(
                 simulation.controls.events(
-                    instanceID: instanceID, epoch: epoch, afterSequence: sequence, limit: limit, at: time))
+                    instanceID: instanceID, epoch: epoch, afterSequence: sequence, limit: limit, at: time
+                )
+            )
         case .input(let input): return try encode(simulation.input(input, at: time))
         case .feedback(let feedback): return try encode(simulation.feedback(feedback, at: time))
         case .renew(let renew): return try encode(simulation.renew(renew, at: time))
@@ -192,7 +197,7 @@ public struct ConsoleMCPStdioServer<
         let text = String(decoding: try JSONEncoder().encode(value), as: UTF8.self)
         var content: [String: JSONValue] = [
             "content": .array([.object(["type": .string("text"), "text": .string(text)])]),
-            "isError": .bool(error),
+            "isError": .bool(error)
         ]
         if !error { content["structuredContent"] = value }
         return .object(content)
@@ -205,7 +210,7 @@ public struct ConsoleMCPStdioServer<
     private func failure(id: JSONValue, code: Int, message: String) -> JSONValue {
         .object([
             "jsonrpc": .string("2.0"), "id": id,
-            "error": .object(["code": .number(code), "message": .string(message)]),
+            "error": .object(["code": .number(code), "message": .string(message)])
         ])
     }
 }

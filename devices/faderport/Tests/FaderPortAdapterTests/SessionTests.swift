@@ -11,7 +11,8 @@ struct SessionTests {
         var session = try FaderPortSession(
             source: .simulation, profile: profile,
             displayRate: .bucket(perSecond: 2, burst: 2, failureCooldown: 1),
-            outputPolicy: .write)
+            outputPolicy: .write
+        )
         #expect(try session.requestDisplay(.buttonLED(.play, .on), origin: .local) == .refused(.notConnected))
         try session.attach(route)
         #expect(try session.requestDisplay(.buttonLED(.play, .on), origin: .local) == .refused(.notGranted))
@@ -38,7 +39,8 @@ struct SessionTests {
         var session = try FaderPortSession(
             source: .simulation, profile: profile,
             displayRate: .bucket(perSecond: 2, burst: 2, failureCooldown: 1),
-            outputPolicy: .write)
+            outputPolicy: .write
+        )
         try session.attach(route)
         let client = FaderPortOrigin.remote(client: "ui")
         session.grantDisplay(to: client)

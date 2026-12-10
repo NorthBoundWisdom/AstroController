@@ -22,21 +22,35 @@ public struct DeviceControl: Sendable {
     private var token: String?
 
     public init(namespace: String) { self.namespace = namespace; generation = namespace + ".generation.0" }
-    private mutating func nextGeneration() -> String { generationCounter &+= 1; usedTokens.removeAll(keepingCapacity: true); tokenOrder.removeAll(keepingCapacity: true); return namespace + ".generation.\(generationCounter)" }
+    private mutating func nextGeneration() -> String { generationCounter &+= 1; usedTokens
+        .removeAll(keepingCapacity: true); tokenOrder
+        .removeAll(keepingCapacity: true); return namespace + ".generation.\(generationCounter)"
+    }
+
     public mutating func changed() { revision &+= 1 }
 
     public func checkGeneration(_ expected: String) throws {
-        try SimulationValidation.require(expected == generation, "stale_generation", "simulation.the_device_generation_changed")
+        try SimulationValidation.require(
+            expected == generation,
+            "stale_generation",
+            "simulation.the_device_generation_changed"
+        )
     }
 
     public mutating func initialize(expectedGeneration: String) throws {
         try checkGeneration(expectedGeneration)
-        try SimulationValidation.require(fault == nil, "faulted", "simulation.clear_the_simulated_fault_before_initialization")
+        try SimulationValidation.require(
+            fault == nil,
+            "faulted",
+            "simulation.clear_the_simulated_fault_before_initialization"
+        )
         generation = nextGeneration(); initialized = true; enabled = false
         owner = nil; expires = nil; token = nil; lastCommandSequence = 0; changed()
     }
 
-    public mutating func acquire(expectedGeneration: String, owner: String, ttl: Double, controlToken: String) throws -> DeviceControlGrant {
+    public mutating func acquire(expectedGeneration: String, owner: String, ttl: Double,
+                                 controlToken: String) throws -> DeviceControlGrant
+    {
         try checkGeneration(expectedGeneration)
         try SimulationValidation.require(initialized, "not_initialized", "simulation.initialize_the_device_first")
         try SimulationValidation.require(fault == nil, "faulted", "simulation.the_device_has_a_fault")
@@ -51,7 +65,11 @@ public struct DeviceControl: Sendable {
             "simulation.control_ttl_must_be_within_0_1_5_seconds"
         )
         try SimulationValidation.require(token == nil, "busy", "simulation.control_is_already_owned")
-        try SimulationValidation.require(!controlToken.isEmpty && controlToken.utf8.count <= 512 && !usedTokens.contains(controlToken), "invalid_argument", "simulation.invalid_control_token")
+        try SimulationValidation.require(
+            !controlToken.isEmpty && controlToken.utf8.count <= 512 && !usedTokens.contains(controlToken),
+            "invalid_argument",
+            "simulation.invalid_control_token"
+        )
         let value = controlToken
         usedTokens.insert(value); tokenOrder.append(value)
         if tokenOrder.count > Self.recentTokenCapacity { usedTokens.remove(tokenOrder.removeFirst()) }

@@ -19,15 +19,18 @@ public struct ControlValueRange: Equatable, Codable, Sendable {
     public init(minimum: Double, maximum: Double, step: Double? = nil) {
         self.minimum = minimum; self.maximum = maximum; self.step = step
     }
+
     public func validate() throws {
         guard minimum.isFinite, maximum.isFinite, minimum < maximum,
               step.map({ $0.isFinite && $0 > 0 }) ?? true else { throw ControlContractError("invalid_profile") }
     }
+
     public func contains(_ value: Double) -> Bool {
         guard value.isFinite, value >= minimum, value <= maximum else { return false }
         guard let step else { return true }
         // The public encoding grid is anchored at zero. Endpoints are always admitted.
-        return value == minimum || value == maximum || (value / step).isFinite && (value / step).rounded() * step == value
+        return value == minimum || value == maximum || (value / step).isFinite && (value / step)
+            .rounded() * step == value
     }
 }
 
@@ -61,11 +64,15 @@ public struct ControlDescriptor: Equatable, Codable, Sendable {
     /// Contract 1.2: absent means input policy is not declared.
     public let accepts_input: Bool?
     public init(id: String, inputKind: ControlInputKind, encoding: ControlEncoding,
-                range: ControlValueRange? = nil, feedbackRange: ControlValueRange? = nil, feedbackKinds: [ControlFeedbackKind] = [],
-                mapping: ControlMapping? = nil, hold: ControlHold? = nil, acceptsInput: Bool? = nil) {
+                range: ControlValueRange? = nil, feedbackRange: ControlValueRange? = nil,
+                feedbackKinds: [ControlFeedbackKind] = [],
+                mapping: ControlMapping? = nil, hold: ControlHold? = nil, acceptsInput: Bool? = nil)
+    {
         self.id = id; input_kind = inputKind; self.encoding = encoding; self.range = range
-        feedback_range = feedbackRange; feedback_kinds = feedbackKinds; self.mapping = mapping; self.hold = hold; accepts_input = acceptsInput
+        feedback_range = feedbackRange; feedback_kinds = feedbackKinds; self.mapping = mapping; self
+            .hold = hold; accepts_input = acceptsInput
     }
+
     /// True when `value` is a valid, unclamped input for this control's encoding and range.
     public func admits(_ value: JSONValue) -> Bool {
         switch encoding {
@@ -98,6 +105,7 @@ public struct ControlProfile: Equatable, Codable, Sendable {
     public init(id: String, version: String, controls: [ControlDescriptor], capabilities: [String] = []) {
         self.id = id; self.version = version; self.controls = controls; self.capabilities = capabilities
     }
+
     /// Contract 1.1: capabilities must be registered or `x.<host>.` private and must cover every declared
     /// input kind, feedback kind, and hold. `input.hold` requires at least one control with `hold`.
     public func validate() throws {
@@ -106,10 +114,12 @@ public struct ControlProfile: Equatable, Codable, Sendable {
               capabilities.allSatisfy(Self.validID) else { throw ControlContractError("invalid_profile") }
         for control in controls {
             guard Self.validID(control.id), Set(control.feedback_kinds).count == control.feedback_kinds.count,
-                  control.mapping.map({ Self.validID($0.id) }) ?? true else { throw ControlContractError("invalid_profile") }
+                  control.mapping.map({ Self.validID($0.id) }) ?? true
+            else { throw ControlContractError("invalid_profile") }
             if let feedbackRange = control.feedback_range {
                 try feedbackRange.validate()
-                guard control.feedback_kinds.contains(.value), control.encoding != .boolean else { throw ControlContractError("invalid_profile") }
+                guard control.feedback_kinds.contains(.value),
+                      control.encoding != .boolean else { throw ControlContractError("invalid_profile") }
             }
             switch (control.input_kind, control.encoding) {
             case (.button, .boolean):
@@ -117,17 +127,21 @@ public struct ControlProfile: Equatable, Codable, Sendable {
             case (.absolute, .scalar), (.relative, .signedDelta):
                 guard let range = control.range else { throw ControlContractError("invalid_profile") }
                 try range.validate()
-                if control.input_kind == .relative && !(range.minimum < 0 && range.maximum > 0) { throw ControlContractError("invalid_profile") }
+                if control
+                    .input_kind == .relative &&
+                    !(range.minimum < 0 && range.maximum > 0) { throw ControlContractError("invalid_profile") }
             default: throw ControlContractError("unsupported_encoding")
             }
             if let hold = control.hold {
                 // A relative delta has no resting position, so a lease cannot restore one.
                 guard control.input_kind != .relative, hold.max_hold_s.isFinite, hold.max_hold_s > 0,
-                      hold.max_hold_s <= ControlHold.maximumHoldSeconds, control.admits(hold.rest_value) else { throw ControlContractError("invalid_profile") }
+                      hold.max_hold_s <= ControlHold.maximumHoldSeconds,
+                      control.admits(hold.rest_value) else { throw ControlContractError("invalid_profile") }
             }
         }
         let declared = Set(capabilities)
-        guard declared.allSatisfy({ ControlCapability.registered.contains($0) || ControlCapability.isHostPrivate($0) }) else {
+        guard declared.allSatisfy({ ControlCapability.registered.contains($0) || ControlCapability.isHostPrivate($0) })
+        else {
             throw ControlContractError("invalid_profile")
         }
         guard controls.allSatisfy({ ($0.accepts_input != nil) == declared.contains("controls.input_declared") }) else {
@@ -141,7 +155,9 @@ public struct ControlProfile: Equatable, Codable, Sendable {
         }
         if declared.contains("hardware") {
             guard !declared.contains("simulation"), declared.contains("controls.input_declared"),
-                  !declared.contains("input.hold"), controls.allSatisfy({ $0.accepts_input == false && $0.hold == nil }) else {
+                  !declared.contains("input.hold"),
+                  controls.allSatisfy({ $0.accepts_input == false && $0.hold == nil })
+            else {
                 throw ControlContractError("invalid_profile")
             }
         }
@@ -152,14 +168,17 @@ public struct ControlProfile: Equatable, Codable, Sendable {
             if control.hold != nil { required.insert("input.hold") }
         }
         guard required.isSubset(of: declared),
-              !declared.contains("input.hold") || controls.contains(where: { $0.hold != nil }) else { throw ControlContractError("invalid_profile") }
+              !declared.contains("input.hold") || controls.contains(where: { $0.hold != nil })
+        else { throw ControlContractError("invalid_profile") }
     }
+
     /// Deterministic contract 1.1 mapping revision: FNV-1a 64 of the canonical mapping document,
     /// as 16 lowercase hex digits. See docs/surface-control.md for the exact canonical form.
     public var mappingRevision: String { ControlCanonicalJSON.fnv1a64Hex(ControlCanonicalJSON.mappingDocument(self)) }
     static func validID(_ value: String) -> Bool {
         !value.isEmpty && value.utf8.count <= 128 && value.utf8.allSatisfy {
-            (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || [45, 46, 95].contains($0)
+            (65 ... 90).contains($0) || (97 ... 122).contains($0) || (48 ... 57).contains($0) || [45, 46, 95]
+                .contains($0)
         }
     }
 }
@@ -168,7 +187,10 @@ public struct ControlProfile: Equatable, Codable, Sendable {
 public enum ControlCanonicalJSON {
     /// Sorted-key, whitespace-free JSON array of every control's mapping-relevant fields, ordered by control ID.
     public static func mappingDocument(_ profile: ControlProfile) -> String {
-        let rows = profile.controls.sorted { Array($0.id.unicodeScalars.map(\.value)).lexicographicallyPrecedes($1.id.unicodeScalars.map(\.value)) }
+        let rows = profile.controls
+            .sorted {
+                Array($0.id.unicodeScalars.map(\.value)).lexicographicallyPrecedes($1.id.unicodeScalars.map(\.value))
+            }
             .map { control -> JSONValue in
                 var row: [String: JSONValue] = [
                     "id": .string(control.id), "input_kind": .string(control.input_kind.rawValue),
@@ -177,18 +199,26 @@ public enum ControlCanonicalJSON {
                 ]
                 if let range = control.range { row["range"] = rangeValue(range) }
                 if let range = control.feedback_range { row["feedback_range"] = rangeValue(range) }
-                if let mapping = control.mapping { row["mapping"] = .object(["kind": .string(mapping.kind.rawValue), "id": .string(mapping.id)]) }
+                if let mapping = control.mapping { row["mapping"] = .object([
+                    "kind": .string(mapping.kind.rawValue),
+                    "id": .string(mapping.id)
+                ]) }
                 if let accepts = control.accepts_input { row["accepts_input"] = .bool(accepts) }
-                if let hold = control.hold { row["hold"] = .object(["rest_value": hold.rest_value, "max_hold_s": .double(hold.max_hold_s)]) }
+                if let hold = control.hold { row["hold"] = .object([
+                    "rest_value": hold.rest_value,
+                    "max_hold_s": .double(hold.max_hold_s)
+                ]) }
                 return .object(row)
             }
         return serialize(.array(rows))
     }
+
     private static func rangeValue(_ range: ControlValueRange) -> JSONValue {
         var value: [String: JSONValue] = ["minimum": .double(range.minimum), "maximum": .double(range.maximum)]
         if let step = range.step { value["step"] = .double(step) }
         return .object(value)
     }
+
     /// Numbers: integral values with magnitude below 2^53 print as integers; others use the shortest
     /// round-trip decimal (Swift `Double.description`, identical to Python `repr(float)`).
     public static func serialize(_ value: JSONValue) -> String {
@@ -200,15 +230,20 @@ public enum ControlCanonicalJSON {
         case .string(let text): return quote(text)
         case .array(let items): return "[" + items.map(serialize).joined(separator: ",") + "]"
         case .object(let fields):
-            let keys = fields.keys.sorted { Array($0.unicodeScalars.map(\.value)).lexicographicallyPrecedes($1.unicodeScalars.map(\.value)) }
+            let keys = fields.keys
+                .sorted {
+                    Array($0.unicodeScalars.map(\.value)).lexicographicallyPrecedes($1.unicodeScalars.map(\.value))
+                }
             return "{" + keys.map { quote($0) + ":" + serialize(fields[$0]!) }.joined(separator: ",") + "}"
         }
     }
+
     private static func number_(_ value: Double) -> String {
         // Profile validation admits finite values only; nonfinite input never reaches a revision.
         if value.rounded() == value, abs(value) < 9_007_199_254_740_992 { return String(Int64(value)) }
         return value.description
     }
+
     private static func quote(_ text: String) -> String {
         var result = "\""
         for scalar in text.unicodeScalars {
@@ -229,6 +264,7 @@ public enum ControlCanonicalJSON {
         }
         return result + "\""
     }
+
     public static func fnv1a64Hex(_ text: String) -> String {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in text.utf8 { hash ^= UInt64(byte); hash = hash &* 0x0000_0100_0000_01b3 }
@@ -259,7 +295,15 @@ public struct ControlInput: Equatable, Codable, Sendable {
     public let value: JSONValue
     /// Contract 1.1, optional lease duration in seconds, (0, hold.max_hold_s]. Absent in 1.0 requests.
     public let hold_s: Double?
-    public init(expected: ControlExpected, expectedSequence: String? = nil, expectedInputSequence: String? = nil, controlID: String, encoding: String, value: JSONValue, holdSeconds: Double? = nil) {
+    public init(
+        expected: ControlExpected,
+        expectedSequence: String? = nil,
+        expectedInputSequence: String? = nil,
+        controlID: String,
+        encoding: String,
+        value: JSONValue,
+        holdSeconds: Double? = nil
+    ) {
         self.expected = expected; expected_sequence = expectedSequence; expected_input_sequence = expectedInputSequence
         control_id = controlID; self.encoding = encoding; self.value = value
         hold_s = holdSeconds
@@ -275,11 +319,13 @@ public struct ControlRenew: Equatable, Codable, Sendable {
         self.expected = expected; control_id = controlID; hold_s = holdSeconds
     }
 }
+
 public struct ControlRenewResult: Equatable, Codable, Sendable {
     public let control_id: String
     public let hold_deadline: Double
     public let server_time: Double
 }
+
 /// A due lease. The host applies `rest_value` to its engine, then calls `recordHoldExpiry`.
 public struct ControlHoldExpiry: Equatable, Sendable {
     public let controlID: String
@@ -293,8 +339,15 @@ public struct ControlFeedback: Equatable, Codable, Sendable {
     public let control_id: String
     public let kind: String
     public let value: JSONValue
-    public init(expected: ControlExpected, expectedSequence: String? = nil, controlID: String, kind: String, value: JSONValue) {
-        self.expected = expected; expected_sequence = expectedSequence; control_id = controlID; self.kind = kind; self.value = value
+    public init(
+        expected: ControlExpected,
+        expectedSequence: String? = nil,
+        controlID: String,
+        kind: String,
+        value: JSONValue
+    ) {
+        self.expected = expected; expected_sequence = expectedSequence; control_id = controlID; self.kind = kind; self
+            .value = value
     }
 }
 
@@ -309,9 +362,20 @@ public struct ControlDiscovery: Equatable, Codable, Sendable {
     public let latest_sequence: String
     public let latest_input_sequence: String?
     public let write_limits: ControlWriteLimits?
-    public init(expected: ControlExpected, profile: ControlProfile, latestSequence: String, latestInputSequence: String? = nil, writeLimits: ControlWriteLimits? = nil, source: PluginSource = .simulation) {
+    public init(
+        expected: ControlExpected,
+        profile: ControlProfile,
+        latestSequence: String,
+        latestInputSequence: String? = nil,
+        writeLimits: ControlWriteLimits? = nil,
+        source: PluginSource = .simulation
+    ) {
         latest_sequence = latestSequence; latest_input_sequence = latestInputSequence; write_limits = writeLimits
-        schema_version = 1; contract_version = !Set(profile.capabilities).isDisjoint(with: ["events.input_retention", "session.owned_virtual_rehearsal"]) ? "1.5" : (source == .hardware ? "1.4" : Self.contractVersion); self.source = source; self.expected = expected; self.profile = profile
+        schema_version = 1; contract_version = !Set(profile.capabilities).isDisjoint(with: [
+            "events.input_retention",
+            "session.owned_virtual_rehearsal"
+        ]) ? "1.5" : (source == .hardware ? "1.4" : Self.contractVersion); self.source = source; self
+            .expected = expected; self.profile = profile
     }
 }
 
@@ -345,6 +409,7 @@ public struct ControlHardwareInput: Equatable, Sendable {
         self.expected = expected; self.controlID = controlID; self.encoding = encoding; self.value = value
     }
 }
+
 public struct ControlLink: Equatable, Codable, Sendable {
     public enum State: String, Codable, Sendable { case connected, disconnected }
     public let state: State
@@ -362,6 +427,7 @@ public struct ControlSnapshot: Equatable, Codable, Sendable {
     public let holds: [String: Double]?
     public let link: ControlLink?
 }
+
 public struct ControlEventPage: Equatable, Codable, Sendable {
     public let server_time: Double
     public let expected: ControlExpected
@@ -380,12 +446,22 @@ public struct ControlWriteLimits: Equatable, Codable, Sendable {
     public let feedback_per_window: Int
     public let renew_per_window: Int
     public let admin_per_window: Int
-    public init(windowSeconds: Int = 1, inputPerWindow: Int, feedbackPerWindow: Int, renewPerWindow: Int, adminPerWindow: Int) {
+    public init(
+        windowSeconds: Int = 1,
+        inputPerWindow: Int,
+        feedbackPerWindow: Int,
+        renewPerWindow: Int,
+        adminPerWindow: Int
+    ) {
         window_s = windowSeconds; input_per_window = inputPerWindow; feedback_per_window = feedbackPerWindow
         renew_per_window = renewPerWindow; admin_per_window = adminPerWindow
     }
+
     public func validate() throws {
-        guard window_s == 1, [input_per_window, feedback_per_window, renew_per_window, admin_per_window].allSatisfy({ (1...10000).contains($0) }) else {
+        guard window_s == 1,
+              [input_per_window, feedback_per_window, renew_per_window, admin_per_window]
+                  .allSatisfy({ (1 ... 10000).contains($0) })
+        else {
             throw ControlContractError("invalid_argument")
         }
     }

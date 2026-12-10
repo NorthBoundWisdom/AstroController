@@ -15,7 +15,8 @@ extension XTouchOneHardwareSurface: ConsoleHardwareSurfaceBackend {
         epoch: String, inputID: String, outputID: String, deviceID: String, at time: Double
     ) throws {
         let route = try XTouchOneRoute(
-            inputID: inputID, outputID: outputID, deviceID: deviceID, transportOrigin: .physicalUSB)
+            inputID: inputID, outputID: outputID, deviceID: deviceID, transportOrigin: .physicalUSB
+        )
         try transition(epoch: epoch, route: route, at: time)
     }
 
@@ -25,7 +26,9 @@ extension XTouchOneHardwareSurface: ConsoleHardwareSurfaceBackend {
 
     public func sendBytes(_ send: XTouchOneSend) -> [UInt8] { send.bytes }
 
-    public mutating func issueDisplay(_ update: ControlFeedback, allowed: Bool, at time: Double) throws -> XTouchOneSend {
+    public mutating func issueDisplay(_ update: ControlFeedback, allowed: Bool,
+                                      at time: Double) throws -> XTouchOneSend
+    {
         try issueDisplay(update, allowed: allowed, at: time, writerID: nil)
     }
 
@@ -60,7 +63,8 @@ private enum XTouchOneSurfaceCLISpec: ConsoleSurfaceCLISpec {
         instanceID: String, epoch: String, profile: XTouchOneMIDIProfile, configuration: ConsoleConfiguration
     ) throws -> XTouchOneSurfaceSimulation {
         try XTouchOneSurfaceSimulation(
-            instanceID: instanceID, epoch: epoch, profile: profile, configuration: configuration)
+            instanceID: instanceID, epoch: epoch, profile: profile, configuration: configuration
+        )
     }
 
     static func makeHardware(
@@ -71,7 +75,8 @@ private enum XTouchOneSurfaceCLISpec: ConsoleSurfaceCLISpec {
             instanceID: instanceID, epoch: epoch, profile: profile,
             displayRate: XTouchOneConsole.hardwareDisplayRate,
             outputPolicy: outputPolicyWrite ? .write : .observe,
-            hardwareWriterID: hardwareWriterID, remoteWriterID: remoteWriterID)
+            hardwareWriterID: hardwareWriterID, remoteWriterID: remoteWriterID
+        )
     }
 }
 
