@@ -11,6 +11,7 @@
 #include <QtGui/QFont>
 #include <QtGui/QFontDatabase>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QIcon>
 #include <QtGui/QImage>
 #include <QtQml/QQmlApplicationEngine>
 #include <QtQml/QQmlContext>
@@ -72,6 +73,7 @@ int main(int argc, char* argv[])
     QCoreApplication::setApplicationName(QStringLiteral("AstroController"));
     QCoreApplication::setApplicationVersion(QStringLiteral(ASTROCONTROLLER_QT_VERSION));
     QGuiApplication::setFont(resolvePlatformAppFont());
+    app.setWindowIcon(QIcon(QStringLiteral(":/AstroControllerQt/resources/app-icon.png")));
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("AstroController Qt6 Desktop Console"));

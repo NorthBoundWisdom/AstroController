@@ -1,5 +1,6 @@
 qt_add_executable(AstroControllerQt
     src/main.cpp
+    resource.qrc
 )
 
 qt_add_qml_module(AstroControllerQt
@@ -51,14 +52,21 @@ target_compile_definitions(AstroControllerQt
 )
 
 if(APPLE)
+    set(ASTROCONTROLLER_MACOS_ICON "${CMAKE_CURRENT_SOURCE_DIR}/resources/app-icon.icns")
+    set_source_files_properties("${ASTROCONTROLLER_MACOS_ICON}" PROPERTIES
+        MACOSX_PACKAGE_LOCATION "Resources"
+    )
+    target_sources(AstroControllerQt PRIVATE "${ASTROCONTROLLER_MACOS_ICON}")
     set_target_properties(AstroControllerQt PROPERTIES
         MACOSX_BUNDLE TRUE
         MACOSX_BUNDLE_BUNDLE_NAME "AstroController"
         MACOSX_BUNDLE_GUI_IDENTIFIER "com.northboundwisdom.AstroControllerQt"
+        MACOSX_BUNDLE_ICON_FILE "app-icon.icns"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
     )
 elseif(WIN32)
+    target_sources(AstroControllerQt PRIVATE resources/app-icon.rc)
     set_target_properties(AstroControllerQt PROPERTIES
         WIN32_EXECUTABLE TRUE
     )

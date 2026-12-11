@@ -299,11 +299,13 @@ def _build(
     args: argparse.Namespace,
     build_dir: Path,
     *,
-    configure_if_missing: bool,
     target: str | None = None,
 ) -> None:
-    if configure_if_missing or not (build_dir / "CMakeCache.txt").exists():
-        _configure(args, build_dir)
+    if not (build_dir / "CMakeCache.txt").exists():
+        raise SystemExit(
+            f"AstroController Qt: build directory is not configured ({build_dir}). "
+            "Run 'config' first: python3 -B configs/qt_workflow.py config"
+        )
     cmd: list[str | Path] = [
         "cmake",
         "--build",
@@ -369,7 +371,7 @@ def _offscreen_env() -> dict[str, str]:
 
 def _smoke(args: argparse.Namespace, build_dir: Path) -> None:
     if not args.no_build:
-        _build(args, build_dir, configure_if_missing=False)
+        _build(args, build_dir)
     executable = _find_executable(build_dir, args.configuration, PRODUCT_NAME)
     devices = [args.device] if args.device else list(ALL_DEVICES)
     env = _offscreen_env()
@@ -379,7 +381,7 @@ def _smoke(args: argparse.Namespace, build_dir: Path) -> None:
 
 def _test(args: argparse.Namespace, build_dir: Path) -> None:
     if not args.no_build:
-        _build(args, build_dir, configure_if_missing=False)
+        _build(args, build_dir)
     env = _offscreen_env()
     _run(
         [
@@ -412,7 +414,7 @@ def _test(args: argparse.Namespace, build_dir: Path) -> None:
 
 def _snapshot(args: argparse.Namespace, build_dir: Path) -> None:
     if not args.no_build:
-        _build(args, build_dir, configure_if_missing=False)
+        _build(args, build_dir)
     executable = _find_executable(build_dir, args.configuration, PRODUCT_NAME)
     output_path = _resolve_repo_path(args.output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -439,7 +441,7 @@ def _launch(args: argparse.Namespace, build_dir: Path) -> None:
 
 
 def _package(args: argparse.Namespace, build_dir: Path) -> None:
-    _build(args, build_dir, configure_if_missing=True)
+    _build(args, build_dir)
     executable = _find_executable(build_dir, args.configuration, PRODUCT_NAME)
     package_dir = _resolve_repo_path(args.package_dir)
     staging_root = _resolve_repo_path(args.package_staging_dir)
@@ -538,7 +540,7 @@ def _build_parser() -> argparse.ArgumentParser:
     add_common(p_snap)
     p_snap.add_argument("--device", required=True, choices=ALL_DEVICES)
     p_snap.add_argument("--output", required=True)
-    p_snap.add_argument("--size", default="1280x820")
+    p_snap.add_argument("--size", default="1360x880")
     p_snap.add_argument("--no-build", action="store_true")
 
     p_run = subparsers.add_parser("run", help="Build and launch AstroControllerQt")
@@ -569,7 +571,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "config":
             _configure(args, build_dir)
         elif args.command == "build":
-            _build(args, build_dir, configure_if_missing=True, target=args.target)
+            _build(args, build_dir, target=args.target)
         elif args.command == "test":
             _test(args, build_dir)
         elif args.command == "smoke":
@@ -577,7 +579,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "snapshot":
             _snapshot(args, build_dir)
         elif args.command == "run":
-            _build(args, build_dir, configure_if_missing=True)
+            _build(args, build_dir)
             _launch(args, build_dir)
         elif args.command == "launch":
             _launch(args, build_dir)
