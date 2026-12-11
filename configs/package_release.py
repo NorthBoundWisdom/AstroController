@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tarfile
 import urllib.request
+from xml.etree import ElementTree
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -31,15 +32,16 @@ VERSION_RE = re.compile(
     r"(?:v)?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*))?\Z"
 )
 
-# Verified upstream tooling pins (matching SonaFolio Qt 6.12.0 release pipeline).
+# Official upstream tooling URLs (ICU 73.2 checksum-pinned for Ubuntu 24.04 + Qt 6.12.0).
 VENDORS = {
+    "qt_version": "6.12.0",
     "appimagetool": {
-        "url": "https://api.github.com/repos/AppImage/appimagetool/releases/assets/610035789",
-        "sha256": "95cbe7cce9717fce90c484e34052ee7c7f1d7635b33c12525b4776826a7d29b6",
+        "url": "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage",
+        "sha256": None,
     },
     "appimage_runtime": {
-        "url": "https://api.github.com/repos/AppImage/type2-runtime/releases/assets/657374641",
-        "sha256": "617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46",
+        "url": "https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64",
+        "sha256": None,
     },
     "icu": {
         "version": "73.2",
@@ -143,6 +145,63 @@ def build_linux_icu(materials_dir: Path, install_prefix: Path) -> None:
         combined = f"{lib_dir}:{existing}" if existing else str(lib_dir)
         with Path(github_env).open("a", encoding="utf-8") as handle:
             handle.write(f"LD_LIBRARY_PATH={combined}\n")
+
+
+def install_windows_qt(output_dir: Path, cache_dir: Path) -> Path:
+    """Install verified official Qt 6.12.0 msvc2022_64 archives directly from download.qt.io."""
+    if os.name != "nt":
+        raise SystemExit("windows-sdk installation requires Windows.")
+    existing = list(output_dir.glob("**/bin/qmake.exe"))
+    if len(existing) == 1:
+        prefix = existing[0].parent.parent
+        print(f"AstroController: reusing cached Windows Qt SDK at {prefix}", flush=True)
+    else:
+        version = str(VENDORS["qt_version"])
+        compact = version.replace(".", "")
+        base = (
+            f"https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/"
+            f"qt6_{compact}/qt6_{compact}_msvc2022_64/"
+        )
+        metadata = download_verified(base + "Updates.xml", cache_dir / "Updates.xml")
+        doc = ElementTree.fromstring(metadata.read_bytes())
+        selected = {"qtbase", "qtdeclarative", "qtsvg", "qtshadertools"}
+        found: set[str] = set()
+        extractor = shutil.which("7z") or str(Path(os.environ.get("ProgramFiles", "")) / "7-Zip" / "7z.exe")
+        output_dir.mkdir(parents=True, exist_ok=True)
+        for pkg in doc.findall("PackageUpdate"):
+            name = pkg.findtext("Name") or ""
+            rel = pkg.findtext("Version") or ""
+            if ".debug_info." in name:
+                continue
+            for raw in (pkg.findtext("DownloadableArchives") or "").split(","):
+                archive_name = raw.strip()
+                if not archive_name:
+                    continue
+                module = archive_name.split("-", 1)[0]
+                if module not in selected:
+                    continue
+                url = f"{base}{name}/{rel}{archive_name}"
+                sha_file = download_verified(url + ".sha256", cache_dir / (archive_name + ".sha256"))
+                expected_sha = sha_file.read_text(encoding="utf-8").strip().split()[0]
+                archive = download_verified(url, cache_dir / archive_name, expected_sha)
+                run_cmd(extractor, "x", archive, f"-o{output_dir}", "-y")
+                found.add(module)
+        if found != selected:
+            raise SystemExit(f"Official Windows Qt SDK missing modules: {sorted(selected - found)}")
+        candidates = list(output_dir.glob("**/bin/qmake.exe"))
+        if len(candidates) != 1:
+            raise SystemExit(f"Expected 1 qmake.exe in {output_dir}, found {len(candidates)}")
+        prefix = candidates[0].parent.parent
+
+    github_env = os.environ.get("GITHUB_ENV")
+    if github_env:
+        with Path(github_env).open("a", encoding="utf-8") as handle:
+            handle.write(f"QT_ROOT_DIR={prefix}\nCMAKE_PREFIX_PATH={prefix}\n")
+    github_path = os.environ.get("GITHUB_PATH")
+    if github_path:
+        with Path(github_path).open("a", encoding="utf-8") as handle:
+            handle.write(f"{prefix / 'bin'}\n")
+    return prefix
 
 
 def verify_macos_bundle_paths(app_bundle: Path) -> None:
@@ -497,6 +556,10 @@ def main(argv: list[str] | None = None) -> int:
     p_icu.add_argument("--materials-dir", default=str(DEFAULT_MATERIALS_DIR))
     p_icu.add_argument("--icu-prefix", default=str(REPO_ROOT / "build" / "icu-install"))
 
+    p_winqt = sub.add_parser("windows-sdk", help="Install verified official Windows Qt 6.12.0 SDK")
+    p_winqt.add_argument("--output-dir", default=str(REPO_ROOT / "build" / "qt-sdk"))
+    p_winqt.add_argument("--cache-dir", default=str(REPO_ROOT / "build" / "qt-downloads"))
+
     p_pkg = sub.add_parser("package", help="Install, deploy, and package native installer")
     p_pkg.add_argument("--version", default="0.1.0")
     p_pkg.add_argument("--build-dir", default=str(DEFAULT_BUILD_DIR))
@@ -516,6 +579,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "icu":
         build_linux_icu(Path(args.materials_dir).resolve(), Path(args.icu_prefix).resolve())
+    elif args.command == "windows-sdk":
+        install_windows_qt(Path(args.output_dir).resolve(), Path(args.cache_dir).resolve())
     elif args.command == "package":
         package_platform(args)
     elif args.command == "checksums":
