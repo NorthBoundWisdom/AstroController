@@ -142,6 +142,7 @@ public:
 
     Q_INVOKABLE void pressButton(const QString& buttonId, bool pressed);
     Q_INVOKABLE void toggleButtonLed(const QString& buttonId);
+    Q_INVOKABLE void setFaderPortButtonRgb(const QString& buttonId, int r, int g, int b);
     Q_INVOKABLE void setFader(int index, double value01);
     Q_INVOKABLE void setFaderTouch(int index, bool touched);
     Q_INVOKABLE void recallMotor(int index, double target01);
@@ -163,6 +164,7 @@ public:
     Q_INVOKABLE void toggleCapture();
     Q_INVOKABLE void resetDeviceState();
     Q_INVOKABLE void allLedsOff();
+    Q_INVOKABLE void lightHalfLeds();
     Q_INVOKABLE void zeroEncoder(int index);
     Q_INVOKABLE void setParameterValue(const QString& controlId, double value01);
 

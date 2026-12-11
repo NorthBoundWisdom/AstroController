@@ -282,7 +282,7 @@ Rectangle {
                                         font.weight: Font.Bold
                                     }
 
-                                    // Zero button
+                                    // Zero button (simulation only; hardware mode uses Inspector motor recall)
                                     CustomButton {
                                         Layout.alignment: Qt.AlignVCenter
                                         text: "清零"
@@ -291,7 +291,7 @@ Rectangle {
                                         leftPadding: 10
                                         rightPadding: 10
                                         font.pixelSize: 12
-                                        enabled: valRow.modelData.kind === "fader" || valRow.modelData.kind === "encoder"
+                                        enabled: appController.mode === "mock" && (valRow.modelData.kind === "fader" || valRow.modelData.kind === "encoder")
                                         onClicked: {
                                             if (valRow.modelData.kind === "fader") {
                                                 appController.setFader(valRow.modelData.index, 0.0)
@@ -379,6 +379,17 @@ Rectangle {
                         text: "按键背光控制 · 已点亮 " + appController.litButtonCount + " / " + appController.totalButtonCount
                         color: Theme.placeholderTextColor
                         font.pixelSize: 13
+                    }
+
+                    CustomButton {
+                        text: "交替点亮一半"
+                        defaultHeight: 30
+                        defaultRadius: 6
+                        leftPadding: 14
+                        rightPadding: 14
+                        font.pixelSize: 13
+                        enabled: root.canSendOutput
+                        onClicked: appController.lightHalfLeds()
                     }
 
                     CustomButton {

@@ -164,6 +164,11 @@ void XTouchOneMotorGate::updateObservedPosition(double normalized01) noexcept
     observedPosition01_ = std::clamp(normalized01, 0.0, 1.0);
 }
 
+void XTouchOneMotorGate::clearObservedPosition() noexcept
+{
+    observedPosition01_.reset();
+}
+
 void XTouchOneMotorGate::resetMotionState() noexcept
 {
     lastAcceptedTarget01_.reset();

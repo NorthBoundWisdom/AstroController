@@ -29,6 +29,8 @@ Rectangle {
     readonly property bool pressed: Boolean(info.pressed)
     readonly property bool ledOn: Boolean(info.ledOn)
     readonly property bool hasLed: info.hasLed !== undefined ? Boolean(info.hasLed) : true
+    readonly property bool hasRgb: Boolean(info.hasRgb)
+    readonly property string rgbHex: info.rgbHex !== undefined ? String(info.rgbHex) : ""
     readonly property string txAddress: info.txAddress !== undefined ? String(info.txAddress) : "--"
     readonly property string rxAddress: info.rxAddress !== undefined ? String(info.rxAddress) : "--"
 
@@ -364,6 +366,7 @@ Rectangle {
                                 showTitle: false
                                 showValueLabel: false
                                 showStepButton: false
+                                enabled: appController.mode === "mock"
                                 from: 0.0
                                 to: 1.0
                                 stepSize: 0.01
@@ -386,6 +389,7 @@ Rectangle {
                                     defaultHeight: 30
                                     defaultRadius: 6
                                     font.pixelSize: 13
+                                    enabled: appController.mode === "mock"
                                     onClicked: appController.nudgeEncoder(
                                         root.encoderIndex >= 0 ? root.encoderIndex : 0,
                                         -0.1
@@ -398,6 +402,7 @@ Rectangle {
                                     defaultHeight: 30
                                     defaultRadius: 6
                                     font.pixelSize: 13
+                                    enabled: appController.mode === "mock"
                                     onClicked: appController.zeroEncoder(
                                         root.encoderIndex >= 0 ? root.encoderIndex : 0
                                     )
@@ -409,6 +414,7 @@ Rectangle {
                                     defaultHeight: 30
                                     defaultRadius: 6
                                     font.pixelSize: 13
+                                    enabled: appController.mode === "mock"
                                     onClicked: appController.nudgeEncoder(
                                         root.encoderIndex >= 0 ? root.encoderIndex : 0,
                                         0.1
@@ -481,8 +487,52 @@ Rectangle {
                                     defaultHeight: 32
                                     defaultRadius: 6
                                     font.pixelSize: 13
+                                    enabled: appController.mode === "mock"
+                                    tooltipText: enabled ? "在模拟模式下触发按键按下/松开" : "实体硬件模式下不可注入模拟输入"
                                     onPressed: appController.pressButton(root.controlId, true)
                                     onReleased: appController.pressButton(root.controlId, false)
+                                }
+                            }
+
+                            // Native RGB color presets for FaderPort v2 RGB buttons (channels 0x91–0x93)
+                            RowLayout {
+                                visible: root.hasRgb
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                Text {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    text: "RGB 颜色"
+                                    color: Theme.placeholderTextColor
+                                    font.pixelSize: 12
+                                }
+
+                                Repeater {
+                                    model: [
+                                        { label: "红", hex: "#EF4444", r: 127, g: 0, b: 0 },
+                                        { label: "绿", hex: "#22C55E", r: 0, g: 127, b: 0 },
+                                        { label: "蓝", hex: "#38BDF8", r: 0, g: 72, b: 127 },
+                                        { label: "琥珀", hex: "#F59E0B", r: 127, g: 80, b: 0 },
+                                        { label: "青", hex: "#06B6D4", r: 0, g: 127, b: 127 },
+                                        { label: "紫", hex: "#A855F7", r: 127, g: 0, b: 127 },
+                                        { label: "白", hex: "#F8FAFC", r: 127, g: 127, b: 127 }
+                                    ]
+
+                                    delegate: CustomButton {
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        text: modelData.label
+                                        defaultHeight: 26
+                                        defaultRadius: 5
+                                        leftPadding: 4
+                                        rightPadding: 4
+                                        font.pixelSize: 11
+                                        enabled: root.canSendOutput
+                                        buttonColor: enabled ? Qt.rgba(modelData.r / 127.0, modelData.g / 127.0, modelData.b / 127.0, 0.25) : Theme.buttonDisabledColor
+                                        onClicked: appController.setFaderPortButtonRgb(
+                                            root.controlId, modelData.r, modelData.g, modelData.b
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -526,6 +576,7 @@ Rectangle {
                                     defaultHeight: 32
                                     defaultRadius: 6
                                     font.pixelSize: 13
+                                    enabled: appController.mode === "mock"
                                     onClicked: appController.nudgeJog(-1.0)
                                 }
 
@@ -535,6 +586,7 @@ Rectangle {
                                     defaultHeight: 32
                                     defaultRadius: 6
                                     font.pixelSize: 13
+                                    enabled: appController.mode === "mock"
                                     onClicked: appController.nudgeJog(1.0)
                                 }
                             }

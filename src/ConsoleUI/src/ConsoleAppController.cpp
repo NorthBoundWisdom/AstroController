@@ -804,6 +804,8 @@ void ConsoleAppController::rebuildSelectedControlInfo()
     bool pressed = false;
     bool ledOn = false;
     bool hasLed = false;
+    bool hasRgb = false;
+    QString rgbHex;
     QString txAddress = QStringLiteral("--");
     QString rxAddress = QStringLiteral("--");
 
@@ -854,6 +856,11 @@ void ConsoleAppController::rebuildSelectedControlInfo()
             ledOn = st.buttonLedStates.value(*btn, astro::devices::faderport::FaderPortLedState::Off)
                 != astro::devices::faderport::FaderPortLedState::Off;
             hasLed = info ? info->hasLed : true;
+            hasRgb = info ? info->hasRgbLed : false;
+            if (hasRgb)
+            {
+                rgbHex = formatRgbHex(st.buttonRgbColors.value(*btn, {}), ledOn);
+            }
             value01 = pressed ? 1.0 : 0.0;
             target01 = ledOn ? 1.0 : 0.0;
             rawObserved = pressed ? 127 : 0;
@@ -1202,6 +1209,8 @@ void ConsoleAppController::rebuildSelectedControlInfo()
         {QStringLiteral("pressed"), pressed},
         {QStringLiteral("ledOn"), ledOn},
         {QStringLiteral("hasLed"), hasLed},
+        {QStringLiteral("hasRgb"), hasRgb},
+        {QStringLiteral("rgbHex"), rgbHex},
         {QStringLiteral("txAddress"), txAddress},
         {QStringLiteral("rxAddress"), rxAddress}
     };
@@ -1209,6 +1218,13 @@ void ConsoleAppController::rebuildSelectedControlInfo()
 
 void ConsoleAppController::pressButton(const QString& buttonId, bool pressed)
 {
+    // Hardware mode strictly forbids fabricating simulated input events ("模拟不冒充实体").
+    // Clicking a button on screen still selects it in the Inspector via FaderPortPanel/emitSelect.
+    if (mode_ == QStringLiteral("hardware"))
+    {
+        return;
+    }
+
     const qint64 ts = nowMs();
 
     if (activeDeviceId_ == QStringLiteral("faderport"))
@@ -1343,10 +1359,27 @@ void ConsoleAppController::toggleButtonLed(const QString& buttonId)
         const auto currentLed = faderPort_.state().buttonLedStates.value(
             *btn, astro::devices::faderport::FaderPortLedState::Off);
         const bool nextOn = (currentLed == astro::devices::faderport::FaderPortLedState::Off);
-        const auto cmd = astro::devices::faderport::FaderPortFeedbackCommand::makeButtonLed(*btn, nextOn);
-        const auto res = faderPort_.applyFeedback(cmd, /*isRemote=*/false, ts);
         const auto info = astro::devices::faderport::buttonInfo(*btn);
         const QString label = info ? info->label : buttonId;
+
+        if (nextOn && info && info->hasRgbLed)
+        {
+            const auto rgb = faderPort_.state().buttonRgbColors.value(
+                *btn, astro::devices::faderport::FaderPortRgbColor{28, 95, 127});
+            const auto rgbCmd = astro::devices::faderport::FaderPortFeedbackCommand::makeButtonRgb(
+                *btn, rgb.r, rgb.g, rgb.b);
+            const auto rgbRes = faderPort_.applyFeedback(rgbCmd, /*isRemote=*/false, ts);
+            for (const QByteArray& msg : rgbRes.messages)
+            {
+                (void)sendHardwareBytesIfAllowed(
+                    msg,
+                    /*isMotorCommand=*/false,
+                    QStringLiteral("FP2 RGB %1 (%2,%3,%4)").arg(label).arg(rgb.r).arg(rgb.g).arg(rgb.b));
+            }
+        }
+
+        const auto cmd = astro::devices::faderport::FaderPortFeedbackCommand::makeButtonLed(*btn, nextOn);
+        const auto res = faderPort_.applyFeedback(cmd, /*isRemote=*/false, ts);
 
         for (const QByteArray& msg : res.messages)
         {
@@ -1465,8 +1498,71 @@ void ConsoleAppController::toggleButtonLed(const QString& buttonId)
     }
 }
 
+void ConsoleAppController::setFaderPortButtonRgb(const QString& buttonId, int r, int g, int b)
+{
+    if (activeDeviceId_ != QStringLiteral("faderport"))
+    {
+        return;
+    }
+    if (effectiveListenOnly())
+    {
+        appendMidiLog(
+            QStringLiteral("out"),
+            {},
+            QStringLiteral("Blocked RGB update for '%1' (INV-01 listen-only active)").arg(buttonId));
+        return;
+    }
+
+    const auto btn = resolveFaderPortButton(buttonId);
+    if (!btn.has_value())
+    {
+        return;
+    }
+    const auto info = astro::devices::faderport::buttonInfo(*btn);
+    if (!info.has_value() || !info->hasRgbLed)
+    {
+        return;
+    }
+
+    const qint64 ts = nowMs();
+    const auto cr = static_cast<uint8_t>(std::clamp(r, 0, 127));
+    const auto cg = static_cast<uint8_t>(std::clamp(g, 0, 127));
+    const auto cb = static_cast<uint8_t>(std::clamp(b, 0, 127));
+
+    const auto rgbCmd = astro::devices::faderport::FaderPortFeedbackCommand::makeButtonRgb(*btn, cr, cg, cb);
+    const auto rgbRes = faderPort_.applyFeedback(rgbCmd, /*isRemote=*/false, ts);
+    for (const QByteArray& msg : rgbRes.messages)
+    {
+        (void)sendHardwareBytesIfAllowed(
+            msg,
+            /*isMotorCommand=*/false,
+            QStringLiteral("FP2 RGB %1 (%2,%3,%4)").arg(info->label).arg(cr).arg(cg).arg(cb));
+    }
+
+    // Ensure the RGB button backlight is turned ON so the color change is immediately visible on hardware.
+    if (faderPort_.state().buttonLedStates.value(*btn, astro::devices::faderport::FaderPortLedState::Off)
+        == astro::devices::faderport::FaderPortLedState::Off)
+    {
+        const auto ledCmd = astro::devices::faderport::FaderPortFeedbackCommand::makeButtonLed(*btn, true);
+        const auto ledRes = faderPort_.applyFeedback(ledCmd, /*isRemote=*/false, ts);
+        for (const QByteArray& msg : ledRes.messages)
+        {
+            (void)sendHardwareBytesIfAllowed(
+                msg,
+                /*isMotorCommand=*/false,
+                QStringLiteral("FP2 LED %1 -> ON").arg(info->label));
+        }
+    }
+
+    rebuildFaderPortState();
+}
+
 void ConsoleAppController::setFader(int index, double value01)
 {
+    if (mode_ == QStringLiteral("hardware"))
+    {
+        return;
+    }
     if (!std::isfinite(value01))
     {
         return;
@@ -1536,6 +1632,10 @@ void ConsoleAppController::setFader(int index, double value01)
 
 void ConsoleAppController::setFaderTouch(int index, bool touched)
 {
+    if (mode_ == QStringLiteral("hardware"))
+    {
+        return;
+    }
     const qint64 ts = nowMs();
 
     if (activeDeviceId_ == QStringLiteral("faderport"))
@@ -1678,6 +1778,10 @@ void ConsoleAppController::recallMotor(int index, double target01)
 
 void ConsoleAppController::nudgeEncoder(int index, double delta)
 {
+    if (mode_ == QStringLiteral("hardware"))
+    {
+        return;
+    }
     if (!std::isfinite(delta) || delta == 0.0)
     {
         return;
@@ -1802,6 +1906,10 @@ void ConsoleAppController::nudgeEncoder(int index, double delta)
 
 void ConsoleAppController::pushEncoder(int index, bool pressed)
 {
+    if (mode_ == QStringLiteral("hardware"))
+    {
+        return;
+    }
     const qint64 ts = nowMs();
 
     if (activeDeviceId_ == QStringLiteral("faderport"))
@@ -1866,6 +1974,10 @@ void ConsoleAppController::pushEncoder(int index, bool pressed)
 
 void ConsoleAppController::nudgeJog(double delta)
 {
+    if (mode_ == QStringLiteral("hardware"))
+    {
+        return;
+    }
     if (!std::isfinite(delta) || delta == 0.0)
     {
         return;
@@ -2059,7 +2171,11 @@ bool ConsoleAppController::connectHardware(const QString& inputId, const QString
             emit safetyStateChanged();
         }
         faderPort_.setConnected(true);
+        faderPort_.motorGate().clearObservedPosition();
+        faderPort_.motorGate().resetMotionState();
         xTouchOne_.setConnected(true);
+        xTouchOne_.motorGate().clearObservedPosition();
+        xTouchOne_.motorGate().resetMotionState();
     }
     else
     {
@@ -2327,6 +2443,7 @@ void ConsoleAppController::allLedsOff()
     }
 
     const qint64 ts = nowMs();
+    const bool forceHardwareClear = (mode_ == QStringLiteral("hardware"));
 
     if (activeDeviceId_ == QStringLiteral("faderport"))
     {
@@ -2338,7 +2455,7 @@ void ConsoleAppController::allLedsOff()
             }
             const auto cur = faderPort_.state().buttonLedStates.value(
                 info.button, astro::devices::faderport::FaderPortLedState::Off);
-            if (cur != astro::devices::faderport::FaderPortLedState::Off)
+            if (forceHardwareClear || cur != astro::devices::faderport::FaderPortLedState::Off)
             {
                 const auto cmd = astro::devices::faderport::FaderPortFeedbackCommand::makeButtonLed(info.button, false);
                 const auto res = faderPort_.applyFeedback(cmd, /*isRemote=*/false, ts);
@@ -2354,6 +2471,11 @@ void ConsoleAppController::allLedsOff()
 
     if (activeDeviceId_ == QStringLiteral("xtouch-one"))
     {
+        const auto protoMode = xTouchOne_.protocolMode();
+        const bool useMidi = (protoMode == astro::devices::xtouch_one::XTouchOneProtocolMode::Midi
+                              || protoMode == astro::devices::xtouch_one::XTouchOneProtocolMode::MidiRel);
+        const bool useCc = (protoMode == astro::devices::xtouch_one::XTouchOneProtocolMode::CChg
+                            || protoMode == astro::devices::xtouch_one::XTouchOneProtocolMode::CChgRel);
         for (const auto& info : astro::devices::xtouch_one::buttonCatalog())
         {
             if (!info.hasLed)
@@ -2362,13 +2484,27 @@ void ConsoleAppController::allLedsOff()
             }
             const auto cur = xTouchOne_.state().buttonLeds.value(
                 info.button, astro::devices::xtouch_one::XTouchOneLedState::Off);
-            if (cur != astro::devices::xtouch_one::XTouchOneLedState::Off)
+            if (forceHardwareClear || cur != astro::devices::xtouch_one::XTouchOneLedState::Off)
             {
                 const auto cmd = astro::devices::xtouch_one::XTouchOneFeedbackCommand::makeButtonLed(info.button, false);
                 const auto res = xTouchOne_.applyFeedback(cmd, /*isRemote=*/false, ts);
-                for (const QByteArray& msg : res.messages)
+                if (useMidi || useCc)
                 {
-                    (void)sendHardwareBytesIfAllowed(msg, false, QStringLiteral("XTO LED %1 -> OFF").arg(info.label));
+                    const QByteArray wire = astro::devices::xtouch_one::encodeLedMidi(
+                        info.button, astro::devices::xtouch_one::XTouchOneLedState::Off, useCc);
+                    if (!wire.isEmpty())
+                    {
+                        (void)sendHardwareBytesIfAllowed(
+                            wire, false, QStringLiteral("XTO LED %1 -> OFF").arg(info.label));
+                    }
+                }
+                else
+                {
+                    for (const QByteArray& msg : res.messages)
+                    {
+                        (void)sendHardwareBytesIfAllowed(
+                            msg, false, QStringLiteral("XTO LED %1 -> OFF").arg(info.label));
+                    }
                 }
             }
         }
@@ -2380,8 +2516,9 @@ void ConsoleAppController::allLedsOff()
     {
         for (int i = 0; i < astro::devices::xtouch_compact::kButtonCount; ++i)
         {
-            if (xTouchCompact_.state().buttonLeds[static_cast<std::size_t>(i)]
-                != astro::devices::xtouch_compact::ButtonLight::Off)
+            if (forceHardwareClear
+                || xTouchCompact_.state().buttonLeds[static_cast<std::size_t>(i)]
+                    != astro::devices::xtouch_compact::ButtonLight::Off)
             {
                 const QByteArray msg = xTouchCompact_.setButtonLed(
                     i + 1, astro::devices::xtouch_compact::ButtonLight::Off, /*isRemote=*/false);
@@ -2398,13 +2535,14 @@ void ConsoleAppController::allLedsOff()
 
     if (activeDeviceId_ == QStringLiteral("bcr2000"))
     {
-        const auto src = (mode_ == QStringLiteral("hardware"))
+        const auto src = forceHardwareClear
             ? astro::kit::DeviceSource::Hardware
             : astro::kit::DeviceSource::Simulation;
         bool any = false;
         for (int i = 0; i < astro::devices::bcr2000::kButtonCount; ++i)
         {
-            if (astro::devices::bcr2000::isButtonLedLit(
+            if (forceHardwareClear
+                || astro::devices::bcr2000::isButtonLedLit(
                     bcr2000_.state().buttonLeds[static_cast<std::size_t>(i)]))
             {
                 (void)bcr2000_.enqueueButtonLedFeedback(i + 1, 0U, src);
@@ -2423,8 +2561,149 @@ void ConsoleAppController::allLedsOff()
     }
 }
 
+void ConsoleAppController::lightHalfLeds()
+{
+    if (effectiveListenOnly())
+    {
+        appendMidiLog(
+            QStringLiteral("out"),
+            {},
+            QStringLiteral("Blocked lightHalfLeds (INV-01 listen-only active)"));
+        return;
+    }
+
+    const qint64 ts = nowMs();
+
+    if (activeDeviceId_ == QStringLiteral("faderport"))
+    {
+        int ledIdx = 0;
+        for (const auto& info : astro::devices::faderport::buttonCatalog())
+        {
+            if (!info.hasLed)
+            {
+                continue;
+            }
+            const bool turnOn = ((ledIdx++ % 2) == 0);
+            if (turnOn && info.hasRgbLed)
+            {
+                const auto rgb = faderPort_.state().buttonRgbColors.value(
+                    info.button, astro::devices::faderport::FaderPortRgbColor{28, 95, 127});
+                const auto rgbCmd = astro::devices::faderport::FaderPortFeedbackCommand::makeButtonRgb(
+                    info.button, rgb.r, rgb.g, rgb.b);
+                const auto rgbRes = faderPort_.applyFeedback(rgbCmd, /*isRemote=*/false, ts);
+                for (const QByteArray& msg : rgbRes.messages)
+                {
+                    (void)sendHardwareBytesIfAllowed(
+                        msg,
+                        false,
+                        QStringLiteral("FP2 RGB %1 (%2,%3,%4)").arg(info.label).arg(rgb.r).arg(rgb.g).arg(rgb.b));
+                }
+            }
+            const auto cmd = astro::devices::faderport::FaderPortFeedbackCommand::makeButtonLed(info.button, turnOn);
+            const auto res = faderPort_.applyFeedback(cmd, /*isRemote=*/false, ts);
+            for (const QByteArray& msg : res.messages)
+            {
+                (void)sendHardwareBytesIfAllowed(
+                    msg,
+                    false,
+                    QStringLiteral("FP2 LED %1 -> %2").arg(info.label, turnOn ? QStringLiteral("ON") : QStringLiteral("OFF")));
+            }
+        }
+        rebuildFaderPortState();
+        return;
+    }
+
+    if (activeDeviceId_ == QStringLiteral("xtouch-one"))
+    {
+        const auto protoMode = xTouchOne_.protocolMode();
+        const bool useMidi = (protoMode == astro::devices::xtouch_one::XTouchOneProtocolMode::Midi
+                              || protoMode == astro::devices::xtouch_one::XTouchOneProtocolMode::MidiRel);
+        const bool useCc = (protoMode == astro::devices::xtouch_one::XTouchOneProtocolMode::CChg
+                            || protoMode == astro::devices::xtouch_one::XTouchOneProtocolMode::CChgRel);
+        int ledIdx = 0;
+        for (const auto& info : astro::devices::xtouch_one::buttonCatalog())
+        {
+            if (!info.hasLed)
+            {
+                continue;
+            }
+            const bool turnOn = ((ledIdx++ % 2) == 0);
+            const auto state = turnOn ? astro::devices::xtouch_one::XTouchOneLedState::On
+                                      : astro::devices::xtouch_one::XTouchOneLedState::Off;
+            const auto cmd = astro::devices::xtouch_one::XTouchOneFeedbackCommand::makeButtonLed(info.button, turnOn);
+            const auto res = xTouchOne_.applyFeedback(cmd, /*isRemote=*/false, ts);
+            if (useMidi || useCc)
+            {
+                const QByteArray wire = astro::devices::xtouch_one::encodeLedMidi(info.button, state, useCc);
+                if (!wire.isEmpty())
+                {
+                    (void)sendHardwareBytesIfAllowed(
+                        wire,
+                        false,
+                        QStringLiteral("XTO LED %1 -> %2").arg(info.label, turnOn ? QStringLiteral("ON") : QStringLiteral("OFF")));
+                }
+            }
+            else
+            {
+                for (const QByteArray& msg : res.messages)
+                {
+                    (void)sendHardwareBytesIfAllowed(
+                        msg,
+                        false,
+                        QStringLiteral("XTO LED %1 -> %2").arg(info.label, turnOn ? QStringLiteral("ON") : QStringLiteral("OFF")));
+                }
+            }
+        }
+        rebuildXTouchOneState();
+        return;
+    }
+
+    if (activeDeviceId_ == QStringLiteral("xtouch-compact"))
+    {
+        for (int i = 0; i < astro::devices::xtouch_compact::kButtonCount; ++i)
+        {
+            const bool turnOn = ((i % 2) == 0);
+            const auto light = turnOn ? astro::devices::xtouch_compact::ButtonLight::On
+                                      : astro::devices::xtouch_compact::ButtonLight::Off;
+            const QByteArray msg = xTouchCompact_.setButtonLed(i + 1, light, /*isRemote=*/false);
+            if (!msg.isEmpty())
+            {
+                (void)sendHardwareBytesIfAllowed(
+                    msg,
+                    false,
+                    QStringLiteral("XTC LED %1 -> %2")
+                        .arg(xTouchCompactButtonLabel(i), turnOn ? QStringLiteral("ON") : QStringLiteral("OFF")));
+            }
+        }
+        rebuildXTouchCompactState();
+        return;
+    }
+
+    if (activeDeviceId_ == QStringLiteral("bcr2000"))
+    {
+        const auto src = (mode_ == QStringLiteral("hardware"))
+            ? astro::kit::DeviceSource::Hardware
+            : astro::kit::DeviceSource::Simulation;
+        for (int i = 0; i < astro::devices::bcr2000::kButtonCount; ++i)
+        {
+            const uint8_t val = ((i % 2) == 0) ? 127U : 0U;
+            (void)bcr2000_.enqueueButtonLedFeedback(i + 1, val, src);
+        }
+        const QVector<QByteArray> msgs = bcr2000_.flushFeedback(ts);
+        for (const QByteArray& msg : msgs)
+        {
+            (void)sendHardwareBytesIfAllowed(msg, false, QStringLiteral("BCR Half LEDs Test"));
+        }
+        rebuildBcr2000State();
+    }
+}
+
 void ConsoleAppController::zeroEncoder(int index)
 {
+    if (mode_ == QStringLiteral("hardware"))
+    {
+        return;
+    }
     const qint64 ts = nowMs();
 
     if (activeDeviceId_ == QStringLiteral("faderport"))
@@ -2483,6 +2762,10 @@ void ConsoleAppController::zeroEncoder(int index)
 
 void ConsoleAppController::setParameterValue(const QString& controlId, double value01)
 {
+    if (mode_ == QStringLiteral("hardware"))
+    {
+        return;
+    }
     if (!std::isfinite(value01))
     {
         return;

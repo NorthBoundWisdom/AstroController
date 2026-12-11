@@ -144,6 +144,9 @@ public:
     /// Updates last observed physical/simulated fader position in [0.0, 1.0].
     void updateObservedPosition(double normalized01) noexcept;
 
+    /// Clears observed position back to unknown (e.g. when attaching fresh hardware).
+    void clearObservedPosition() noexcept;
+
     std::optional<double> observedPosition() const noexcept
     {
         return observedPosition01_;

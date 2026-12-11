@@ -29,6 +29,23 @@ Item {
         return "rgba(" + Math.round(c.r * 255) + "," + Math.round(c.g * 255) + "," + Math.round(c.b * 255) + "," + alpha + ")"
     }
 
+    function mixColor(baseColor, tintColor, weight) {
+        var b = Qt.color(baseColor)
+        var t = Qt.color(tintColor)
+        var w = Math.max(0.0, Math.min(1.0, weight))
+        return Qt.rgba(
+            b.r * (1.0 - w) + t.r * w,
+            b.g * (1.0 - w) + t.g * w,
+            b.b * (1.0 - w) + t.b * w,
+            1.0
+        )
+    }
+
+    function mixColorCss(baseColor, tintColor, weight) {
+        var c = mixColor(baseColor, tintColor, weight)
+        return "rgb(" + Math.round(c.r * 255) + "," + Math.round(c.g * 255) + "," + Math.round(c.b * 255) + ")"
+    }
+
     function findButton(defaultId, aliases) {
         if (!buttonList || buttonList.length === 0) {
             return null
@@ -159,6 +176,7 @@ Item {
         property string secondaryLabel: ""
         property string hexCode: ""
         property bool shiftStyle: false
+        property real idleTintStrength: 0.24
         property bool ledOn: false
         property color rgbColor: "#38BDF8"
         property bool pressed: false
@@ -184,10 +202,10 @@ Item {
             // Soft multi-layer outer LED illumination halo
             Rectangle {
                 anchors.fill: parent
-                anchors.margins: -5.5
-                radius: 9
+                anchors.margins: -7
+                radius: 10
                 color: keyItem.rgbColor
-                opacity: keyItem.ledOn ? 0.16 : 0.0
+                opacity: keyItem.ledOn ? 0.28 : 0.0
                 visible: opacity > 0.01
 
                 Behavior on opacity {
@@ -196,10 +214,10 @@ Item {
             }
             Rectangle {
                 anchors.fill: parent
-                anchors.margins: -2.8
-                radius: 6.5
+                anchors.margins: -3.2
+                radius: 7
                 color: keyItem.rgbColor
-                opacity: keyItem.ledOn ? 0.30 : 0.0
+                opacity: keyItem.ledOn ? 0.50 : 0.0
                 visible: opacity > 0.01
 
                 Behavior on opacity {
@@ -216,29 +234,45 @@ Item {
                 border.color: keyItem.selected ? "#4A84F0" : "#252422"
             }
 
-            // Tactile rubber keycap face
+            // Tactile rubber keycap face (dim powered-on tint when idle, vivid LED glow when lit)
             Rectangle {
                 anchors.fill: parent
                 anchors.margins: 1.5
                 radius: 3.5
-                border.width: 0.9
+                border.width: keyItem.ledOn ? 1.2 : 0.9
                 border.color: keyItem.ledOn
-                    ? Qt.lighter(keyItem.rgbColor, 1.28)
-                    : (keyItem.shiftStyle ? "#A68560" : "#CECCC6")
+                    ? Qt.lighter(keyItem.rgbColor, 1.55)
+                    : (keyItem.shiftStyle
+                        ? "#9E7E59"
+                        : root.mixColor("#9A9790", keyItem.rgbColor, keyItem.idleTintStrength * 0.9))
 
                 gradient: Gradient {
                     GradientStop {
                         position: 0.0
                         color: keyItem.ledOn
-                            ? Qt.lighter(keyItem.rgbColor, 1.14)
-                            : (keyItem.shiftStyle ? "#8B6D4D" : "#B8B6B0")
+                            ? Qt.lighter(keyItem.rgbColor, 1.32)
+                            : (keyItem.shiftStyle
+                                ? "#7C6042"
+                                : root.mixColor("#86837C", keyItem.rgbColor, keyItem.idleTintStrength))
                     }
                     GradientStop {
                         position: 1.0
                         color: keyItem.ledOn
-                            ? Qt.darker(keyItem.rgbColor, 1.14)
-                            : (keyItem.shiftStyle ? "#6D5338" : "#989690")
+                            ? keyItem.rgbColor
+                            : (keyItem.shiftStyle
+                                ? "#614930"
+                                : root.mixColor("#686560", keyItem.rgbColor, keyItem.idleTintStrength * 0.85))
                     }
+                }
+
+                // Bright luminous center sheen when LED is actively ON
+                Rectangle {
+                    visible: keyItem.ledOn
+                    anchors.fill: parent
+                    anchors.margins: 1.5
+                    radius: 2.5
+                    color: "#FFFFFF"
+                    opacity: 0.22
                 }
 
                 // Subtle top specular highlight
@@ -295,7 +329,7 @@ Item {
             }
         }
 
-        // Crisp PreSonus white/warm secondary shift legend pill underneath
+        // Subtle translucent secondary shift legend pill underneath
         Rectangle {
             visible: keyItem.secondaryLabel.length > 0
             anchors.horizontalCenter: parent.horizontalCenter
@@ -303,7 +337,9 @@ Item {
             width: keyItem.width - 2
             height: 14
             radius: 2.5
-            color: "#E6E4DF"
+            color: Qt.rgba(232 / 255, 229 / 255, 223 / 255, 0.18)
+            border.width: 0.5
+            border.color: Qt.rgba(232 / 255, 229 / 255, 223 / 255, 0.16)
 
             Text {
                 anchors.fill: parent
@@ -315,8 +351,8 @@ Item {
                 fontSizeMode: Text.HorizontalFit
                 minimumPixelSize: 7
                 font.pixelSize: 9
-                font.bold: true
-                color: "#151412"
+                font.weight: Font.Medium
+                color: Qt.rgba(238 / 255, 236 / 255, 230 / 255, 0.72)
             }
         }
 
@@ -424,8 +460,8 @@ Item {
 
                     // Soft outer LED halo
                     if (arrowItem.ledOn) {
-                        traceArrowPath(ctx, pad - 2, pad - 2, cw + 4, ch + 4, 15, 4.5, left)
-                        ctx.fillStyle = root.rgbaStr(arrowItem.rgbColor, 0.34)
+                        traceArrowPath(ctx, pad - 3, pad - 3, cw + 6, ch + 6, 15.5, 5, left)
+                        ctx.fillStyle = root.rgbaStr(arrowItem.rgbColor, 0.45)
                         ctx.fill()
                     }
 
@@ -434,25 +470,25 @@ Item {
                     ctx.fillStyle = "#0A0908"
                     ctx.fill()
 
-                    // Inner rubber keycap face
+                    // Inner rubber keycap face (dim powered-on tint when idle, vivid LED glow when lit)
                     var inset = 1.6
                     traceArrowPath(ctx, pad + inset, pad + inset, cw - inset * 2, ch - inset * 2, 13, 3, left)
                     var grad = ctx.createLinearGradient(0, pad + inset, 0, pad + ch - inset)
                     if (arrowItem.ledOn) {
-                        grad.addColorStop(0.0, String(Qt.lighter(arrowItem.rgbColor, 1.15)))
-                        grad.addColorStop(1.0, String(Qt.darker(arrowItem.rgbColor, 1.14)))
+                        grad.addColorStop(0.0, String(Qt.lighter(arrowItem.rgbColor, 1.35)))
+                        grad.addColorStop(1.0, String(arrowItem.rgbColor))
                     } else {
-                        grad.addColorStop(0.0, "#B8B6B0")
-                        grad.addColorStop(1.0, "#989690")
+                        grad.addColorStop(0.0, root.mixColorCss("#86837C", arrowItem.rgbColor, 0.20))
+                        grad.addColorStop(1.0, root.mixColorCss("#686560", arrowItem.rgbColor, 0.16))
                     }
                     ctx.fillStyle = grad
                     ctx.fill()
 
                     // Specular border on cap face
-                    ctx.lineWidth = 0.85
+                    ctx.lineWidth = arrowItem.ledOn ? 1.2 : 0.85
                     ctx.strokeStyle = arrowItem.ledOn
-                        ? String(Qt.lighter(arrowItem.rgbColor, 1.28))
-                        : "#D0CEC8"
+                        ? String(Qt.lighter(arrowItem.rgbColor, 1.55))
+                        : root.mixColorCss("#9A9790", arrowItem.rgbColor, 0.22)
                     ctx.stroke()
 
                     // Pressed shade
@@ -495,7 +531,7 @@ Item {
             }
         }
 
-        // Secondary legend pill (Undo / Redo)
+        // Subtle translucent secondary legend pill (Undo / Redo)
         Rectangle {
             visible: arrowItem.secondaryLabel.length > 0
             anchors.horizontalCenter: parent.horizontalCenter
@@ -504,7 +540,9 @@ Item {
             width: 46
             height: 14
             radius: 2.5
-            color: "#E6E4DF"
+            color: Qt.rgba(232 / 255, 229 / 255, 223 / 255, 0.18)
+            border.width: 0.5
+            border.color: Qt.rgba(232 / 255, 229 / 255, 223 / 255, 0.16)
 
             Text {
                 anchors.fill: parent
@@ -512,8 +550,8 @@ Item {
                 verticalAlignment: Text.AlignVCenter
                 text: arrowItem.secondaryLabel
                 font.pixelSize: 9
-                font.bold: true
-                color: "#151412"
+                font.weight: Font.Medium
+                color: Qt.rgba(238 / 255, 236 / 255, 230 / 255, 0.72)
             }
         }
 
@@ -741,6 +779,7 @@ Item {
 
         property string iconType: "playpause" // loop, rew, fwd, stop, playpause, rec
         property string hexCode: ""
+        property real idleTintStrength: 0.22
         property bool ledOn: false
         property color rgbColor: "#34D399"
         property bool pressed: false
@@ -766,10 +805,10 @@ Item {
             // Soft multi-layer outer LED halo
             Rectangle {
                 anchors.fill: parent
-                anchors.margins: -6
+                anchors.margins: -7.5
                 radius: width / 2
                 color: circItem.rgbColor
-                opacity: circItem.ledOn ? 0.16 : 0.0
+                opacity: circItem.ledOn ? 0.28 : 0.0
                 visible: opacity > 0.01
 
                 Behavior on opacity {
@@ -778,10 +817,10 @@ Item {
             }
             Rectangle {
                 anchors.fill: parent
-                anchors.margins: -3
+                anchors.margins: -3.5
                 radius: width / 2
                 color: circItem.rgbColor
-                opacity: circItem.ledOn ? 0.30 : 0.0
+                opacity: circItem.ledOn ? 0.50 : 0.0
                 visible: opacity > 0.01
 
                 Behavior on opacity {
@@ -798,26 +837,40 @@ Item {
                 border.color: circItem.selected ? "#4A84F0" : "#282725"
             }
 
-            // Warm satin silver circular rubber cap
+            // Warm satin circular rubber cap with dim powered-on tint when idle, vivid LED glow when lit
             Rectangle {
                 id: circFace
                 anchors.fill: parent
                 anchors.margins: 2.5
                 radius: width / 2
-                border.width: 0.9
+                border.width: circItem.ledOn ? 1.2 : 0.9
                 border.color: circItem.ledOn
-                    ? Qt.lighter(circItem.rgbColor, 1.28)
-                    : "#D4D2CC"
+                    ? Qt.lighter(circItem.rgbColor, 1.55)
+                    : root.mixColor("#9A9790", circItem.rgbColor, circItem.idleTintStrength * 0.9)
 
                 gradient: Gradient {
                     GradientStop {
                         position: 0.0
-                        color: circItem.ledOn ? Qt.lighter(circItem.rgbColor, 1.16) : "#BFBDB7"
+                        color: circItem.ledOn
+                            ? Qt.lighter(circItem.rgbColor, 1.32)
+                            : root.mixColor("#86837C", circItem.rgbColor, circItem.idleTintStrength)
                     }
                     GradientStop {
                         position: 1.0
-                        color: circItem.ledOn ? Qt.darker(circItem.rgbColor, 1.14) : "#96948E"
+                        color: circItem.ledOn
+                            ? circItem.rgbColor
+                            : root.mixColor("#686560", circItem.rgbColor, circItem.idleTintStrength * 0.85)
                     }
+                }
+
+                // Bright luminous center sheen when LED is actively ON
+                Rectangle {
+                    visible: circItem.ledOn
+                    anchors.fill: parent
+                    anchors.margins: 2
+                    radius: width / 2
+                    color: "#FFFFFF"
+                    opacity: 0.20
                 }
 
                 // Pressed overlay
