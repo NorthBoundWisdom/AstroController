@@ -43,6 +43,7 @@ public:
                 MIDIEndpointInfo ep;
                 ep.id = QStringLiteral("winmm-in-%1").arg(i);
                 ep.name = QString::fromWCharArray(caps.szPname);
+                ep.deviceId = ep.name.trimmed().toLower();
                 ep.model = ep.name;
                 ep.direction = MIDIDirection::Input;
                 ep.isVirtual = false;
@@ -65,6 +66,7 @@ public:
                 MIDIEndpointInfo ep;
                 ep.id = QStringLiteral("winmm-out-%1").arg(i);
                 ep.name = QString::fromWCharArray(caps.szPname);
+                ep.deviceId = ep.name.trimmed().toLower();
                 ep.model = ep.name;
                 ep.direction = MIDIDirection::Output;
                 ep.isVirtual = isSoftwareSynth;

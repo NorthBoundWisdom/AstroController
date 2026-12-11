@@ -2,6 +2,7 @@
 
 #include "AstroController/ConsoleMIDI/MIDITransport.h"
 #include "AstroController/ConsoleSurfaceHost/MonitorCLI.h"
+#include "AstroController/Devices/XTouchOne/XTouchOneNativeSession.h"
 #include "AstroController/SurfacePlugins/SurfaceControlSession.h"
 
 #include <QCoreApplication>
@@ -26,13 +27,15 @@ void printUsage(std::FILE* stream)
         "  session  Run interactive line-delimited JSON control session over stdin/stdout\n"
         "options:\n"
         "  --device <faderport|xtouch-one|xtouch-compact|bcr2000>  Target surface (default: faderport)\n"
-        "  --origin <simulation|hardware>                          Session origin (default: simulation)\n"
+        "  --origin, --source <simulation|hardware>                Session origin (default: simulation)\n"
         "  --loopback                                              Use deterministic LoopbackVirtualTransport\n"
-        "  --output, --out <path.jsonl>                            Output JSONL path for record\n"
-        "  --input <endpoint-id>                                   Explicit input endpoint ID for record\n"
-        "  --mode <mode>                                           Capture mode label for record (default: observe)\n"
+        "  --output, --out <path-or-endpoint-id>                   Output JSONL path (record) or MIDI endpoint ID (session)\n"
+        "  --input <endpoint-id>                                   Explicit input MIDI endpoint ID\n"
+        "  --mode <mode>                                           Capture mode (record) or Midi|MidiRel|CChg|CChgRel (session)\n"
+        "  --channel <1-16>                                        MIDI channel for native device session (default: 1)\n"
         "  --include-virtual                                       Include virtual endpoints in probe/record\n"
-        "  --write                                                 Allow set_input in simulation session\n"
+        "  --write                                                 Allow write / hardware display output in session\n"
+        "  --allow-recall                                          Allow touch-gated local fader recall in hardware session\n"
         "  --json                                                  Format output as JSON\n"
         "  --help, -h                                              Show this help message\n";
     std::fputs(kUsage, stream);
@@ -68,6 +71,10 @@ int main(int argc, char* argv[])
     bool includeVirtual = false;
     bool jsonOutput = false;
     bool allowWrite = false;
+    bool allowRecall = false;
+    bool useNativeSession = false;
+    bool modeSpecified = false;
+    int midiChannel = 1;
     QString outputPath;
     QString inputEndpointId;
     QString recordMode = QStringLiteral("observe");
@@ -99,21 +106,27 @@ int main(int argc, char* argv[])
             }
             deviceId = normalized;
         }
-        else if (arg == QLatin1String("--origin"))
+        else if (arg == QLatin1String("--origin") || arg == QLatin1String("--source"))
         {
             if (i + 1 >= args.size())
             {
-                std::fputs("error: missing value after --origin\n", stderr);
+                writeUtf8(stderr, QStringLiteral("error: missing value after %1\n").arg(arg));
                 printUsage(stderr);
                 return 2;
             }
             const auto parsed = astro::plugins::originFromString(args.at(++i));
             if (!parsed.has_value())
             {
-                std::fputs("error: invalid --origin (expected simulation or hardware)\n", stderr);
+                writeUtf8(
+                    stderr,
+                    QStringLiteral("error: invalid %1 (expected simulation or hardware)\n").arg(arg));
                 return 2;
             }
             origin = *parsed;
+            if (arg == QLatin1String("--source"))
+            {
+                useNativeSession = true;
+            }
         }
         else if (arg == QLatin1String("--loopback"))
         {
@@ -130,6 +143,28 @@ int main(int argc, char* argv[])
         else if (arg == QLatin1String("--write"))
         {
             allowWrite = true;
+        }
+        else if (arg == QLatin1String("--allow-recall"))
+        {
+            allowRecall = true;
+            useNativeSession = true;
+        }
+        else if (arg == QLatin1String("--channel"))
+        {
+            if (i + 1 >= args.size())
+            {
+                std::fputs("error: missing value after --channel\n", stderr);
+                return 2;
+            }
+            bool okCh = false;
+            const int ch = args.at(++i).toInt(&okCh);
+            if (!okCh || ch < 1 || ch > 16)
+            {
+                std::fputs("error: invalid --channel (expected 1-16)\n", stderr);
+                return 2;
+            }
+            midiChannel = ch;
+            useNativeSession = true;
         }
         else if (arg == QLatin1String("--output") || arg == QLatin1String("--out"))
         {
@@ -157,6 +192,7 @@ int main(int argc, char* argv[])
                 return 2;
             }
             recordMode = args.at(++i);
+            modeSpecified = true;
         }
         else if (arg.startsWith(QLatin1String("-")))
         {
@@ -252,6 +288,85 @@ int main(int argc, char* argv[])
     }
     else if (subcommand == QLatin1String("session"))
     {
+        const bool nativeXTouchOne = (deviceId == QLatin1String("xtouch-one"))
+            && (useNativeSession || modeSpecified || !inputEndpointId.isEmpty() || !outputPath.isEmpty());
+        if (nativeXTouchOne)
+        {
+            using astro::devices::xtouch_one::XTouchOneNativeSession;
+            using astro::devices::xtouch_one::XTouchOneNativeSessionConfig;
+
+            XTouchOneNativeSessionConfig nativeCfg;
+            nativeCfg.isHardware = hardwareOrigin;
+            nativeCfg.channel = static_cast<uint8_t>(midiChannel);
+            if (modeSpecified)
+            {
+                const auto parsedMode = XTouchOneNativeSession::parseNativeMode(recordMode);
+                if (!parsedMode.has_value())
+                {
+                    std::fputs(
+                        "error: --mode (Midi|MidiRel|CChg|CChgRel) and --channel (1-16) must match the device mode\n",
+                        stderr);
+                    return 2;
+                }
+                nativeCfg.mode = *parsedMode;
+            }
+            else
+            {
+                nativeCfg.mode = astro::devices::xtouch_one::XTouchOneProtocolMode::MidiRel;
+            }
+
+            if (!nativeCfg.isHardware)
+            {
+                if (!inputEndpointId.isEmpty() || !outputPath.isEmpty() || allowWrite || allowRecall)
+                {
+                    std::fputs("error: a simulation session takes no MIDI endpoints or --write\n", stderr);
+                    return 2;
+                }
+                nativeCfg.allowDisplayWrite = true;
+                nativeCfg.allowRecall = true;
+            }
+            else
+            {
+                if (inputEndpointId.isEmpty())
+                {
+                    std::fputs("error: hardware session requires --input <endpoint-id>\n", stderr);
+                    return 2;
+                }
+                if (allowWrite && outputPath.isEmpty())
+                {
+                    std::fputs("error: --write requires --output <endpoint-id>\n", stderr);
+                    return 2;
+                }
+                if (!allowWrite && !outputPath.isEmpty())
+                {
+                    std::fputs("error: --output requires --write\n", stderr);
+                    return 2;
+                }
+                if (allowRecall && (!allowWrite || outputPath.isEmpty()))
+                {
+                    std::fputs("error: --allow-recall requires --write and --output\n", stderr);
+                    return 2;
+                }
+                nativeCfg.inputEndpointId = inputEndpointId;
+                nativeCfg.outputEndpointId = outputPath;
+                nativeCfg.allowDisplayWrite = allowWrite;
+                nativeCfg.allowRecall = allowRecall;
+            }
+
+            QString nativeErr;
+            rc = XTouchOneNativeSession::runInteractive(
+                nativeCfg,
+                transport.get(),
+                stdin,
+                stdout,
+                &nativeErr);
+            if (!nativeErr.isEmpty())
+            {
+                writeUtf8(stderr, QStringLiteral("error: %1\n").arg(nativeErr));
+            }
+            return rc;
+        }
+
         // runSession writes compact JSON response lines directly to stdout.
         rc = monitor.runSession(stdin, stdout, origin, allowWrite);
         return rc;

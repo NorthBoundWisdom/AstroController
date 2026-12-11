@@ -519,6 +519,49 @@ def test_astro_monitor(monitor_bin: Path) -> None:
         if rc != 0:
             raise AssertionError(f"hardware session exited {rc}: {stderr_text}")
 
+    # Verify X-Touch One native MidiRel local JSON session (used by RobimPipe Mock Workbench)
+    proc = JsonLineProcess(
+        [
+            str(monitor_bin),
+            "session",
+            "--device",
+            "xtouch-one",
+            "--source",
+            "simulation",
+            "--mode",
+            "MidiRel",
+            "--channel",
+            "1",
+        ]
+    )
+    try:
+        st = proc.request({"id": "1", "op": "status"})
+        if not st.get("ok") or st["result"]["mode"] != "MidiRel" or not st["result"]["connected"]:
+            raise AssertionError(f"xtouch-one native session status failed: {st}")
+        disp = proc.request({"id": "2", "op": "display", "args": ["lcd", "MOCK", "LINK"]})
+        if not disp.get("ok") or disp["result"]["target"] != "lcd":
+            raise AssertionError(f"xtouch-one native session display failed: {disp}")
+        act = proc.request({"id": "3", "op": "act", "args": ["button", "10", "true"]})
+        if not act.get("ok"):
+            raise AssertionError(f"xtouch-one native session act failed: {act}")
+        ev = proc.request({"id": "4", "op": "events", "after": 0})
+        details = [entry["detail"] for entry in ev["result"]["entries"]]
+        if not any(d.startswith("lcd ") for d in details) or "button.10 press true" not in details:
+            raise AssertionError(f"xtouch-one native session events mismatch: {details}")
+        conf = proc.request({"id": "5", "op": "confirm-fader-released", "args": ["1"]})
+        if not conf.get("ok"):
+            raise AssertionError(f"xtouch-one native session confirm-fader-released failed: {conf}")
+        rec = proc.request({"id": "6", "op": "recall", "args": ["64"]})
+        if not rec.get("ok") or rec["result"]["state"] != "applied":
+            raise AssertionError(f"xtouch-one native session recall failed: {rec}")
+        q = proc.request({"id": "7", "op": "quit"})
+        if not q.get("ok"):
+            raise AssertionError(f"xtouch-one native session quit failed: {q}")
+    finally:
+        rc, stderr_text = proc.close()
+        if rc != 0:
+            raise AssertionError(f"xtouch-one native session exited {rc}: {stderr_text}")
+
 
 def test_astro_review(review_bin: Path) -> None:
     with tempfile.TemporaryDirectory(prefix="astro_review_test_") as tmp_dir:
