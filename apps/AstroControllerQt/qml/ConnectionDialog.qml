@@ -6,14 +6,27 @@ import GeoControls 1.0
 DialogShell {
     id: root
 
-    width: 580
-    height: 460
-    titleText: "MIDI 硬件连接 — " + appController.activeDeviceTitle
-    showHeader: true
-    showCloseButton: true
+    width: 640
+    height: 490
+    cornerRadius: 10
+    showHeader: false
+    showCloseButton: false
     showFooter: true
     showFooterSeparator: true
     bodyFillHeight: true
+    contentMargin: 0
+    topSpacerHeight: 0
+    bottomSpacerHeight: 0
+    footerTopMargin: 12
+    footerBottomMargin: 12
+
+    background: Rectangle {
+        radius: root.cornerRadius
+        color: Theme.windowColor
+        border.color: Theme.midColor
+        border.width: 1
+        antialiasing: true
+    }
 
     property string pickedInputId: appController.selectedInputEndpointId
     property string pickedOutputId: appController.selectedOutputEndpointId
@@ -25,62 +38,135 @@ DialogShell {
     }
 
     bodyItem: ColumnLayout {
-        spacing: 12
+        spacing: 0
 
-        // Safety & connection summary card
+        // Crisp 48px dialog title bar (avoids DialogShell's missing Layout.preferredHeight on header)
         Rectangle {
             Layout.fillWidth: true
-            implicitHeight: bannerCol.implicitHeight + 20
-            radius: 8
-            color: "#15171C"
-            border.color: Theme.dividerColor
-            border.width: 1
+            Layout.preferredHeight: 48
+            color: Theme.alternateBaseColor
+            radius: root.cornerRadius
+            antialiasing: true
 
-            ColumnLayout {
-                id: bannerCol
+            // Square off bottom corners of header
+            Rectangle {
                 anchors.left: parent.left
                 anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.margins: 10
-                spacing: 4
+                anchors.bottom: parent.bottom
+                height: root.cornerRadius
+                color: parent.color
+            }
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 10
-
-                    Text {
-                        text: appController.activeDeviceTitle
-                        color: Theme.textColor
-                        font.pixelSize: 14
-                        font.weight: Font.Bold
-                    }
-
-                    Item { Layout.fillWidth: true }
-
-                    Text {
-                        text: appController.connectionSummary
-                        color: "#3FD5B8"
-                        font.family: Theme.monoFont.family
-                        font.pixelSize: 12
-                        elide: Text.ElideRight
-                    }
-                }
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 18
+                anchors.rightMargin: 12
+                spacing: 12
 
                 Text {
                     Layout.fillWidth: true
-                    text: "安全守卫：硬件连接始终以「只监听」且锁定电机召回的状态启动，扫描与连接过程不发送任何 MIDI 字节。"
-                    color: Theme.placeholderTextColor
-                    font.pixelSize: 12
-                    wrapMode: Text.WordWrap
+                    text: "MIDI 硬件连接 — " + appController.activeDeviceTitle
+                    color: Theme.textColor
+                    font.pixelSize: 15
+                    font.weight: Font.DemiBold
+                    verticalAlignment: Text.AlignVCenter
+                    elide: Text.ElideRight
                 }
+
+                Rectangle {
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitWidth: 30
+                    implicitHeight: 30
+                    radius: 6
+                    color: closeMa.pressed ? Theme.buttonPressedColor : (closeMa.containsMouse ? Theme.buttonHoveredColor : "transparent")
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "✕"
+                        color: closeMa.containsMouse ? Theme.textColor : Theme.placeholderTextColor
+                        font.pixelSize: 14
+                        font.weight: Font.Medium
+                    }
+
+                    MouseArea {
+                        id: closeMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.requestClose("button")
+                    }
+                }
+            }
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 1
+                color: Theme.dividerColor
             }
         }
 
-        // Two-column Input / Output endpoint selector
-        RowLayout {
+        ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.margins: 16
             spacing: 12
+
+            // Safety & connection summary card
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: bannerCol.implicitHeight + 20
+                radius: 8
+                color: "#191715"
+                border.color: Theme.dividerColor
+                border.width: 1
+
+                ColumnLayout {
+                    id: bannerCol
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 10
+                    spacing: 4
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        Text {
+                            text: appController.activeDeviceTitle
+                            color: Theme.textColor
+                            font.pixelSize: 14
+                            font.weight: Font.Bold
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignRight
+                            text: appController.connectionSummary
+                            color: "#3FD5B8"
+                            font.family: Theme.monoFont.family
+                            font.pixelSize: 12
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "安全守卫：硬件连接始终以「只监听」且锁定电机召回的状态启动，扫描与连接过程不发送任何 MIDI 字节。"
+                        color: Theme.placeholderTextColor
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
+
+            // Two-column Input / Output endpoint selector
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 12
 
             // MIDI Inputs column
             ColumnLayout {
@@ -99,7 +185,7 @@ DialogShell {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     radius: 8
-                    color: "#14161A"
+                    color: "#181614"
                     border.color: Theme.dividerColor
                     border.width: 1
                     clip: true
@@ -127,8 +213,8 @@ DialogShell {
                                     radius: 6
                                     color: selected
                                         ? Qt.rgba(63 / 255, 213 / 255, 184 / 255, 0.16)
-                                        : (inMa.containsMouse ? "#22252C" : "#1B1D22")
-                                    border.color: selected ? "#3FD5B8" : "#2A2E37"
+                                        : (inMa.containsMouse ? "#272523" : "#1F1D1B")
+                                    border.color: selected ? "#3FD5B8" : "#312F2B"
                                     border.width: 1
 
                                     ColumnLayout {
@@ -209,7 +295,7 @@ DialogShell {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     radius: 8
-                    color: "#14161A"
+                    color: "#181614"
                     border.color: Theme.dividerColor
                     border.width: 1
                     clip: true
@@ -237,8 +323,8 @@ DialogShell {
                                     radius: 6
                                     color: selected
                                         ? Qt.rgba(63 / 255, 213 / 255, 184 / 255, 0.16)
-                                        : (outMa.containsMouse ? "#22252C" : "#1B1D22")
-                                    border.color: selected ? "#3FD5B8" : "#2A2E37"
+                                        : (outMa.containsMouse ? "#272523" : "#1F1D1B")
+                                    border.color: selected ? "#3FD5B8" : "#312F2B"
                                     border.width: 1
 
                                     ColumnLayout {
@@ -301,70 +387,80 @@ DialogShell {
                     }
                 }
             }
+            }
         }
     }
 
-    footerItem: RowLayout {
-        spacing: 8
+    footerItem: Item {
+        implicitHeight: footerRow.implicitHeight
 
-        CustomButton {
-            text: "刷新端点"
-            defaultHeight: 34
-            defaultRadius: 6
-            leftPadding: 14
-            rightPadding: 14
-            font.pixelSize: 13
-            onClicked: appController.refreshMidiEndpoints()
-        }
+        RowLayout {
+            id: footerRow
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: 16
+            anchors.rightMargin: 16
+            spacing: 8
 
-        CustomButton {
-            text: "自动匹配硬件"
-            defaultHeight: 34
-            defaultRadius: 6
-            leftPadding: 14
-            rightPadding: 14
-            font.pixelSize: 13
-            buttonColor: "#1E3A5F"
-            hoveredColor: "#254A7A"
-            buttonTextColor: "#DBEAFE"
-            onClicked: {
-                if (appController.autoConnectHardware()) {
-                    root.pickedInputId = appController.selectedInputEndpointId
-                    root.pickedOutputId = appController.selectedOutputEndpointId
+            CustomButton {
+                text: "刷新端点"
+                defaultHeight: 34
+                defaultRadius: 6
+                leftPadding: 14
+                rightPadding: 14
+                font.pixelSize: 13
+                onClicked: appController.refreshMidiEndpoints()
+            }
+
+            CustomButton {
+                text: "自动匹配硬件"
+                defaultHeight: 34
+                defaultRadius: 6
+                leftPadding: 14
+                rightPadding: 14
+                font.pixelSize: 13
+                buttonColor: "#1E3A5F"
+                hoveredColor: "#254A7A"
+                buttonTextColor: "#DBEAFE"
+                onClicked: {
+                    if (appController.autoConnectHardware()) {
+                        root.pickedInputId = appController.selectedInputEndpointId
+                        root.pickedOutputId = appController.selectedOutputEndpointId
+                    }
                 }
             }
-        }
 
-        Item { Layout.fillWidth: true }
+            Item { Layout.fillWidth: true }
 
-        CustomButton {
-            text: "断开连接"
-            defaultHeight: 34
-            defaultRadius: 6
-            leftPadding: 14
-            rightPadding: 14
-            font.pixelSize: 13
-            enabled: appController.mode === "hardware" && appController.connected
-            onClicked: {
-                appController.disconnectHardware()
-                root.pickedInputId = ""
-                root.pickedOutputId = ""
+            CustomButton {
+                text: "断开连接"
+                defaultHeight: 34
+                defaultRadius: 6
+                leftPadding: 14
+                rightPadding: 14
+                font.pixelSize: 13
+                enabled: appController.mode === "hardware" && appController.connected
+                onClicked: {
+                    appController.disconnectHardware()
+                    root.pickedInputId = ""
+                    root.pickedOutputId = ""
+                }
             }
-        }
 
-        CustomButton {
-            text: "连接选中端点"
-            defaultHeight: 34
-            defaultRadius: 6
-            leftPadding: 14
-            rightPadding: 14
-            font.pixelSize: 13
-            font.weight: Font.DemiBold
-            enabled: root.pickedInputId.length > 0 || root.pickedOutputId.length > 0
-            buttonColor: enabled ? "#1E463F" : Theme.buttonDisabledColor
-            hoveredColor: "#265950"
-            buttonTextColor: enabled ? "#A7F3D0" : Theme.disabledTextColor
-            onClicked: appController.connectHardware(root.pickedInputId, root.pickedOutputId)
+            CustomButton {
+                text: "连接选中端点"
+                defaultHeight: 34
+                defaultRadius: 6
+                leftPadding: 14
+                rightPadding: 14
+                font.pixelSize: 13
+                font.weight: Font.DemiBold
+                enabled: root.pickedInputId.length > 0 || root.pickedOutputId.length > 0
+                buttonColor: enabled ? "#1E463F" : Theme.buttonDisabledColor
+                hoveredColor: "#265950"
+                buttonTextColor: enabled ? "#A7F3D0" : Theme.disabledTextColor
+                onClicked: appController.connectHardware(root.pickedInputId, root.pickedOutputId)
+            }
         }
     }
 }

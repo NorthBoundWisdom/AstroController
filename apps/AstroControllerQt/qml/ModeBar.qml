@@ -74,7 +74,7 @@ Rectangle {
                         text: "Mock 设备"
                         font.pixelSize: 13
                         font.weight: root.isMock ? Font.Bold : Font.Medium
-                        color: root.isMock ? "#0C1116" : "#CBD2DC"
+                        color: root.isMock ? "#12100E" : "#D3D2CE"
                     }
 
                     MouseArea {
@@ -99,7 +99,7 @@ Rectangle {
                         text: "Hardware"
                         font.pixelSize: 13
                         font.weight: !root.isMock ? Font.Bold : Font.Medium
-                        color: !root.isMock ? "#0C1116" : "#CBD2DC"
+                        color: !root.isMock ? "#12100E" : "#D3D2CE"
                     }
 
                     MouseArea {
@@ -146,7 +146,7 @@ Rectangle {
                         text: "只监听"
                         font.pixelSize: 13
                         font.weight: root.isHwListen ? Font.Bold : Font.Medium
-                        color: root.isHwListen ? "#0C1116" : "#CBD2DC"
+                        color: root.isHwListen ? "#12100E" : "#D3D2CE"
                     }
 
                     MouseArea {
@@ -170,7 +170,7 @@ Rectangle {
                         text: "允许发送"
                         font.pixelSize: 13
                         font.weight: root.isHwSend ? Font.Bold : Font.Medium
-                        color: root.isHwSend ? "#0C1116" : "#CBD2DC"
+                        color: root.isHwSend ? "#12100E" : "#D3D2CE"
                     }
 
                     MouseArea {
@@ -211,7 +211,7 @@ Rectangle {
             Layout.minimumWidth: 80
             Layout.alignment: Qt.AlignVCenter
             text: root.statusExplanation
-            color: "#C4CBD6"
+            color: "#CCCBC7"
             font.pixelSize: 13
             elide: Text.ElideRight
         }
@@ -224,7 +224,7 @@ Rectangle {
             Layout.minimumWidth: 360
             implicitHeight: 34
             radius: 7
-            color: "#111215"
+            color: "#141210"
             border.color: Theme.midColor
             model: root.deviceNames
             currentIndex: root.deviceIndexFor(appController.activeDeviceId)

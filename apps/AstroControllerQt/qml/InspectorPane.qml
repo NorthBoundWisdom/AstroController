@@ -125,8 +125,8 @@ Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: controlCardCol.implicitHeight + 20
                     radius: 8
-                    color: "#15171C"
-                    border.color: "#262A33"
+                    color: "#191715"
+                    border.color: "#2C2A28"
                     border.width: 1
 
                     ColumnLayout {
@@ -245,7 +245,7 @@ Rectangle {
                                     enabled: root.canRecallMotor
                                     buttonColor: enabled ? "#1E463F" : Theme.buttonDisabledColor
                                     hoveredColor: "#265950"
-                                    pressedColor: "#173731"
+                                    pressedColor: "#2F2D2B"
                                     buttonTextColor: enabled ? "#A7F3D0" : Theme.disabledTextColor
                                     tooltipText: root.touched
                                         ? "触摸中：松手后再发送电机召回"
@@ -542,13 +542,13 @@ Rectangle {
                     }
                 }
 
-                // 3. MIDI Address Card (recessed #15171C)
+                // 3. MIDI Address Card (recessed #191715)
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: addrCol.implicitHeight + 18
                     radius: 8
-                    color: "#15171C"
-                    border.color: "#262A33"
+                    color: "#191715"
+                    border.color: "#2C2A28"
                     border.width: 1
 
                     ColumnLayout {

@@ -26,13 +26,13 @@ target_link_libraries(ConsoleUI
         Qt6::QuickControls2
         GeoControls::Controls
         GeoControls::AppShell
-        Astro::SurfacePlugins
-        Astro::ControlSurfaceKit
-        Astro::ConsoleMIDI
-        Astro::ConsoleCapture
-        Astro::ConsoleWorkspace
         Astro::FaderPort
         Astro::XTouchOne
         Astro::XTouchCompact
         Astro::BCR2000
+        Astro::ConsoleCapture
+        Astro::ConsoleMIDI
+        Astro::ConsoleWorkspace
+        Astro::ControlSurfaceKit
+        Astro::SurfacePlugins
 )

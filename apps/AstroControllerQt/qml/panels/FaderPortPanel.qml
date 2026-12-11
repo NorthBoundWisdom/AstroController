@@ -1,5 +1,5 @@
+pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Layouts
 
 Item {
     id: root
@@ -23,6 +23,11 @@ Item {
     readonly property var buttonList: (fpState && fpState.buttons) ? fpState.buttons : []
     readonly property string selectedControlId: (controller && controller.selectedControlId) ? String(controller.selectedControlId) : ""
     readonly property bool faderSelected: selectedControlId === "fader.0" || selectedControlId === "fader"
+    readonly property string monoFont: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
+
+    function rgbaStr(c, alpha) {
+        return "rgba(" + Math.round(c.r * 255) + "," + Math.round(c.g * 255) + "," + Math.round(c.b * 255) + "," + alpha + ")"
+    }
 
     function findButton(defaultId, aliases) {
         if (!buttonList || buttonList.length === 0) {
@@ -99,6 +104,1230 @@ Item {
         }
     }
 
+    // Recessed Torx/hex machine screw
+    component FpScrew: Item {
+        id: screw
+        width: 11
+        height: 11
+        property color rimColor: "#3D3B37"
+        property color headColor: "#1E1D1B"
+
+        Canvas {
+            anchors.fill: parent
+            onPaint: {
+                if (width <= 0 || height <= 0) return
+                var ctx = getContext("2d")
+                if (!ctx) return
+                ctx.clearRect(0, 0, width, height)
+
+                var cx = width / 2
+                var cy = height / 2
+                var r = Math.min(cx, cy) - 0.6
+
+                ctx.beginPath()
+                ctx.arc(cx, cy, r, 0, Math.PI * 2)
+                ctx.fillStyle = screw.headColor
+                ctx.fill()
+                ctx.lineWidth = 0.9
+                ctx.strokeStyle = screw.rimColor
+                ctx.stroke()
+
+                // Recessed hex/Torx socket
+                var hr = r * 0.48
+                ctx.beginPath()
+                for (var i = 0; i < 6; ++i) {
+                    var ang = (Math.PI / 3) * i - Math.PI / 6
+                    var px = cx + Math.cos(ang) * hr
+                    var py = cy + Math.sin(ang) * hr
+                    if (i === 0) ctx.moveTo(px, py)
+                    else ctx.lineTo(px, py)
+                }
+                ctx.closePath()
+                ctx.fillStyle = "#080706"
+                ctx.fill()
+            }
+        }
+    }
+
+    // Authentic PreSonus rectangular rubber keycap with hex address and white shift pill
+    component FpKeycap: Item {
+        id: keyItem
+        width: 60
+        height: 50
+
+        property string label: ""
+        property string secondaryLabel: ""
+        property string hexCode: ""
+        property bool shiftStyle: false
+        property bool ledOn: false
+        property color rgbColor: "#38BDF8"
+        property bool pressed: false
+        property bool selected: false
+
+        signal pressStateChanged(bool isPressed)
+
+        property bool _localPressed: false
+        readonly property bool isDown: pressed || _localPressed
+
+        Item {
+            id: capWrap
+            width: keyItem.width
+            height: 32
+            anchors.top: parent.top
+            anchors.horizontalCenter: parent.horizontalCenter
+            scale: keyItem.isDown ? 0.95 : 1.0
+
+            Behavior on scale {
+                NumberAnimation { duration: 55; easing.type: Easing.OutQuad }
+            }
+
+            // Soft multi-layer outer LED illumination halo
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: -5.5
+                radius: 9
+                color: keyItem.rgbColor
+                opacity: keyItem.ledOn ? 0.16 : 0.0
+                visible: opacity > 0.01
+
+                Behavior on opacity {
+                    NumberAnimation { duration: 95; easing.type: Easing.OutQuad }
+                }
+            }
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: -2.8
+                radius: 6.5
+                color: keyItem.rgbColor
+                opacity: keyItem.ledOn ? 0.30 : 0.0
+                visible: opacity > 0.01
+
+                Behavior on opacity {
+                    NumberAnimation { duration: 95; easing.type: Easing.OutQuad }
+                }
+            }
+
+            // Dark recessed key well + selection border
+            Rectangle {
+                anchors.fill: parent
+                radius: 4.5
+                color: "#0A0908"
+                border.width: keyItem.selected ? 2 : 1
+                border.color: keyItem.selected ? "#4A84F0" : "#252422"
+            }
+
+            // Tactile rubber keycap face
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 1.5
+                radius: 3.5
+                border.width: 0.9
+                border.color: keyItem.ledOn
+                    ? Qt.lighter(keyItem.rgbColor, 1.28)
+                    : (keyItem.shiftStyle ? "#A68560" : "#CECCC6")
+
+                gradient: Gradient {
+                    GradientStop {
+                        position: 0.0
+                        color: keyItem.ledOn
+                            ? Qt.lighter(keyItem.rgbColor, 1.14)
+                            : (keyItem.shiftStyle ? "#8B6D4D" : "#B8B6B0")
+                    }
+                    GradientStop {
+                        position: 1.0
+                        color: keyItem.ledOn
+                            ? Qt.darker(keyItem.rgbColor, 1.14)
+                            : (keyItem.shiftStyle ? "#6D5338" : "#989690")
+                    }
+                }
+
+                // Subtle top specular highlight
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.leftMargin: 3
+                    anchors.rightMargin: 3
+                    anchors.topMargin: 1
+                    height: 1
+                    color: "#FFFFFF"
+                    opacity: keyItem.ledOn ? 0.42 : (keyItem.shiftStyle ? 0.24 : 0.36)
+                }
+
+                // Pressed shade overlay
+                Rectangle {
+                    visible: keyItem.isDown
+                    anchors.fill: parent
+                    radius: parent.radius
+                    color: "#000000"
+                    opacity: 0.20
+                }
+
+                // Crisp dark bold primary label
+                Text {
+                    anchors.centerIn: parent
+                    anchors.verticalCenterOffset: -3
+                    width: parent.width - 8
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    text: keyItem.label
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: 8
+                    font.pixelSize: 11
+                    font.bold: true
+                    color: "#141210"
+                }
+
+                // Subtle small hex MIDI note code in bottom-right corner
+                Text {
+                    visible: keyItem.hexCode.length > 0
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.rightMargin: 3
+                    anchors.bottomMargin: 1.5
+                    text: keyItem.hexCode
+                    font.pixelSize: 7
+                    font.bold: true
+                    font.family: root.monoFont
+                    color: "#1A1815"
+                    opacity: keyItem.shiftStyle ? 0.65 : 0.54
+                }
+            }
+        }
+
+        // Crisp PreSonus white/warm secondary shift legend pill underneath
+        Rectangle {
+            visible: keyItem.secondaryLabel.length > 0
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            width: keyItem.width - 2
+            height: 14
+            radius: 2.5
+            color: "#E6E4DF"
+
+            Text {
+                anchors.fill: parent
+                anchors.leftMargin: 2
+                anchors.rightMargin: 2
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                text: keyItem.secondaryLabel
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: 7
+                font.pixelSize: 9
+                font.bold: true
+                color: "#151412"
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onPressed: function(mouse) {
+                mouse.accepted = true
+                keyItem._localPressed = true
+                keyItem.pressStateChanged(true)
+            }
+            onReleased: function(mouse) {
+                if (keyItem._localPressed) {
+                    keyItem._localPressed = false
+                    keyItem.pressStateChanged(false)
+                }
+            }
+            onCanceled: {
+                if (keyItem._localPressed) {
+                    keyItem._localPressed = false
+                    keyItem.pressStateChanged(false)
+                }
+            }
+        }
+    }
+
+    // Authentic PreSonus pentagon/chevron Prev & Next arrow keycaps drawn with Canvas
+    component FpArrowKey: Item {
+        id: arrowItem
+        width: 64
+        height: 50
+
+        property string label: ""
+        property string secondaryLabel: ""
+        property string hexCode: ""
+        property bool pointingLeft: true
+        property bool ledOn: false
+        property color rgbColor: "#38BDF8"
+        property bool pressed: false
+        property bool selected: false
+
+        signal pressStateChanged(bool isPressed)
+
+        property bool _localPressed: false
+        readonly property bool isDown: pressed || _localPressed
+
+        onLedOnChanged: arrowCanvas.requestPaint()
+        onRgbColorChanged: arrowCanvas.requestPaint()
+        onSelectedChanged: arrowCanvas.requestPaint()
+        onIsDownChanged: arrowCanvas.requestPaint()
+        onPointingLeftChanged: arrowCanvas.requestPaint()
+
+        Item {
+            id: arrowCapWrap
+            width: arrowItem.width
+            height: 32
+            anchors.top: parent.top
+            anchors.horizontalCenter: parent.horizontalCenter
+            scale: arrowItem.isDown ? 0.95 : 1.0
+
+            Behavior on scale {
+                NumberAnimation { duration: 55; easing.type: Easing.OutQuad }
+            }
+
+            Canvas {
+                id: arrowCanvas
+                x: -4
+                y: -4
+                width: parent.width + 8
+                height: parent.height + 8
+
+                function traceArrowPath(ctx, x, y, w, h, tip, r, left) {
+                    ctx.beginPath()
+                    if (left) {
+                        ctx.moveTo(x, y + h / 2)
+                        ctx.lineTo(x + tip, y)
+                        ctx.lineTo(x + w - r, y)
+                        ctx.quadraticCurveTo(x + w, y, x + w, y + r)
+                        ctx.lineTo(x + w, y + h - r)
+                        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
+                        ctx.lineTo(x + tip, y + h)
+                        ctx.closePath()
+                    } else {
+                        ctx.moveTo(x + w, y + h / 2)
+                        ctx.lineTo(x + w - tip, y)
+                        ctx.lineTo(x + r, y)
+                        ctx.quadraticCurveTo(x, y, x, y + r)
+                        ctx.lineTo(x, y + h - r)
+                        ctx.quadraticCurveTo(x, y + h, x + r, y + h)
+                        ctx.lineTo(x + w - tip, y + h)
+                        ctx.closePath()
+                    }
+                }
+
+                onPaint: {
+                    if (width <= 0 || height <= 0) return
+                    var ctx = getContext("2d")
+                    if (!ctx) return
+                    ctx.clearRect(0, 0, width, height)
+
+                    var pad = 4
+                    var cw = width - pad * 2
+                    var ch = height - pad * 2
+                    var left = arrowItem.pointingLeft
+
+                    // Soft outer LED halo
+                    if (arrowItem.ledOn) {
+                        traceArrowPath(ctx, pad - 2, pad - 2, cw + 4, ch + 4, 15, 4.5, left)
+                        ctx.fillStyle = root.rgbaStr(arrowItem.rgbColor, 0.34)
+                        ctx.fill()
+                    }
+
+                    // Recessed dark key housing bezel
+                    traceArrowPath(ctx, pad, pad, cw, ch, 14, 4, left)
+                    ctx.fillStyle = "#0A0908"
+                    ctx.fill()
+
+                    // Inner rubber keycap face
+                    var inset = 1.6
+                    traceArrowPath(ctx, pad + inset, pad + inset, cw - inset * 2, ch - inset * 2, 13, 3, left)
+                    var grad = ctx.createLinearGradient(0, pad + inset, 0, pad + ch - inset)
+                    if (arrowItem.ledOn) {
+                        grad.addColorStop(0.0, String(Qt.lighter(arrowItem.rgbColor, 1.15)))
+                        grad.addColorStop(1.0, String(Qt.darker(arrowItem.rgbColor, 1.14)))
+                    } else {
+                        grad.addColorStop(0.0, "#B8B6B0")
+                        grad.addColorStop(1.0, "#989690")
+                    }
+                    ctx.fillStyle = grad
+                    ctx.fill()
+
+                    // Specular border on cap face
+                    ctx.lineWidth = 0.85
+                    ctx.strokeStyle = arrowItem.ledOn
+                        ? String(Qt.lighter(arrowItem.rgbColor, 1.28))
+                        : "#D0CEC8"
+                    ctx.stroke()
+
+                    // Pressed shade
+                    if (arrowItem.isDown) {
+                        traceArrowPath(ctx, pad + inset, pad + inset, cw - inset * 2, ch - inset * 2, 13, 3, left)
+                        ctx.fillStyle = "rgba(0,0,0,0.20)"
+                        ctx.fill()
+                    }
+
+                    // Selection or bezel stroke
+                    traceArrowPath(ctx, pad, pad, cw, ch, 14, 4, left)
+                    ctx.lineWidth = arrowItem.selected ? 2.0 : 1.0
+                    ctx.strokeStyle = arrowItem.selected ? "#4A84F0" : "#262523"
+                    ctx.stroke()
+                }
+            }
+
+            Text {
+                anchors.centerIn: parent
+                anchors.horizontalCenterOffset: arrowItem.pointingLeft ? 4 : -4
+                anchors.verticalCenterOffset: -3
+                text: arrowItem.label
+                font.pixelSize: 11
+                font.bold: true
+                color: "#141210"
+            }
+
+            Text {
+                visible: arrowItem.hexCode.length > 0
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.rightMargin: arrowItem.pointingLeft ? 4 : 13
+                anchors.bottomMargin: 2
+                text: arrowItem.hexCode
+                font.pixelSize: 7
+                font.bold: true
+                font.family: root.monoFont
+                color: "#1A1815"
+                opacity: 0.54
+            }
+        }
+
+        // Secondary legend pill (Undo / Redo)
+        Rectangle {
+            visible: arrowItem.secondaryLabel.length > 0
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.horizontalCenterOffset: arrowItem.pointingLeft ? 4 : -4
+            anchors.bottom: parent.bottom
+            width: 46
+            height: 14
+            radius: 2.5
+            color: "#E6E4DF"
+
+            Text {
+                anchors.fill: parent
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                text: arrowItem.secondaryLabel
+                font.pixelSize: 9
+                font.bold: true
+                color: "#151412"
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onPressed: function(mouse) {
+                mouse.accepted = true
+                arrowItem._localPressed = true
+                arrowItem.pressStateChanged(true)
+            }
+            onReleased: function(mouse) {
+                if (arrowItem._localPressed) {
+                    arrowItem._localPressed = false
+                    arrowItem.pressStateChanged(false)
+                }
+            }
+            onCanceled: {
+                if (arrowItem._localPressed) {
+                    arrowItem._localPressed = false
+                    arrowItem.pressStateChanged(false)
+                }
+            }
+        }
+    }
+
+    // Authentic PreSonus smooth anodized blue push rotary encoder (NO outer LED ring)
+    component FpBlueEncoder: Item {
+        id: encItem
+        width: 78
+        height: 78
+
+        property real value: 0.5
+        property bool pushed: false
+        property bool selected: false
+        property string hexCode: "20"
+
+        signal deltaMoved(real delta)
+        signal pushStateChanged(bool down)
+        signal interacted()
+
+        property bool _localPushed: false
+        readonly property bool isPushed: pushed || _localPushed
+        readonly property real clampedValue: Math.max(0.0, Math.min(1.0, isFinite(value) ? value : 0.5))
+
+        onIsPushedChanged: domeCanvas.requestPaint()
+        onSelectedChanged: domeCanvas.requestPaint()
+
+        // Deep circular recessed shadow well
+        Rectangle {
+            anchors.fill: parent
+            radius: width / 2
+            color: "#090807"
+            border.width: encItem.selected ? 2 : 1
+            border.color: encItem.selected ? "#4A84F0" : "#2D2C29"
+        }
+
+        // Smooth anodized blue dome cap
+        Item {
+            id: knobBody
+            anchors.centerIn: parent
+            width: parent.width - 7
+            height: parent.height - 7
+            scale: encItem.isPushed ? 0.93 : 1.0
+
+            Behavior on scale {
+                NumberAnimation { duration: 55; easing.type: Easing.OutQuad }
+            }
+
+            Canvas {
+                id: domeCanvas
+                anchors.fill: parent
+                onPaint: {
+                    if (width <= 0 || height <= 0) return
+                    var ctx = getContext("2d")
+                    if (!ctx) return
+                    ctx.clearRect(0, 0, width, height)
+
+                    var cx = width / 2
+                    var cy = height / 2
+                    var r = Math.min(cx, cy) - 1
+
+                    // Smooth radial anodized blue dome (#2B7CF6 -> #0D3B82)
+                    var grad = ctx.createRadialGradient(
+                        cx - r * 0.28, cy - r * 0.34, r * 0.06,
+                        cx, cy, r * 1.08
+                    )
+                    grad.addColorStop(0.00, "#55A6FF")
+                    grad.addColorStop(0.28, "#2B7CF6")
+                    grad.addColorStop(0.68, "#1657BD")
+                    grad.addColorStop(1.00, "#0D3B82")
+
+                    ctx.beginPath()
+                    ctx.arc(cx, cy, r, 0, Math.PI * 2)
+                    ctx.fillStyle = grad
+                    ctx.fill()
+
+                    // Crisp anodized rim highlight
+                    ctx.lineWidth = 1.1
+                    ctx.strokeStyle = encItem.isPushed ? "rgba(170,220,255,0.85)" : "rgba(130,196,255,0.52)"
+                    ctx.stroke()
+
+                    // Subtle inner machined face ring
+                    ctx.beginPath()
+                    ctx.arc(cx, cy, r * 0.80, 0, Math.PI * 2)
+                    ctx.lineWidth = 0.8
+                    ctx.strokeStyle = "rgba(255,255,255,0.16)"
+                    ctx.stroke()
+                }
+            }
+
+            // Crisp white top indicator line rotating smoothly with value
+            Item {
+                anchors.fill: parent
+                rotation: -135.0 + encItem.clampedValue * 270.0
+
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: 6
+                    width: 2.6
+                    height: 10
+                    radius: 1.3
+                    color: "#FFFFFF"
+                    opacity: 0.92
+                }
+            }
+
+            // Subtle center hex address (20)
+            Text {
+                anchors.centerIn: parent
+                text: encItem.hexCode
+                font.pixelSize: 10
+                font.bold: true
+                font.family: root.monoFont
+                color: "#FFFFFF"
+                opacity: 0.82
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.SizeVerCursor
+
+            property real startY: 0
+            property real lastY: 0
+            property bool dragged: false
+            property bool shiftPush: false
+
+            onPressed: function(mouse) {
+                mouse.accepted = true
+                startY = mouse.y
+                lastY = mouse.y
+                dragged = false
+                shiftPush = (mouse.modifiers & Qt.ShiftModifier) !== 0
+                encItem.interacted()
+                if (shiftPush) {
+                    encItem._localPushed = true
+                    encItem.pushStateChanged(true)
+                }
+            }
+
+            onPositionChanged: function(mouse) {
+                if (!pressed) return
+                var totalDy = startY - mouse.y
+                var stepDy = lastY - mouse.y
+                if (!dragged && Math.abs(totalDy) >= 3) {
+                    dragged = true
+                    if (encItem._localPushed) {
+                        encItem._localPushed = false
+                        encItem.pushStateChanged(false)
+                    }
+                }
+                if (dragged && Math.abs(stepDy) >= 1) {
+                    encItem.deltaMoved(stepDy / 80.0)
+                    lastY = mouse.y
+                }
+            }
+
+            onReleased: function(mouse) {
+                if (shiftPush) {
+                    if (encItem._localPushed) {
+                        encItem._localPushed = false
+                        encItem.pushStateChanged(false)
+                    }
+                } else if (!dragged) {
+                    encItem.pushStateChanged(true)
+                    encItem.pushStateChanged(false)
+                }
+                shiftPush = false
+                dragged = false
+            }
+
+            onCanceled: {
+                if (encItem._localPushed) {
+                    encItem._localPushed = false
+                    encItem.pushStateChanged(false)
+                }
+                shiftPush = false
+                dragged = false
+            }
+
+            onDoubleClicked: function(mouse) {
+                mouse.accepted = true
+                encItem.interacted()
+                encItem.pushStateChanged(true)
+                encItem.pushStateChanged(false)
+            }
+
+            onWheel: function(wheel) {
+                wheel.accepted = true
+                encItem.interacted()
+                var steps = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.angleDelta.x
+                if (steps !== 0) {
+                    encItem.deltaMoved(steps > 0 ? 0.05 : -0.05)
+                }
+            }
+        }
+    }
+
+    // Authentic PreSonus circular rubber transport button with vector silkscreen icon & hex code
+    component FpTransportCircle: Item {
+        id: circItem
+        width: 52
+        height: 52
+
+        property string iconType: "playpause" // loop, rew, fwd, stop, playpause, rec
+        property string hexCode: ""
+        property bool ledOn: false
+        property color rgbColor: "#34D399"
+        property bool pressed: false
+        property bool selected: false
+
+        signal pressStateChanged(bool isPressed)
+
+        property bool _localPressed: false
+        readonly property bool isDown: pressed || _localPressed
+
+        onLedOnChanged: iconCanvas.requestPaint()
+        onRgbColorChanged: iconCanvas.requestPaint()
+        onIconTypeChanged: iconCanvas.requestPaint()
+
+        Item {
+            anchors.fill: parent
+            scale: circItem.isDown ? 0.94 : 1.0
+
+            Behavior on scale {
+                NumberAnimation { duration: 55; easing.type: Easing.OutQuad }
+            }
+
+            // Soft multi-layer outer LED halo
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: -6
+                radius: width / 2
+                color: circItem.rgbColor
+                opacity: circItem.ledOn ? 0.16 : 0.0
+                visible: opacity > 0.01
+
+                Behavior on opacity {
+                    NumberAnimation { duration: 95; easing.type: Easing.OutQuad }
+                }
+            }
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: -3
+                radius: width / 2
+                color: circItem.rgbColor
+                opacity: circItem.ledOn ? 0.30 : 0.0
+                visible: opacity > 0.01
+
+                Behavior on opacity {
+                    NumberAnimation { duration: 95; easing.type: Easing.OutQuad }
+                }
+            }
+
+            // Dark circular recessed bezel
+            Rectangle {
+                anchors.fill: parent
+                radius: width / 2
+                color: "#090807"
+                border.width: circItem.selected ? 2 : 1
+                border.color: circItem.selected ? "#4A84F0" : "#282725"
+            }
+
+            // Warm satin silver circular rubber cap
+            Rectangle {
+                id: circFace
+                anchors.fill: parent
+                anchors.margins: 2.5
+                radius: width / 2
+                border.width: 0.9
+                border.color: circItem.ledOn
+                    ? Qt.lighter(circItem.rgbColor, 1.28)
+                    : "#D4D2CC"
+
+                gradient: Gradient {
+                    GradientStop {
+                        position: 0.0
+                        color: circItem.ledOn ? Qt.lighter(circItem.rgbColor, 1.16) : "#BFBDB7"
+                    }
+                    GradientStop {
+                        position: 1.0
+                        color: circItem.ledOn ? Qt.darker(circItem.rgbColor, 1.14) : "#96948E"
+                    }
+                }
+
+                // Pressed overlay
+                Rectangle {
+                    visible: circItem.isDown
+                    anchors.fill: parent
+                    radius: width / 2
+                    color: "#000000"
+                    opacity: 0.20
+                }
+
+                // Crisp vector transport icon
+                Canvas {
+                    id: iconCanvas
+                    anchors.fill: parent
+                    onPaint: {
+                        if (width <= 0 || height <= 0) return
+                        var ctx = getContext("2d")
+                        if (!ctx) return
+                        ctx.clearRect(0, 0, width, height)
+
+                        var cx = width / 2
+                        var cy = height / 2 - (width > 60 ? 2.5 : 2.0)
+                        var isLarge = width > 60
+                        var kind = circItem.iconType
+                        var fg = (kind === "rec")
+                            ? (circItem.ledOn ? "#FFF5F5" : "#9E141C")
+                            : "#151412"
+
+                        ctx.fillStyle = fg
+                        ctx.strokeStyle = fg
+                        ctx.lineJoin = "round"
+                        ctx.lineCap = "round"
+
+                        if (kind === "stop") {
+                            var s = 12.5
+                            ctx.fillRect(cx - s / 2, cy - s / 2, s, s)
+                        } else if (kind === "rec") {
+                            ctx.beginPath()
+                            ctx.arc(cx, cy, 7.5, 0, Math.PI * 2)
+                            ctx.fill()
+                        } else if (kind === "rew") {
+                            var rw = 7.5
+                            var rh = 11.5
+                            // Left triangle
+                            ctx.beginPath()
+                            ctx.moveTo(cx - rw - 0.5, cy)
+                            ctx.lineTo(cx - 0.5, cy - rh / 2)
+                            ctx.lineTo(cx - 0.5, cy + rh / 2)
+                            ctx.closePath()
+                            ctx.fill()
+                            // Right triangle
+                            ctx.beginPath()
+                            ctx.moveTo(cx + 0.5, cy)
+                            ctx.lineTo(cx + rw + 0.5, cy - rh / 2)
+                            ctx.lineTo(cx + rw + 0.5, cy + rh / 2)
+                            ctx.closePath()
+                            ctx.fill()
+                        } else if (kind === "fwd") {
+                            var fw = 7.5
+                            var fh = 11.5
+                            // Left triangle
+                            ctx.beginPath()
+                            ctx.moveTo(cx - fw - 0.5, cy - fh / 2)
+                            ctx.lineTo(cx - 0.5, cy)
+                            ctx.lineTo(cx - fw - 0.5, cy + fh / 2)
+                            ctx.closePath()
+                            ctx.fill()
+                            // Right triangle
+                            ctx.beginPath()
+                            ctx.moveTo(cx + 0.5, cy - fh / 2)
+                            ctx.lineTo(cx + fw + 0.5, cy)
+                            ctx.lineTo(cx + 0.5, cy + fh / 2)
+                            ctx.closePath()
+                            ctx.fill()
+                        } else if (kind === "playpause") {
+                            var ph = isLarge ? 19.0 : 13.0
+                            var pw = isLarge ? 14.0 : 9.5
+                            var barW = isLarge ? 3.8 : 2.6
+                            var gap = isLarge ? 3.2 : 2.2
+                            var totalW = pw + gap + barW * 2 + gap
+                            var leftX = cx - totalW / 2 + 1.0
+
+                            // Play triangle
+                            ctx.beginPath()
+                            ctx.moveTo(leftX, cy - ph / 2)
+                            ctx.lineTo(leftX + pw, cy)
+                            ctx.lineTo(leftX, cy + ph / 2)
+                            ctx.closePath()
+                            ctx.fill()
+
+                            // Pause bars (II)
+                            var b1x = leftX + pw + gap
+                            ctx.fillRect(b1x, cy - ph / 2 + 0.5, barW, ph - 1.0)
+                            ctx.fillRect(b1x + barW + gap, cy - ph / 2 + 0.5, barW, ph - 1.0)
+                        } else if (kind === "loop") {
+                            // Classic rounded cycle arrows (⇄)
+                            var lw = 15.5
+                            var lh = 9.5
+                            var lr = 3.2
+                            ctx.lineWidth = 1.9
+
+                            // Top path going right
+                            ctx.beginPath()
+                            ctx.moveTo(cx - lw / 2, cy - 0.5)
+                            ctx.lineTo(cx - lw / 2, cy - lh / 2 + lr)
+                            ctx.quadraticCurveTo(cx - lw / 2, cy - lh / 2, cx - lw / 2 + lr, cy - lh / 2)
+                            ctx.lineTo(cx + lw / 2 - 2.5, cy - lh / 2)
+                            ctx.stroke()
+
+                            // Top right arrowhead
+                            ctx.beginPath()
+                            ctx.moveTo(cx + lw / 2 + 1.2, cy - lh / 2)
+                            ctx.lineTo(cx + lw / 2 - 3.6, cy - lh / 2 - 3.2)
+                            ctx.lineTo(cx + lw / 2 - 3.6, cy - lh / 2 + 3.2)
+                            ctx.closePath()
+                            ctx.fill()
+
+                            // Bottom path going left
+                            ctx.beginPath()
+                            ctx.moveTo(cx + lw / 2, cy + 0.5)
+                            ctx.lineTo(cx + lw / 2, cy + lh / 2 - lr)
+                            ctx.quadraticCurveTo(cx + lw / 2, cy + lh / 2, cx + lw / 2 - lr, cy + lh / 2)
+                            ctx.lineTo(cx - lw / 2 + 2.5, cy + lh / 2)
+                            ctx.stroke()
+
+                            // Bottom left arrowhead
+                            ctx.beginPath()
+                            ctx.moveTo(cx - lw / 2 - 1.2, cy + lh / 2)
+                            ctx.lineTo(cx - lw / 2 + 3.6, cy + lh / 2 - 3.2)
+                            ctx.lineTo(cx - lw / 2 + 3.6, cy + lh / 2 + 3.2)
+                            ctx.closePath()
+                            ctx.fill()
+                        }
+                    }
+                }
+
+                // Subtle bottom hex note code (56, 5B, 5C, 5D, 5E, 5F)
+                Text {
+                    visible: circItem.hexCode.length > 0
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: circFace.width > 60 ? 6 : 3.5
+                    text: circItem.hexCode
+                    font.pixelSize: 7
+                    font.bold: true
+                    font.family: root.monoFont
+                    color: "#1A1815"
+                    opacity: 0.55
+                }
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onPressed: function(mouse) {
+                mouse.accepted = true
+                circItem._localPressed = true
+                circItem.pressStateChanged(true)
+            }
+            onReleased: function(mouse) {
+                if (circItem._localPressed) {
+                    circItem._localPressed = false
+                    circItem.pressStateChanged(false)
+                }
+            }
+            onCanceled: {
+                if (circItem._localPressed) {
+                    circItem._localPressed = false
+                    circItem.pressStateChanged(false)
+                }
+            }
+        }
+    }
+
+    // Authentic PreSonus 100mm motorized fader plate with fine nonlinear dB ladder scale
+    component FpMotorFader: Item {
+        id: faderItem
+        width: 84
+        height: 496
+
+        property real position: 0.5
+        property real targetPosition: 0.5
+        property bool touched: false
+        property bool selected: false
+
+        signal touchStateChanged(bool isTouched)
+        signal valueDragged(real value01)
+        signal interacted()
+
+        property bool _dragging: false
+        readonly property bool isTouched: touched || _dragging
+        readonly property real clampedPos: Math.max(0.0, Math.min(1.0, isFinite(position) ? position : 0.0))
+        readonly property real clampedTarget: Math.max(0.0, Math.min(1.0, isFinite(targetPosition) ? targetPosition : clampedPos))
+        readonly property bool targetDiffers: Math.abs(clampedTarget - clampedPos) > 0.015
+
+        readonly property real slotCenterX: width / 2 - 8
+        readonly property real capWidth: 34
+        readonly property real capHeight: 62
+        readonly property real topMarkY: 66
+        readonly property real bottomMarkY: height - 62
+        readonly property real travel: Math.max(60, bottomMarkY - topMarkY)
+
+        readonly property var dbMarks: [
+            { label: "10", frac: 0.000, rightTick: true,  unity: false },
+            { label: "5",  frac: 0.125, rightTick: true,  unity: false },
+            { label: "U",  frac: 0.265, rightTick: true,  unity: true  },
+            { label: "5",  frac: 0.415, rightTick: true,  unity: false },
+            { label: "10", frac: 0.555, rightTick: true,  unity: false },
+            { label: "20", frac: 0.695, rightTick: true,  unity: false },
+            { label: "30", frac: 0.815, rightTick: true,  unity: false },
+            { label: "40", frac: 0.895, rightTick: true,  unity: false },
+            { label: "50", frac: 0.935, rightTick: false, unity: false },
+            { label: "60", frac: 0.968, rightTick: false, unity: false },
+            { label: "∞",  frac: 1.000, rightTick: false, unity: false }
+        ]
+
+        function yForNormalized(norm) {
+            var c = Math.max(0.0, Math.min(1.0, norm))
+            return topMarkY + travel * (1.0 - c)
+        }
+
+        function normalizedForY(mouseY) {
+            if (travel <= 0) return 0.0
+            var frac = 1.0 - ((mouseY - topMarkY) / travel)
+            return Math.max(0.0, Math.min(1.0, frac))
+        }
+
+        // Subtle outer blue selection glow
+        Rectangle {
+            visible: faderItem.selected
+            anchors.fill: parent
+            anchors.margins: -3
+            radius: 9
+            color: "#4A84F0"
+            opacity: 0.24
+        }
+
+        // Clean recessed warm gunmetal-gray plate (#504F4C -> #43423F, NO CH 1 header)
+        Rectangle {
+            anchors.fill: parent
+            radius: 6
+            border.width: faderItem.selected ? 2 : 1
+            border.color: faderItem.selected ? "#4A84F0" : "#676662"
+
+            gradient: Gradient {
+                GradientStop { position: 0.00; color: "#504F4C" }
+                GradientStop { position: 0.52; color: "#4A4946" }
+                GradientStop { position: 1.00; color: "#43423F" }
+            }
+        }
+
+        // Top & bottom recessed dark mounting screws aligned on slot axis
+        FpScrew {
+            x: faderItem.slotCenterX - width / 2
+            y: 11
+            width: 9.5
+            height: 9.5
+            rimColor: "#6B6A66"
+            headColor: "#21201E"
+        }
+        FpScrew {
+            x: faderItem.slotCenterX - width / 2
+            y: faderItem.height - 20.5
+            width: 9.5
+            height: 9.5
+            rimColor: "#6B6A66"
+            headColor: "#21201E"
+        }
+
+        // Fine horizontal ladder dB tick scale (Canvas for crisp 0.7px minor & bold white U ticks)
+        Canvas {
+            id: scaleCanvas
+            anchors.fill: parent
+            onPaint: {
+                if (width <= 0 || height <= 0) return
+                var ctx = getContext("2d")
+                if (!ctx) return
+                ctx.clearRect(0, 0, width, height)
+
+                var mid = faderItem.slotCenterX
+                var topY = faderItem.topMarkY
+                var tr = faderItem.travel
+                var marks = faderItem.dbMarks
+
+                for (var i = 0; i < marks.length; ++i) {
+                    var m = marks[i]
+                    var y = topY + tr * m.frac
+                    if (m.unity) {
+                        // Bold white Unity (U) bars
+                        ctx.fillStyle = "#FFFFFF"
+                        ctx.fillRect(mid - 20, y - 2.5, 13, 5.0)
+                        ctx.fillRect(mid + 7, y - 2.5, 7, 5.0)
+                    } else {
+                        // Major ticks left & right
+                        ctx.fillStyle = "#E2E1DD"
+                        ctx.fillRect(mid - 18, y - 0.6, 11, 1.2)
+                        if (m.rightTick) {
+                            ctx.fillRect(mid + 7, y - 0.6, 7, 1.2)
+                        }
+                    }
+
+                    // Fine minor horizontal ladder ticks between major marks
+                    if (i + 1 < marks.length) {
+                        var nextY = topY + tr * marks[i + 1].frac
+                        var gap = nextY - y
+                        var substeps = gap > 26 ? 5 : (gap > 14 ? 3 : 2)
+                        for (var s = 1; s < substeps; ++s) {
+                            var my = y + gap * (s / substeps)
+                            ctx.fillStyle = "#C7C6C2"
+                            ctx.fillRect(mid - 15, my - 0.35, 8, 0.7)
+                            if (m.rightTick) {
+                                ctx.fillStyle = "#B8B7B3"
+                                ctx.fillRect(mid + 7, my - 0.35, 4.5, 0.7)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Crisp "dB" scale header above 10
+        Text {
+            x: faderItem.slotCenterX + 20
+            y: faderItem.topMarkY - 22
+            text: "dB"
+            font.pixelSize: 9
+            font.bold: true
+            color: "#F0EFEA"
+        }
+
+        // Crisp right-side dB labels (10, 5, U, 5, 10, 20, 30, 40, 50, 60, ∞)
+        Repeater {
+            model: faderItem.dbMarks
+            delegate: Text {
+                required property var modelData
+                x: faderItem.slotCenterX + 20
+                y: faderItem.topMarkY + faderItem.travel * modelData.frac - height / 2
+                text: modelData.label
+                font.pixelSize: modelData.unity ? 9 : 8
+                font.bold: modelData.unity
+                font.weight: modelData.unity ? Font.Bold : Font.DemiBold
+                color: modelData.unity ? "#FFFFFF" : "#ECEBE7"
+            }
+        }
+
+        // Recessed mechanical fader travel slot
+        Rectangle {
+            x: faderItem.slotCenterX - width / 2
+            y: faderItem.topMarkY - 26
+            width: 7
+            height: faderItem.travel + 52
+            radius: 3.5
+            color: "#0A0908"
+            border.width: 0.9
+            border.color: "#2E2D2A"
+        }
+
+        // Glowing target-position marker (visible when targetPosition differs from actual position)
+        Item {
+            id: targetMarker
+            objectName: "faderTargetMarker"
+            visible: faderItem.targetDiffers
+            x: faderItem.slotCenterX - width / 2
+            y: faderItem.yForNormalized(faderItem.clampedTarget) - height / 2
+            width: faderItem.capWidth
+            height: 8
+
+            Rectangle {
+                anchors.fill: parent
+                radius: 4
+                color: "#2DD4BF"
+                opacity: 0.34
+            }
+
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 2.2
+                radius: 1.1
+                color: "#2DD4BF"
+            }
+        }
+
+        // Sculpted machined silver concave fader cap with center groove + capacitive touch halo
+        Item {
+            id: faderCap
+            x: faderItem.slotCenterX - width / 2
+            y: faderItem.yForNormalized(faderItem.clampedPos) - height / 2
+            width: faderItem.capWidth
+            height: faderItem.capHeight
+
+            // Capacitive touch amber halo
+            Rectangle {
+                visible: faderItem.isTouched
+                anchors.fill: parent
+                anchors.margins: -4.5
+                radius: 7
+                color: "#F59E0B"
+                opacity: 0.42
+            }
+
+            // Cap drop shadow
+            Rectangle {
+                x: 1.5
+                y: 4
+                width: parent.width
+                height: parent.height
+                radius: 3.5
+                color: "#000000"
+                opacity: 0.62
+            }
+
+            // Machined silver concave aluminum body
+            Rectangle {
+                anchors.fill: parent
+                radius: 3.5
+                border.width: faderItem.isTouched ? 2.2 : 1.1
+                border.color: faderItem.isTouched ? "#FBBF24" : "#2D2C29"
+
+                gradient: Gradient {
+                    GradientStop { position: 0.00; color: "#E0DFDB" }
+                    GradientStop { position: 0.15; color: "#9C9B97" }
+                    GradientStop { position: 0.37; color: "#F6F5F1" }
+                    GradientStop { position: 0.50; color: "#686763" }
+                    GradientStop { position: 0.63; color: "#EEEDE9" }
+                    GradientStop { position: 0.85; color: "#8C8B87" }
+                    GradientStop { position: 1.00; color: "#CECDC9" }
+                }
+
+                // Tactile center groove
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.leftMargin: 2
+                    anchors.rightMargin: 2
+                    height: 2.0
+                    color: faderItem.isTouched ? "#F59E0B" : "#141312"
+                }
+            }
+        }
+
+        // Capacitive TOUCH safety badge (hidden unless touched, keeping plate top clean)
+        Rectangle {
+            id: touchBadge
+            objectName: "faderTouchBadge"
+            visible: faderItem.isTouched
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 6
+            width: 56
+            height: 17
+            radius: 3.5
+            color: "#3B2608"
+            border.width: 1.2
+            border.color: "#F59E0B"
+
+            Text {
+                anchors.centerIn: parent
+                text: "TOUCH"
+                font.pixelSize: 10
+                font.bold: true
+                color: "#FCD34D"
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.SizeVerCursor
+
+            onPressed: function(mouse) {
+                mouse.accepted = true
+                faderItem._dragging = true
+                faderItem.interacted()
+                faderItem.touchStateChanged(true)
+                faderItem.valueDragged(faderItem.normalizedForY(mouse.y))
+            }
+
+            onPositionChanged: function(mouse) {
+                if (pressed) {
+                    faderItem.valueDragged(faderItem.normalizedForY(mouse.y))
+                }
+            }
+
+            onReleased: {
+                if (faderItem._dragging) {
+                    faderItem._dragging = false
+                    faderItem.touchStateChanged(false)
+                }
+            }
+
+            onCanceled: {
+                if (faderItem._dragging) {
+                    faderItem._dragging = false
+                    faderItem.touchStateChanged(false)
+                }
+            }
+
+            onWheel: function(wheel) {
+                wheel.accepted = true
+                faderItem.interacted()
+                var step = wheel.angleDelta.y > 0 ? 0.03 : -0.03
+                var nextVal = Math.max(0.0, Math.min(1.0, faderItem.clampedPos + step))
+                faderItem.valueDragged(nextVal)
+            }
+        }
+    }
+
     Item {
         id: chassisContainer
         width: root.naturalWidth
@@ -107,81 +1336,67 @@ Item {
         transformOrigin: Item.Center
         scale: root.panelScale
 
-        // Deep Matte-Black PreSonus FaderPort v2 Chassis
+        // Warm matte-black sculpted PreSonus FaderPort v2 aluminum chassis
         Rectangle {
             id: chassis
             anchors.fill: parent
             radius: 18
             border.width: 2
-            border.color: "#363C47"
+            border.color: "#34322F"
 
             gradient: Gradient {
-                GradientStop { position: 0.00; color: "#1E2128" }
-                GradientStop { position: 0.08; color: "#15181E" }
-                GradientStop { position: 0.92; color: "#111317" }
-                GradientStop { position: 1.00; color: "#0B0D10" }
+                GradientStop { position: 0.00; color: "#141312" }
+                GradientStop { position: 0.08; color: "#121110" }
+                GradientStop { position: 0.90; color: "#0F0E0D" }
+                GradientStop { position: 1.00; color: "#0E0D0C" }
             }
 
-            // Inner metallic bezel hairline
+            // Inner sculpted bezel hairline
             Rectangle {
                 anchors.fill: parent
                 anchors.margins: 2
                 radius: 16
                 color: "transparent"
                 border.width: 1
-                border.color: "#252A33"
+                border.color: "#22211F"
             }
 
-            // Hex chassis perimeter screws
+            // 6 dark recessed Torx/hex perimeter chassis screws
             Repeater {
                 model: [
-                    { sx: 18, sy: 22 }, { sx: 422, sy: 22 },
-                    { sx: 18, sy: 325 }, { sx: 422, sy: 325 },
-                    { sx: 18, sy: 628 }, { sx: 422, sy: 628 }
+                    { sx: 20, sy: 24 }, { sx: 420, sy: 24 },
+                    { sx: 20, sy: 316 }, { sx: 420, sy: 316 },
+                    { sx: 20, sy: 616 }, { sx: 420, sy: 616 }
                 ]
-                delegate: Rectangle {
+                delegate: FpScrew {
                     required property var modelData
-                    x: modelData.sx - 5.5
-                    y: modelData.sy - 5.5
-                    width: 11
-                    height: 11
-                    radius: 5.5
-                    color: "#232730"
-                    border.width: 1
-                    border.color: "#3B4250"
-
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: 4.5
-                        height: 4.5
-                        radius: 2.25
-                        color: "#090B0E"
-                    }
+                    x: modelData.sx - width / 2
+                    y: modelData.sy - height / 2
                 }
             }
 
-            // Authentic PreSonus Top Silkscreen (Clean, no mode/safety clutter)
+            // Authentic PreSonus Top Silkscreen
             Item {
                 id: topSilkscreen
                 x: 34
-                y: 18
+                y: 20
                 width: 374
-                height: 56
+                height: 54
 
                 Text {
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
                     text: "PreSonus"
-                    font.pixelSize: 22
+                    font.pixelSize: 21
                     font.bold: true
                     font.italic: true
-                    color: "#F0F4FA"
+                    color: "#F3F2EE"
                 }
 
                 Column {
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: 2
+                    spacing: 1.5
 
                     Text {
                         anchors.right: parent.right
@@ -189,132 +1404,87 @@ Item {
                         font.pixelSize: 18
                         font.bold: true
                         font.letterSpacing: 1.8
-                        color: "#F0F4FA"
+                        color: "#F3F2EE"
                     }
                     Text {
                         anchors.right: parent.right
                         text: "Production Controller"
                         font.pixelSize: 11
                         font.weight: Font.Medium
-                        color: "#A4AEBE"
+                        color: "#A8A7A3"
                     }
                 }
             }
 
-            // Left Full-Height Metallic Silver-Blue Fader Bay + 100mm Motorized Fader
-            Rectangle {
-                id: faderPlate
+            // Left Metallic Gunmetal-Gray Fader Plate + 100mm Motorized Fader
+            FpMotorFader {
+                id: mainFader
+                objectName: "faderPortFader"
                 x: 32
-                y: 88
-                width: 92
-                height: 528
-                radius: 7
-                border.width: root.faderSelected ? 2 : 1
-                border.color: root.faderSelected ? "#4A90FF" : "#7B8798"
-
-                gradient: Gradient {
-                    GradientStop { position: 0.00; color: "#687485" }
-                    GradientStop { position: 0.50; color: "#556171" }
-                    GradientStop { position: 1.00; color: "#444E5C" }
-                }
-
-                // Top & bottom fader plate mounting screws
-                Rectangle {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    y: 7
-                    width: 9
-                    height: 9
-                    radius: 4.5
-                    color: "#1E222A"
-                    border.width: 1
-                    border.color: "#8B97A8"
-                }
-                Rectangle {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    y: parent.height - 16
-                    width: 9
-                    height: 9
-                    radius: 4.5
-                    color: "#1E222A"
-                    border.width: 1
-                    border.color: "#8B97A8"
-                }
-
-                MotorFaderControl {
-                    id: mainFader
-                    objectName: "faderPortFader"
-                    anchors.fill: parent
-                    anchors.topMargin: 18
-                    anchors.bottomMargin: 18
-                    anchors.leftMargin: 2
-                    anchors.rightMargin: 2
-                    showPlate: false
-                    metallicPlate: true
-                    label: "CH 1"
-                    position: root.faderPosition
-                    targetPosition: root.faderTarget
-                    touched: root.faderTouched
-                    selected: root.faderSelected
-                    onInteracted: root.emitSelect("fader.0", "Motor Fader", root.faderPosition, "14-bit Motorized Fader")
-                    onTouchStateChanged: function(isTouched) {
-                        if (root.controller && typeof root.controller.setFaderTouch === "function") {
-                            root.controller.setFaderTouch(0, isTouched)
-                        }
+                y: 92
+                width: 84
+                height: 496
+                position: root.faderPosition
+                targetPosition: root.faderTarget
+                touched: root.faderTouched
+                selected: root.faderSelected
+                onInteracted: root.emitSelect("fader.0", "Motor Fader", root.faderPosition, "14-bit Motorized Fader")
+                onTouchStateChanged: function(isTouched) {
+                    if (root.controller && typeof root.controller.setFaderTouch === "function") {
+                        root.controller.setFaderTouch(0, isTouched)
                     }
-                    onValueDragged: function(value01) {
-                        if (root.controller && typeof root.controller.setFader === "function") {
-                            root.controller.setFader(0, value01)
-                        }
+                }
+                onValueDragged: function(value01) {
+                    if (root.controller && typeof root.controller.setFader === "function") {
+                        root.controller.setFader(0, value01)
                     }
                 }
             }
 
-            // Right Control Matrix
             // Row 1: Channel buttons (Solo / Mute / Arm / SHIFT)
             Row {
                 x: 138
-                y: 88
+                y: 92
                 spacing: 8
 
-                LedButtonControl {
+                FpKeycap {
                     objectName: "faderPortSoloButton"
-                    width: 62; height: 48
                     label: root.buttonLabelFor("button.8", "Solo", ["solo"])
                     secondaryLabel: "Solo Clear"
+                    hexCode: "08"
                     rgbColor: root.buttonColor("button.8", "#FBBF24", ["solo"])
                     ledOn: root.buttonLedOn("button.8", ["solo"])
                     pressed: root.buttonPressed("button.8", ["solo"])
                     selected: root.selectedControlId === root.buttonIdFor("button.8", ["solo"])
                     onPressStateChanged: function(down) { root.emitButton("button.8", "Solo", ["solo"], down) }
                 }
-                LedButtonControl {
+                FpKeycap {
                     objectName: "faderPortMuteButton"
-                    width: 62; height: 48
                     label: root.buttonLabelFor("button.16", "Mute", ["mute"])
                     secondaryLabel: "Mute Clear"
+                    hexCode: "10"
                     rgbColor: root.buttonColor("button.16", "#EF4444", ["mute"])
                     ledOn: root.buttonLedOn("button.16", ["mute"])
                     pressed: root.buttonPressed("button.16", ["mute"])
                     selected: root.selectedControlId === root.buttonIdFor("button.16", ["mute"])
                     onPressStateChanged: function(down) { root.emitButton("button.16", "Mute", ["mute"], down) }
                 }
-                LedButtonControl {
+                FpKeycap {
                     objectName: "faderPortArmButton"
-                    width: 62; height: 48
                     label: root.buttonLabelFor("button.0", "Arm", ["arm"])
                     secondaryLabel: "Arm All"
+                    hexCode: "00"
                     rgbColor: root.buttonColor("button.0", "#EF4444", ["arm"])
                     ledOn: root.buttonLedOn("button.0", ["arm"])
                     pressed: root.buttonPressed("button.0", ["arm"])
                     selected: root.selectedControlId === root.buttonIdFor("button.0", ["arm"])
                     onPressStateChanged: function(down) { root.emitButton("button.0", "Arm", ["arm"], down) }
                 }
-                LedButtonControl {
+                FpKeycap {
                     objectName: "faderPortShiftButton"
-                    width: 62; height: 48
                     label: root.buttonLabelFor("button.70", "SHIFT", ["shift"])
+                    hexCode: "46"
                     shiftStyle: true
-                    reserveSecondarySpace: true
                     rgbColor: root.buttonColor("button.70", "#F59E0B", ["shift"])
                     ledOn: root.buttonLedOn("button.70", ["shift"])
                     pressed: root.buttonPressed("button.70", ["shift"])
@@ -326,47 +1496,47 @@ Item {
             // Row 2: Automation RGB buttons (Bypass / Touch / Write / Read)
             Row {
                 x: 138
-                y: 146
+                y: 150
                 spacing: 8
 
-                LedButtonControl {
+                FpKeycap {
                     objectName: "faderPortBypassButton"
-                    width: 62; height: 48
                     label: root.buttonLabelFor("button.3", "Bypass", ["bypass"])
                     secondaryLabel: "Bypass All"
+                    hexCode: "03"
                     rgbColor: root.buttonColor("button.3", "#38BDF8", ["bypass"])
                     ledOn: root.buttonLedOn("button.3", ["bypass"])
                     pressed: root.buttonPressed("button.3", ["bypass"])
                     selected: root.selectedControlId === root.buttonIdFor("button.3", ["bypass"])
                     onPressStateChanged: function(down) { root.emitButton("button.3", "Bypass", ["bypass"], down) }
                 }
-                LedButtonControl {
+                FpKeycap {
                     objectName: "faderPortTouchButton"
-                    width: 62; height: 48
                     label: root.buttonLabelFor("button.77", "Touch", ["touch"])
                     secondaryLabel: "Latch"
+                    hexCode: "4D"
                     rgbColor: root.buttonColor("button.77", "#F59E0B", ["touch"])
                     ledOn: root.buttonLedOn("button.77", ["touch"])
                     pressed: root.buttonPressed("button.77", ["touch"])
                     selected: root.selectedControlId === root.buttonIdFor("button.77", ["touch"])
                     onPressStateChanged: function(down) { root.emitButton("button.77", "Touch", ["touch"], down) }
                 }
-                LedButtonControl {
+                FpKeycap {
                     objectName: "faderPortWriteButton"
-                    width: 62; height: 48
                     label: root.buttonLabelFor("button.75", "Write", ["write"])
                     secondaryLabel: "Trim"
+                    hexCode: "4B"
                     rgbColor: root.buttonColor("button.75", "#EF4444", ["write"])
                     ledOn: root.buttonLedOn("button.75", ["write"])
                     pressed: root.buttonPressed("button.75", ["write"])
                     selected: root.selectedControlId === root.buttonIdFor("button.75", ["write"])
                     onPressStateChanged: function(down) { root.emitButton("button.75", "Write", ["write"], down) }
                 }
-                LedButtonControl {
+                FpKeycap {
                     objectName: "faderPortReadButton"
-                    width: 62; height: 48
                     label: root.buttonLabelFor("button.74", "Read", ["read"])
                     secondaryLabel: "Off"
+                    hexCode: "4A"
                     rgbColor: root.buttonColor("button.74", "#34D399", ["read"])
                     ledOn: root.buttonLedOn("button.74", ["read"])
                     pressed: root.buttonPressed("button.74", ["read"])
@@ -375,39 +1545,78 @@ Item {
                 }
             }
 
-            // Middle Two-Tone Session Navigator Framed Bay
-            Rectangle {
+            // Middle Two-Tone Session Navigator Block (dark upper chamber #1E1D1B + warm medium-gray lower chamber #5B5956)
+            Item {
                 id: sessionNavBox
-                x: 132
-                y: 204
-                width: 284
-                height: 226
-                radius: 8
-                color: "#191D24"
-                border.width: 1.2
-                border.color: "#4B5463"
+                x: 130
+                y: 210
+                width: 280
+                height: 218
 
-                // Lower cool slate steel half matching real PreSonus faceplate
-                Rectangle {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    anchors.margins: 1
-                    height: 122
-                    radius: 7
-                    color: "#525B69"
+                Canvas {
+                    anchors.fill: parent
+                    onPaint: {
+                        if (width <= 0 || height <= 0) return
+                        var ctx = getContext("2d")
+                        if (!ctx) return
+                        ctx.clearRect(0, 0, width, height)
+
+                        var w = width
+                        var h = height
+                        var r = 7
+                        var splitY = 88
+                        var cx = w / 2
+
+                        function roundedRectPath(px, py, pw, ph, rad) {
+                            ctx.beginPath()
+                            ctx.moveTo(px + rad, py)
+                            ctx.lineTo(px + pw - rad, py)
+                            ctx.quadraticCurveTo(px + pw, py, px + pw, py + rad)
+                            ctx.lineTo(px + pw, py + ph - rad)
+                            ctx.quadraticCurveTo(px + pw, py + ph, px + pw - rad, py + ph)
+                            ctx.lineTo(px + rad, py + ph)
+                            ctx.quadraticCurveTo(px, py + ph, px, py + ph - rad)
+                            ctx.lineTo(px, py + rad)
+                            ctx.quadraticCurveTo(px, py, px + rad, py)
+                            ctx.closePath()
+                        }
+
+                        // Dark upper chamber (#1E1D1B)
+                        roundedRectPath(0.6, 0.6, w - 1.2, h - 1.2, r)
+                        ctx.fillStyle = "#1E1D1B"
+                        ctx.fill()
+
+                        // Warm medium-gray lower chamber (#5B5956) with subtle concave scoop under the blue knob
+                        ctx.beginPath()
+                        ctx.moveTo(0.6, splitY)
+                        ctx.lineTo(cx - 42, splitY)
+                        ctx.quadraticCurveTo(cx, splitY + 18, cx + 42, splitY)
+                        ctx.lineTo(w - 0.6, splitY)
+                        ctx.lineTo(w - 0.6, h - r - 0.6)
+                        ctx.quadraticCurveTo(w - 0.6, h - 0.6, w - r - 0.6, h - 0.6)
+                        ctx.lineTo(r + 0.6, h - 0.6)
+                        ctx.quadraticCurveTo(0.6, h - 0.6, 0.6, h - r - 0.6)
+                        ctx.closePath()
+                        ctx.fillStyle = "#5B5956"
+                        ctx.fill()
+
+                        // Outer metallic hairline border
+                        roundedRectPath(0.6, 0.6, w - 1.2, h - 1.2, r)
+                        ctx.lineWidth = 1.2
+                        ctx.strokeStyle = "rgba(255,255,255,0.22)"
+                        ctx.stroke()
+                    }
                 }
 
-                // Upper Navigator Row: ◀ Prev | Large Bright-Blue Push Encoder | Next ▶
-                LedButtonControl {
+                // Upper Chamber: Left-pointing Prev chevron | Smooth Anodized Blue Encoder | Right-pointing Next chevron
+                FpArrowKey {
                     objectName: "faderPortPrevButton"
-                    x: 14
-                    y: 24
-                    width: 64
-                    height: 48
-                    compact: true
-                    label: "◀ " + root.buttonLabelFor("button.46", "Prev", ["prev"])
+                    x: 20
+                    y: 22
+                    pointingLeft: true
+                    label: root.buttonLabelFor("button.46", "Prev", ["prev"])
                     secondaryLabel: "Undo"
+                    hexCode: "2E"
                     rgbColor: root.buttonColor("button.46", "#38BDF8", ["prev"])
                     ledOn: root.buttonLedOn("button.46", ["prev"])
                     pressed: root.buttonPressed("button.46", ["prev"])
@@ -415,18 +1624,15 @@ Item {
                     onPressStateChanged: function(down) { root.emitButton("button.46", "Prev", ["prev"], down) }
                 }
 
-                RotaryEncoderKnob {
+                FpBlueEncoder {
                     id: navEncoder
                     objectName: "faderPortEncoder"
-                    x: 100
-                    y: 8
-                    width: 84
-                    height: 84
+                    x: (parent.width - width) / 2
+                    y: 10
+                    width: 78
+                    height: 78
                     value: root.encoderValue
-                    blueCap: true
-                    centerReadout: Math.round(root.encoderValue * 100) + "%"
-                    showRing: false
-                    pushable: true
+                    hexCode: "20"
                     pushed: root.buttonPressed("button.32", ["push", "encoderpush", "encoder"])
                     selected: root.selectedControlId === "encoder.0" || root.selectedControlId === "encoder"
                     onInteracted: root.emitSelect("encoder.0", "Session Navigator Encoder", root.encoderValue, "Push Detented Encoder")
@@ -442,15 +1648,14 @@ Item {
                     }
                 }
 
-                LedButtonControl {
+                FpArrowKey {
                     objectName: "faderPortNextButton"
-                    x: 206
-                    y: 24
-                    width: 64
-                    height: 48
-                    compact: true
-                    label: root.buttonLabelFor("button.47", "Next", ["next"]) + " ▶"
+                    x: parent.width - width - 20
+                    y: 22
+                    pointingLeft: false
+                    label: root.buttonLabelFor("button.47", "Next", ["next"])
                     secondaryLabel: "Redo"
+                    hexCode: "2F"
                     rgbColor: root.buttonColor("button.47", "#38BDF8", ["next"])
                     ledOn: root.buttonLedOn("button.47", ["next"])
                     pressed: root.buttonPressed("button.47", ["next"])
@@ -458,46 +1663,50 @@ Item {
                     onPressStateChanged: function(down) { root.emitButton("button.47", "Next", ["next"], down) }
                 }
 
-                // Lower Navigator Row 1 (RGB capable): Link / Pan / Channel / Scroll
+                // Lower Warm-Gray Chamber Row 1: Link / Pan / Channel / Scroll
                 Row {
-                    x: 6
-                    y: 112
+                    x: 8
+                    y: 104
                     spacing: 8
 
-                    LedButtonControl {
-                        width: 62; height: 48
+                    FpKeycap {
+                        objectName: "faderPortLinkButton"
                         label: root.buttonLabelFor("button.5", "Link", ["link"])
                         secondaryLabel: "Lock"
+                        hexCode: "05"
                         rgbColor: root.buttonColor("button.5", "#38BDF8", ["link"])
                         ledOn: root.buttonLedOn("button.5", ["link"])
                         pressed: root.buttonPressed("button.5", ["link"])
                         selected: root.selectedControlId === root.buttonIdFor("button.5", ["link"])
                         onPressStateChanged: function(down) { root.emitButton("button.5", "Link", ["link"], down) }
                     }
-                    LedButtonControl {
-                        width: 62; height: 48
+                    FpKeycap {
+                        objectName: "faderPortPanButton"
                         label: root.buttonLabelFor("button.42", "Pan", ["pan"])
                         secondaryLabel: "Flip"
+                        hexCode: "2A"
                         rgbColor: root.buttonColor("button.42", "#F59E0B", ["pan"])
                         ledOn: root.buttonLedOn("button.42", ["pan"])
                         pressed: root.buttonPressed("button.42", ["pan"])
                         selected: root.selectedControlId === root.buttonIdFor("button.42", ["pan"])
                         onPressStateChanged: function(down) { root.emitButton("button.42", "Pan", ["pan"], down) }
                     }
-                    LedButtonControl {
-                        width: 62; height: 48
+                    FpKeycap {
+                        objectName: "faderPortChannelButton"
                         label: root.buttonLabelFor("button.54", "Channel", ["channel"])
                         secondaryLabel: "Lock"
+                        hexCode: "36"
                         rgbColor: root.buttonColor("button.54", "#34D399", ["channel"])
                         ledOn: root.buttonLedOn("button.54", ["channel"])
                         pressed: root.buttonPressed("button.54", ["channel"])
                         selected: root.selectedControlId === root.buttonIdFor("button.54", ["channel"])
                         onPressStateChanged: function(down) { root.emitButton("button.54", "Channel", ["channel"], down) }
                     }
-                    LedButtonControl {
-                        width: 62; height: 48
+                    FpKeycap {
+                        objectName: "faderPortScrollButton"
                         label: root.buttonLabelFor("button.56", "Scroll", ["scroll"])
                         secondaryLabel: "Zoom"
+                        hexCode: "38"
                         rgbColor: root.buttonColor("button.56", "#A78BFA", ["scroll"])
                         ledOn: root.buttonLedOn("button.56", ["scroll"])
                         pressed: root.buttonPressed("button.56", ["scroll"])
@@ -506,46 +1715,50 @@ Item {
                     }
                 }
 
-                // Lower Navigator Row 2: Master / Click / Section / Marker
+                // Lower Warm-Gray Chamber Row 2: Master / Click / Section / Marker
                 Row {
-                    x: 6
-                    y: 168
+                    x: 8
+                    y: 160
                     spacing: 8
 
-                    LedButtonControl {
-                        width: 62; height: 48
+                    FpKeycap {
+                        objectName: "faderPortMasterButton"
                         label: root.buttonLabelFor("button.58", "Master", ["master"])
                         secondaryLabel: "F1"
+                        hexCode: "3A"
                         rgbColor: root.buttonColor("button.58", "#FBBF24", ["master"])
                         ledOn: root.buttonLedOn("button.58", ["master"])
                         pressed: root.buttonPressed("button.58", ["master"])
                         selected: root.selectedControlId === root.buttonIdFor("button.58", ["master"])
                         onPressStateChanged: function(down) { root.emitButton("button.58", "Master", ["master"], down) }
                     }
-                    LedButtonControl {
-                        width: 62; height: 48
+                    FpKeycap {
+                        objectName: "faderPortClickButton"
                         label: root.buttonLabelFor("button.59", "Click", ["click"])
                         secondaryLabel: "F2"
+                        hexCode: "3B"
                         rgbColor: root.buttonColor("button.59", "#34D399", ["click"])
                         ledOn: root.buttonLedOn("button.59", ["click"])
                         pressed: root.buttonPressed("button.59", ["click"])
                         selected: root.selectedControlId === root.buttonIdFor("button.59", ["click"])
                         onPressStateChanged: function(down) { root.emitButton("button.59", "Click", ["click"], down) }
                     }
-                    LedButtonControl {
-                        width: 62; height: 48
+                    FpKeycap {
+                        objectName: "faderPortSectionButton"
                         label: root.buttonLabelFor("button.60", "Section", ["section"])
                         secondaryLabel: "F3"
+                        hexCode: "3C"
                         rgbColor: root.buttonColor("button.60", "#38BDF8", ["section"])
                         ledOn: root.buttonLedOn("button.60", ["section"])
                         pressed: root.buttonPressed("button.60", ["section"])
                         selected: root.selectedControlId === root.buttonIdFor("button.60", ["section"])
                         onPressStateChanged: function(down) { root.emitButton("button.60", "Section", ["section"], down) }
                     }
-                    LedButtonControl {
-                        width: 62; height: 48
+                    FpKeycap {
+                        objectName: "faderPortMarkerButton"
                         label: root.buttonLabelFor("button.61", "Marker", ["marker"])
                         secondaryLabel: "F4"
+                        hexCode: "3D"
                         rgbColor: root.buttonColor("button.61", "#38BDF8", ["marker"])
                         ledOn: root.buttonLedOn("button.61", ["marker"])
                         pressed: root.buttonPressed("button.61", ["marker"])
@@ -555,21 +1768,20 @@ Item {
                 }
             }
 
-            // Bottom Circular Transport Cluster (Loop, Rew, Fwd / Stop, large Play/Pause, Rec)
+            // Bottom Circular Transport Cluster
             Item {
                 id: transportCluster
-                x: 132
-                y: 444
-                width: 284
-                height: 172
+                x: 130
+                y: 440
+                width: 280
+                height: 176
 
-                // Top Transport Row: Loop / Rew / Fwd
-                LedButtonControl {
+                // Upper Transport Row: Loop (56) / Rew (5B) / FastFwd (5C)
+                FpTransportCircle {
                     objectName: "faderPortLoopButton"
-                    x: 34; y: 6; width: 52; height: 52
-                    circular: true
-                    symbolText: "↻"
-                    label: "Loop"
+                    x: 42; y: 6; width: 52; height: 52
+                    iconType: "loop"
+                    hexCode: "56"
                     rgbColor: root.buttonColor("button.86", "#38BDF8", ["loop"])
                     ledOn: root.buttonLedOn("button.86", ["loop"])
                     pressed: root.buttonPressed("button.86", ["loop"])
@@ -577,12 +1789,11 @@ Item {
                     onPressStateChanged: function(down) { root.emitButton("button.86", "Loop", ["loop"], down) }
                 }
 
-                LedButtonControl {
+                FpTransportCircle {
                     objectName: "faderPortRewButton"
-                    x: 116; y: 6; width: 52; height: 52
-                    circular: true
-                    symbolText: "◄◄"
-                    label: "Rew"
+                    x: 114; y: 6; width: 52; height: 52
+                    iconType: "rew"
+                    hexCode: "5B"
                     rgbColor: root.buttonColor("button.91", "#34D399", ["rew", "rewind"])
                     ledOn: root.buttonLedOn("button.91", ["rew", "rewind"])
                     pressed: root.buttonPressed("button.91", ["rew", "rewind"])
@@ -590,12 +1801,11 @@ Item {
                     onPressStateChanged: function(down) { root.emitButton("button.91", "Rew", ["rew", "rewind"], down) }
                 }
 
-                LedButtonControl {
+                FpTransportCircle {
                     objectName: "faderPortFwdButton"
-                    x: 198; y: 6; width: 52; height: 52
-                    circular: true
-                    symbolText: "►►"
-                    label: "Fwd"
+                    x: 186; y: 6; width: 52; height: 52
+                    iconType: "fwd"
+                    hexCode: "5C"
                     rgbColor: root.buttonColor("button.92", "#34D399", ["fwd", "fastforward", "fastfwd"])
                     ledOn: root.buttonLedOn("button.92", ["fwd", "fastforward", "fastfwd"])
                     pressed: root.buttonPressed("button.92", ["fwd", "fastforward", "fastfwd"])
@@ -603,33 +1813,32 @@ Item {
                     onPressStateChanged: function(down) { root.emitButton("button.92", "Fwd", ["fwd", "fastforward", "fastfwd"], down) }
                 }
 
-                // Crisp RTZ silkscreen bracket linking Rew & Fwd
+                // Crisp └─ RTZ ─┘ silkscreen bracket underneath Rew & FastFwd
                 Item {
-                    x: 142
+                    x: 140
                     y: 61
-                    width: 82
-                    height: 16
+                    width: 72
+                    height: 15
 
-                    Rectangle { x: 0; y: 0; width: 1.5; height: 9; color: "#A2ACBC" }
-                    Rectangle { x: 0; y: 7.5; width: 23; height: 1.5; color: "#A2ACBC" }
+                    Rectangle { x: 0; y: 0; width: 1.3; height: 8.5; color: "#AEADA9" }
+                    Rectangle { x: 0; y: 7.2; width: 19; height: 1.3; color: "#AEADA9" }
                     Text {
                         anchors.centerIn: parent
                         text: "RTZ"
                         font.pixelSize: 10
                         font.bold: true
-                        color: "#C4CDD9"
+                        color: "#D0CFCA"
                     }
-                    Rectangle { x: 59; y: 7.5; width: 23; height: 1.5; color: "#A2ACBC" }
-                    Rectangle { x: 80.5; y: 0; width: 1.5; height: 9; color: "#A2ACBC" }
+                    Rectangle { x: 53; y: 7.2; width: 19; height: 1.3; color: "#AEADA9" }
+                    Rectangle { x: 70.7; y: 0; width: 1.3; height: 8.5; color: "#AEADA9" }
                 }
 
-                // Bottom Transport Row: Stop / Large Play/Pause / Rec
-                LedButtonControl {
+                // Lower Transport Row: Stop (5D) / Large Play/Pause (5E) / Record (5F)
+                FpTransportCircle {
                     objectName: "faderPortStopButton"
-                    x: 14; y: 86; width: 54; height: 54
-                    circular: true
-                    symbolText: "■"
-                    label: "Stop"
+                    x: 16; y: 80; width: 52; height: 52
+                    iconType: "stop"
+                    hexCode: "5D"
                     rgbColor: root.buttonColor("button.93", "#FBBF24", ["stop"])
                     ledOn: root.buttonLedOn("button.93", ["stop"])
                     pressed: root.buttonPressed("button.93", ["stop"])
@@ -637,12 +1846,11 @@ Item {
                     onPressStateChanged: function(down) { root.emitButton("button.93", "Stop", ["stop"], down) }
                 }
 
-                LedButtonControl {
+                FpTransportCircle {
                     objectName: "faderPortPlayButton"
-                    x: 106; y: 86; width: 72; height: 72
-                    circular: true
-                    symbolText: "▶"
-                    label: "Play"
+                    x: 103; y: 92; width: 74; height: 74
+                    iconType: "playpause"
+                    hexCode: "5E"
                     rgbColor: root.buttonColor("button.94", "#34D399", ["play"])
                     ledOn: root.buttonLedOn("button.94", ["play"])
                     pressed: root.buttonPressed("button.94", ["play"])
@@ -650,13 +1858,11 @@ Item {
                     onPressStateChanged: function(down) { root.emitButton("button.94", "Play", ["play"], down) }
                 }
 
-                LedButtonControl {
+                FpTransportCircle {
                     objectName: "faderPortRecButton"
-                    x: 216; y: 86; width: 54; height: 54
-                    circular: true
-                    symbolText: "●"
-                    symbolColor: "#A6161F"
-                    label: "Rec"
+                    x: 212; y: 80; width: 52; height: 52
+                    iconType: "rec"
+                    hexCode: "5F"
                     rgbColor: root.buttonColor("button.95", "#EF4444", ["rec", "record"])
                     ledOn: root.buttonLedOn("button.95", ["rec", "record"])
                     pressed: root.buttonPressed("button.95", ["rec", "record"])

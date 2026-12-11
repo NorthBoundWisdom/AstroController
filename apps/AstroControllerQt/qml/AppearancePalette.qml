@@ -1,6 +1,6 @@
 import QtQuick
 
-// Warm studio obsidian dark palette aligned with the original AstroController
+// Warm studio charcoal dark palette aligned with the original AstroController
 // ConsoleTheme and implementing GeoControls' public Theme.helper contract.
 Item {
     visible: false
@@ -11,59 +11,59 @@ Item {
         Qt.styleHints.colorScheme = Qt.Dark
     }
 
-    // Core warm studio obsidian surfaces
-    readonly property color windowColor: "#141518"
-    readonly property color windowTextColor: "#F2F4F8"
-    readonly property color baseColor: "#1B1D22"
-    readonly property color alternateBaseColor: "#22252C"
-    readonly property color textColor: "#F2F4F8"
-    readonly property color placeholderTextColor: "#8E96A4"
-    readonly property color disabledTextColor: "#5E6573"
+    // Core warm matte studio charcoal surfaces (zero cool blue cast)
+    readonly property color windowColor: "#141312"
+    readonly property color windowTextColor: "#F3F1EC"
+    readonly property color baseColor: "#1D1C1A"
+    readonly property color alternateBaseColor: "#242320"
+    readonly property color textColor: "#F3F1EC"
+    readonly property color placeholderTextColor: "#9C988F"
+    readonly property color disabledTextColor: "#6B6760"
 
     // Depth & borders
-    readonly property color lightColor: "#2A2E37"
-    readonly property color midlightColor: "#262A33"
-    readonly property color midColor: "#3A3F4B"
-    readonly property color darkColor: "#111215"
+    readonly property color lightColor: "#2E2C29"
+    readonly property color midlightColor: "#282623"
+    readonly property color midColor: "#3E3B36"
+    readonly property color darkColor: "#0F0E0D"
     readonly property color shadowColor: "#B0000000"
 
-    // Console accents (teal-mint studio highlight)
+    // Console accents (teal-mint value readout + warm studio contrast)
     readonly property color accentColor: "#3FD5B8"
     readonly property color linkColor: "#3FD5B8"
     readonly property color highlightColor: "#3FD5B8"
-    readonly property color highlightedTextColor: "#0C1116"
+    readonly property color highlightedTextColor: "#12110F"
 
     // Interactive button surfaces
-    readonly property color buttonColor: "#252932"
-    readonly property color buttonTextColor: "#EDF0F5"
-    readonly property color buttonHoveredColor: "#2F3440"
-    readonly property color buttonPressedColor: "#1E222A"
-    readonly property color buttonDisabledColor: "#191B20"
+    readonly property color buttonColor: "#272522"
+    readonly property color buttonTextColor: "#ECEAE4"
+    readonly property color buttonHoveredColor: "#32302B"
+    readonly property color buttonPressedColor: "#1F1E1B"
+    readonly property color buttonDisabledColor: "#1A1917"
 
     // Semantic chrome surfaces
-    readonly property color dividerColor: "#2E323B"
-    readonly property color railSurfaceColor: "#181A1F"
-    readonly property color inputSurfaceColor: "#14161A"
-    readonly property color pageSurfaceColor: "#141518"
-    readonly property color contentSurfaceColor: "#1B1D22"
-    readonly property color popupSurfaceColor: "#1B1D22"
-    readonly property color toolbarSurfaceColor: "#181A1F"
-    readonly property color viewerToolbarColor: "#181A1F"
+    readonly property color dividerColor: "#312F2B"
+    readonly property color railSurfaceColor: "#181715"
+    readonly property color inputSurfaceColor: "#151412"
+    readonly property color pageSurfaceColor: "#141312"
+    readonly property color contentSurfaceColor: "#1D1C1A"
+    readonly property color popupSurfaceColor: "#1D1C1A"
+    readonly property color toolbarSurfaceColor: "#181715"
+    readonly property color viewerToolbarColor: "#181715"
 
-    readonly property color actionButtonColor: "#252932"
-    readonly property color actionButtonHoveredColor: "#2F3440"
-    readonly property color actionButtonPressedColor: "#1E222A"
-    readonly property color actionButtonBorderColor: "#3A3F4B"
+    readonly property color actionButtonColor: "#272522"
+    readonly property color actionButtonHoveredColor: "#32302B"
+    readonly property color actionButtonPressedColor: "#1F1E1B"
+    readonly property color actionButtonBorderColor: "#3E3B36"
 
     // Status indicators
-    readonly property color infoColor: "#3B82F6"
+    readonly property color infoColor: "#4A84F0"
     readonly property color successColor: "#22C55E"
-    readonly property color warningColor: "#F59E0B"
+    readonly property color warningColor: "#F5A623"
     readonly property color errorColor: "#EF4444"
 
     readonly property color selectedBorderColor: "#3FD5B8"
-    readonly property color selectedSecondaryBorderColor: "#5E6573"
-    readonly property color splitHandleColor: "#2E323B"
+    readonly property color selectedSecondaryBorderColor: "#6B6760"
+    readonly property color splitHandleColor: "#312F2B"
 
     readonly property font appFont: Qt.font({ family: Qt.application.font.family, pixelSize: 14 })
     readonly property font monoFont: Qt.font({ family: "Menlo", pixelSize: 13 })

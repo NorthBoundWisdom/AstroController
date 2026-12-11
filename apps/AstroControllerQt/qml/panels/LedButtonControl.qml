@@ -64,9 +64,9 @@ Item {
             id: bezel
             anchors.fill: parent
             radius: root.circular ? (width / 2) : root.cornerRadius
-            color: "#090B0E"
+            color: "#0D0B09"
             border.width: root.selected ? 2 : 1
-            border.color: root.selected ? "#4A90FF" : "#252A33"
+            border.color: root.selected ? "#4A90FF" : "#2C2A28"
         }
 
         // Main keycap surface
@@ -78,7 +78,7 @@ Item {
             border.width: 1
             border.color: root.ledOn
                 ? Qt.lighter(root.rgbColor, 1.22)
-                : (root.shiftStyle ? "#B08B64" : (root.darkCap ? "#404754" : "#D6DCE5"))
+                : (root.shiftStyle ? "#B08B64" : (root.darkCap ? "#494743" : "#DDDCD8"))
 
             gradient: Gradient {
                 GradientStop {
@@ -86,16 +86,16 @@ Item {
                     color: root.shiftStyle
                         ? (root.ledOn ? root.rgbColor : "#947456")
                         : (root.darkCap
-                            ? (root.ledOn && !root.ledBar ? Qt.tint("#2C323D", Qt.rgba(root.rgbColor.r, root.rgbColor.g, root.rgbColor.b, 0.42)) : "#2F3540")
-                            : (root.ledOn ? Qt.lighter(root.rgbColor, 1.15) : "#C5CCD7"))
+                            ? (root.ledOn && !root.ledBar ? Qt.tint("#35332F", Qt.rgba(root.rgbColor.r, root.rgbColor.g, root.rgbColor.b, 0.42)) : "#383632")
+                            : (root.ledOn ? Qt.lighter(root.rgbColor, 1.15) : "#CDCCC8"))
                 }
                 GradientStop {
                     position: 1.0
                     color: root.shiftStyle
                         ? (root.ledOn ? Qt.darker(root.rgbColor, 1.22) : "#6E553E")
                         : (root.darkCap
-                            ? (root.ledOn && !root.ledBar ? Qt.tint("#1B1F27", Qt.rgba(root.rgbColor.r, root.rgbColor.g, root.rgbColor.b, 0.30)) : "#1E222A")
-                            : (root.ledOn ? Qt.darker(root.rgbColor, 1.14) : "#A0A8B5"))
+                            ? (root.ledOn && !root.ledBar ? Qt.tint("#211F1D", Qt.rgba(root.rgbColor.r, root.rgbColor.g, root.rgbColor.b, 0.30)) : "#242220")
+                            : (root.ledOn ? Qt.darker(root.rgbColor, 1.14) : "#A9A8A4"))
                 }
             }
 
@@ -105,7 +105,7 @@ Item {
                 anchors.fill: parent
                 anchors.margins: 3.5
                 radius: Math.max(2, parent.radius - 2)
-                color: "#181B21"
+                color: "#1D1B19"
             }
 
             // Subtle specular top bevel
@@ -140,9 +140,9 @@ Item {
                 width: Math.max(14, parent.width * 0.56)
                 height: root.compact ? 2.5 : 3.5
                 radius: height / 2
-                color: root.ledOn ? root.rgbColor : "#12151A"
+                color: root.ledOn ? root.rgbColor : "#171513"
                 border.width: 0.6
-                border.color: root.ledOn ? Qt.lighter(root.rgbColor, 1.35) : "#3A414E"
+                border.color: root.ledOn ? Qt.lighter(root.rgbColor, 1.35) : "#43413D"
 
                 Rectangle {
                     visible: root.ledOn
@@ -180,9 +180,9 @@ Item {
                         if (root.symbolText.length > 0 && root.ledOn) {
                             return root.rgbColor
                         }
-                        return "#F4F6FA"
+                        return "#F8F7F3"
                     }
-                    return "#101318"
+                    return "#151311"
                 }
             }
         }
@@ -196,7 +196,7 @@ Item {
         width: Math.max(28, root.width - 1)
         height: 14
         radius: 2.5
-        color: "#D8DEE9"
+        color: "#E0DFDB"
 
         Text {
             anchors.fill: parent
@@ -209,7 +209,7 @@ Item {
             minimumPixelSize: 8
             font.pixelSize: 10
             font.bold: true
-            color: "#101318"
+            color: "#151311"
         }
     }
 

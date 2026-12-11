@@ -6,7 +6,7 @@ Item {
     property string text: "----"
     property int digitCount: 4
     property color segmentColor: "#FF4A38"
-    property color bezelColor: "#0B0D11"
+    property color bezelColor: "#0F0D0B"
     property color glassColor: "#140B08"
     property bool showAssignmentSplit: false
     property bool selected: false
@@ -75,7 +75,7 @@ Item {
         radius: 5
         color: root.bezelColor
         border.width: root.selected ? 2 : 1
-        border.color: root.selected ? "#4A90FF" : "#2B313D"
+        border.color: root.selected ? "#4A90FF" : "#34322E"
 
         // Tinted LED display lens
         Rectangle {
@@ -84,7 +84,7 @@ Item {
             radius: 3
             color: root.glassColor
             border.width: 0.8
-            border.color: "#050608"
+            border.color: "#080604"
 
             Row {
                 id: digitRow
