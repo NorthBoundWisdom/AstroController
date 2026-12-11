@@ -38,7 +38,32 @@ void FaderPortSimulator::initButtonMaps()
         }
         if (info.hasRgbLed)
         {
-            state_.buttonRgbColors.insert(info.button, FaderPortRgbColor{127, 127, 127});
+            FaderPortRgbColor defaultRgb{28, 95, 127};
+            switch (info.button)
+            {
+            case FaderPortButton::Bypass:
+            case FaderPortButton::Link:
+                defaultRgb = FaderPortRgbColor{28, 95, 127}; // Studio sky blue
+                break;
+            case FaderPortButton::Touch:
+            case FaderPortButton::Pan:
+                defaultRgb = FaderPortRgbColor{127, 80, 0}; // Warm amber
+                break;
+            case FaderPortButton::Write:
+                defaultRgb = FaderPortRgbColor{127, 20, 20}; // Automation red
+                break;
+            case FaderPortButton::Read:
+            case FaderPortButton::Channel:
+                defaultRgb = FaderPortRgbColor{20, 110, 68}; // Studio emerald
+                break;
+            case FaderPortButton::Scroll:
+                defaultRgb = FaderPortRgbColor{84, 68, 127}; // Soft violet
+                break;
+            default:
+                defaultRgb = FaderPortRgbColor{127, 127, 127};
+                break;
+            }
+            state_.buttonRgbColors.insert(info.button, defaultRgb);
         }
     }
 }

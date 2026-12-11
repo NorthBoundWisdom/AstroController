@@ -123,6 +123,11 @@ void FaderPortMotorGate::updateObservedPosition(double normalized01) noexcept
     observedPosition01_ = std::clamp(normalized01, 0.0, 1.0);
 }
 
+void FaderPortMotorGate::clearObservedPosition() noexcept
+{
+    observedPosition01_.reset();
+}
+
 void FaderPortMotorGate::resetMotionState() noexcept
 {
     lastAcceptedTarget01_.reset();

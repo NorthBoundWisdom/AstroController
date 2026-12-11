@@ -223,6 +223,20 @@ void TestDevices::testFaderPortMotorGateSafetyAndRemoteRefusal()
         QVERIFY(res.allowed());
     }
 
+    // Clearing observed position + motion state (fresh hardware attach) permits recalling to 0.0
+    {
+        gate.updateObservedPosition(0.0);
+        gate.resetMotionState();
+        const auto blockedByStaleZero = gate.requestLocalRecall(0.0, 1900);
+        QCOMPARE(blockedByStaleZero.decision, MotorGateDecision::SuppressedDeadband);
+
+        gate.clearObservedPosition();
+        gate.resetMotionState();
+        const auto allowedFreshHw = gate.requestLocalRecall(0.0, 1950);
+        QCOMPARE(allowedFreshHw.decision, MotorGateDecision::Allowed);
+        QVERIFY(allowedFreshHw.allowed());
+    }
+
     // Remote motor refusal (D35): even when recallEnabled == true, remote motor is ALWAYS forbidden
     {
         const auto motorRes =
