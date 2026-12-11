@@ -1,6 +1,7 @@
 #include "AstroController/Devices/XTouchCompact/XTouchCompactProtocol.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace astro::devices::xtouch_compact
 {
@@ -341,6 +342,55 @@ std::optional<DecodedInput> decodeMIDI(const QByteArray& midiBytes, uint8_t tran
             return decoded;
         }
         return decodeNoteOnLayer(data1, data2, pressed, Layer::LayerB);
+    }
+
+    return std::nullopt;
+}
+
+std::optional<DecodedInput> decodeMCObservationMIDI(const QByteArray& midiBytes)
+{
+    if (midiBytes.size() != 3)
+    {
+        return std::nullopt;
+    }
+
+    const auto status = static_cast<uint8_t>(midiBytes[0]);
+    const auto data1 = static_cast<uint8_t>(midiBytes[1]);
+    const auto data2 = static_cast<uint8_t>(midiBytes[2]);
+    if ((status & 0x80U) == 0U || data1 >= 128U || data2 >= 128U)
+    {
+        return std::nullopt;
+    }
+
+    const auto statusType = static_cast<uint8_t>(status & 0xF0U);
+    const auto channel = static_cast<uint8_t>(status & 0x0FU);
+
+    // MC Mode motorized faders 1..9 transmit 14-bit Pitch Bend on channels 0..8 (0xE0..0xE8).
+    if (statusType == 0xE0U && channel < static_cast<uint8_t>(kFaderCount))
+    {
+        const uint16_t raw14 =
+            static_cast<uint16_t>((data1 & 0x7FU) | (static_cast<uint16_t>(data2 & 0x7FU) << 7));
+        const auto val7 = static_cast<uint8_t>(std::clamp<long>(
+            std::lround(static_cast<double>(raw14) * 127.0 / 16383.0), 0L, 127L));
+        return DecodedInput{
+            ControlKind::Fader,
+            static_cast<int>(channel) + 1,
+            Layer::Unknown,
+            val7,
+            std::nullopt};
+    }
+
+    // MC Mode fader touches 1..9 transmit Note On/Off 0x68..0x70 on channel 0.
+    if ((statusType == 0x90U || statusType == 0x80U) && channel == 0U && data1 >= 0x68U
+        && data1 <= static_cast<uint8_t>(0x68U + kFaderCount - 1))
+    {
+        const bool pressed = (statusType == 0x90U) && (data2 > 0U);
+        return DecodedInput{
+            ControlKind::FaderTouch,
+            static_cast<int>(data1 - 0x68U) + 1,
+            Layer::Unknown,
+            pressed ? static_cast<uint8_t>(127U) : static_cast<uint8_t>(0U),
+            pressed};
     }
 
     return std::nullopt;

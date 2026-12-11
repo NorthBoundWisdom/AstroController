@@ -20,6 +20,7 @@ uint8_t BCR2000State::visibleTopEncoderValue(int encoderIndex) const noexcept
 
 BCR2000Simulator::BCR2000Simulator(uint8_t channel, const FeedbackPolicy& feedbackPolicy)
     : channel_(channel < 16U ? channel : 0U)
+    , hardwareMap_(BCR2000HardwareMap::mockDefault(channel < 16U ? channel : 0U))
     , feedbackController_(feedbackPolicy)
 {
 }
@@ -37,6 +38,43 @@ const BCR2000FeedbackController& BCR2000Simulator::feedbackController() const no
 BCR2000FeedbackController& BCR2000Simulator::feedbackController() noexcept
 {
     return feedbackController_;
+}
+
+const BCR2000HardwareMap& BCR2000Simulator::hardwareMap() const noexcept
+{
+    return hardwareMap_;
+}
+
+void BCR2000Simulator::setHardwareMap(BCR2000HardwareMap map)
+{
+    hardwareMap_ = std::move(map);
+    if (!hardwareMap_.name.isEmpty())
+    {
+        state_.presetName = hardwareMap_.name;
+    }
+    for (const auto& entry : hardwareMap_.entries)
+    {
+        if (!entry.ringMode.has_value())
+        {
+            continue;
+        }
+        if (entry.section == Section::PushEncoder && entry.groupOrRow >= 1
+            && entry.groupOrRow <= kEncoderGroupCount && entry.index >= 1
+            && entry.index <= kTopEncoderPerGroupCount)
+        {
+            const int logicalIdx =
+                (entry.groupOrRow - 1) * kTopEncoderPerGroupCount + (entry.index - 1);
+            state_.encoderRingModes[static_cast<std::size_t>(logicalIdx)] = *entry.ringMode;
+        }
+        else if (entry.section == Section::Encoder && entry.groupOrRow >= 1
+                 && entry.groupOrRow <= kLowerEncoderRowCount && entry.index >= 1
+                 && entry.index <= kLowerEncoderPerRowCount)
+        {
+            const int logicalIdx = kTopEncoderLogicalCount
+                + (entry.groupOrRow - 1) * kLowerEncoderPerRowCount + (entry.index - 1);
+            state_.encoderRingModes[static_cast<std::size_t>(logicalIdx)] = *entry.ringMode;
+        }
+    }
 }
 
 uint8_t BCR2000Simulator::channel() const noexcept
@@ -87,6 +125,10 @@ bool BCR2000Simulator::applyBCLPreset(const BCLPreset& preset)
         return false;
     }
     state_.presetName = preset.name;
+    if (auto map = BCR2000HardwareMap::fromBCLPreset(preset); map.has_value())
+    {
+        setHardwareMap(std::move(*map));
+    }
     for (const auto& elem : preset.elements)
     {
         if (elem.kind == BCLElement::Kind::Encoder && elem.number >= 1
@@ -171,7 +213,9 @@ std::optional<DecodedInput> BCR2000Simulator::ingestMIDI(
     const QByteArray& midiBytes,
     qint64 receivedAtMs)
 {
-    const auto decoded = decodeMIDI(midiBytes, channel_);
+    const auto decoded = !hardwareMap_.isEmpty()
+        ? decodeMIDI(midiBytes, hardwareMap_)
+        : decodeMIDI(midiBytes, channel_);
     if (!decoded.has_value())
     {
         return std::nullopt;
@@ -244,26 +288,36 @@ BCR2000FeedbackController::EnqueueResult BCR2000Simulator::enqueueEncoderFeedbac
         return BCR2000FeedbackController::EnqueueResult::DeniedInvalid;
     }
 
-    const uint8_t controller =
+    uint8_t targetChannel = channel_;
+    uint8_t controller =
         (logicalEncoderIndex <= kTopEncoderLogicalCount)
             ? static_cast<uint8_t>(kTopEncoderCCBase + (logicalEncoderIndex - 1))
             : static_cast<uint8_t>(
                   kLowerEncoderCCBase + (logicalEncoderIndex - kTopEncoderLogicalCount - 1));
 
+    const Section sec = (logicalEncoderIndex <= kTopEncoderLogicalCount)
+        ? Section::PushEncoder
+        : Section::Encoder;
+    const int grpOrRow = (logicalEncoderIndex <= kTopEncoderLogicalCount)
+        ? (((logicalEncoderIndex - 1) / kTopEncoderPerGroupCount) + 1)
+        : (((logicalEncoderIndex - kTopEncoderLogicalCount - 1) / kLowerEncoderPerRowCount) + 1);
+    const int idx = (logicalEncoderIndex <= kTopEncoderLogicalCount)
+        ? (((logicalEncoderIndex - 1) % kTopEncoderPerGroupCount) + 1)
+        : (((logicalEncoderIndex - kTopEncoderLogicalCount - 1) % kLowerEncoderPerRowCount) + 1);
+
+    if (const auto mapped = hardwareMap_.findByControl(sec, grpOrRow, idx);
+        mapped.has_value() && !mapped->isNote)
+    {
+        targetChannel = mapped->channel;
+        controller = mapped->number;
+    }
+
     const QString controlId =
         (logicalEncoderIndex <= kTopEncoderLogicalCount)
-            ? QStringLiteral("pushEncoder.%1.%2")
-                  .arg(((logicalEncoderIndex - 1) / kTopEncoderPerGroupCount) + 1)
-                  .arg(((logicalEncoderIndex - 1) % kTopEncoderPerGroupCount) + 1)
-            : QStringLiteral("encoder.%1.%2")
-                  .arg(((logicalEncoderIndex - kTopEncoderLogicalCount - 1)
-                        / kLowerEncoderPerRowCount)
-                       + 1)
-                  .arg(((logicalEncoderIndex - kTopEncoderLogicalCount - 1)
-                        % kLowerEncoderPerRowCount)
-                       + 1);
+            ? QStringLiteral("pushEncoder.%1.%2").arg(grpOrRow).arg(idx)
+            : QStringLiteral("encoder.%1.%2").arg(grpOrRow).arg(idx);
 
-    return feedbackController_.enqueueFeedback(controlId, channel_, controller, value, false, source);
+    return feedbackController_.enqueueFeedback(controlId, targetChannel, controller, value, false, source);
 }
 
 BCR2000FeedbackController::EnqueueResult BCR2000Simulator::enqueueButtonLedFeedback(
@@ -276,19 +330,33 @@ BCR2000FeedbackController::EnqueueResult BCR2000Simulator::enqueueButtonLedFeedb
         return BCR2000FeedbackController::EnqueueResult::DeniedInvalid;
     }
 
-    const uint8_t controller =
+    uint8_t targetChannel = channel_;
+    uint8_t controller =
         (buttonIndex <= kTopButtonCount)
             ? static_cast<uint8_t>(kTopButtonCCBase + (buttonIndex - 1))
             : static_cast<uint8_t>(kFunctionButtonCCBase + (buttonIndex - kTopButtonCount - 1));
 
+    const Section sec = (buttonIndex <= kTopButtonCount) ? Section::Button : Section::UserButton;
+    const int row = (buttonIndex <= kTopButtonCount)
+        ? (((buttonIndex - 1) / kTopButtonPerRowCount) + 1)
+        : 1;
+    const int idx = (buttonIndex <= kTopButtonCount)
+        ? (((buttonIndex - 1) % kTopButtonPerRowCount) + 1)
+        : (buttonIndex - kTopButtonCount);
+
+    if (const auto mapped = hardwareMap_.findByControl(sec, row, idx);
+        mapped.has_value() && !mapped->isNote)
+    {
+        targetChannel = mapped->channel;
+        controller = mapped->number;
+    }
+
     const QString controlId =
         (buttonIndex <= kTopButtonCount)
-            ? QStringLiteral("button.%1.%2")
-                  .arg(((buttonIndex - 1) / kTopButtonPerRowCount) + 1)
-                  .arg(((buttonIndex - 1) % kTopButtonPerRowCount) + 1)
-            : QStringLiteral("userButton.1.%1").arg(buttonIndex - kTopButtonCount);
+            ? QStringLiteral("button.%1.%2").arg(row).arg(idx)
+            : QStringLiteral("userButton.1.%1").arg(idx);
 
-    return feedbackController_.enqueueFeedback(controlId, channel_, controller, value, true, source);
+    return feedbackController_.enqueueFeedback(controlId, targetChannel, controller, value, true, source);
 }
 
 QVector<QByteArray> BCR2000Simulator::flushFeedback(qint64 nowMs)
@@ -317,7 +385,9 @@ QVector<QByteArray> BCR2000Simulator::flushFeedback(qint64 nowMs)
 
 bool BCR2000Simulator::applyRxMIDI(const QByteArray& midiBytes)
 {
-    const auto decoded = decodeMIDI(midiBytes, channel_);
+    const auto decoded = !hardwareMap_.isEmpty()
+        ? decodeMIDI(midiBytes, hardwareMap_)
+        : decodeMIDI(midiBytes, channel_);
     if (!decoded.has_value())
     {
         return false;

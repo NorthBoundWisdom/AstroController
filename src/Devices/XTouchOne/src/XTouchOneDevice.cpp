@@ -32,6 +32,8 @@ XTouchOneSimulator::XTouchOneSimulator(XTouchOneMotorGateConfig gateConfig)
     state_.connected = true;
     state_.listenOnly = true;
     state_.motorRecallEnabled = false;
+    protocolMode_ = XTouchOneProtocolMode::Auto;
+    lastMidiEncoderRaw_.reset();
     motorGate_.setRecallEnabled(false);
     motorGate_.updateObservedPosition(state_.faderPosition01);
 }
@@ -86,6 +88,8 @@ void XTouchOneSimulator::reset()
     state_.connected = true;
     state_.listenOnly = true;
     state_.motorRecallEnabled = false;
+    protocolMode_ = XTouchOneProtocolMode::Auto;
+    lastMidiEncoderRaw_.reset();
     motorGate_.setRecallEnabled(false);
     motorGate_.setTouched(false);
     motorGate_.resetMotionState();
@@ -222,7 +226,59 @@ std::optional<XTouchOneDecodedEvent> XTouchOneSimulator::applyIncomingMIDI(
     const QByteArray& bytes,
     qint64 nowMs)
 {
-    const auto decoded = decodeMIDI(bytes);
+    // Auto-latch native MIDI/CChg vs MCU protocol mode when unambiguous hardware messages arrive.
+    if (bytes.size() == 3)
+    {
+        const auto status = static_cast<uint8_t>(bytes[0]);
+        const auto kind = static_cast<uint8_t>(status & 0xF0);
+        const auto data1 = static_cast<uint8_t>(bytes[1]);
+        const auto data2 = static_cast<uint8_t>(bytes[2]);
+
+        if (protocolMode_ == XTouchOneProtocolMode::Auto)
+        {
+            if ((kind == kStatusControlChange
+                 && (data1 == kCcMidiFader || data1 == kCcMidiEncoder || data1 == kCcMidiJog
+                     || data1 == kCcMidiFootSwitch))
+                || ((kind == kStatusNoteOn || kind == kStatusNoteOff)
+                    && (data1 == kNoteMidiFaderTouch
+                        || (data1 < 35 && !buttonFromNote(data1).has_value()))))
+            {
+                protocolMode_ = XTouchOneProtocolMode::Midi;
+            }
+            else if (kind == kStatusControlChange
+                     && (data1 == kCcMidiFaderTouch || (data1 < 35 && data1 != kCcEncoderTurn)))
+            {
+                protocolMode_ = XTouchOneProtocolMode::CChg;
+            }
+            else if (kind == kStatusPitchBend
+                     || ((kind == kStatusNoteOn || kind == kStatusNoteOff)
+                         && (data1 == kNoteFaderTouch || data1 == kNoteMasterFaderTouch
+                             || (data1 >= 0x35 && data1 <= 0x65)))
+                     || (kind == kStatusControlChange && (data1 == kCcEncoderTurn || data1 == kCcJogWheel)))
+            {
+                protocolMode_ = XTouchOneProtocolMode::Mcu;
+            }
+        }
+
+        // Detect MidiRel / CChgRel mode automatically: consecutive identical 65 (+1) or 1 (-1)
+        // packets on CC 80 cannot happen on an absolute encoder moving continuously.
+        if (kind == kStatusControlChange && data1 == kCcMidiEncoder)
+        {
+            if ((protocolMode_ == XTouchOneProtocolMode::Midi
+                 || protocolMode_ == XTouchOneProtocolMode::CChg)
+                && (data2 == 65 || data2 == 1)
+                && lastMidiEncoderRaw_.has_value()
+                && *lastMidiEncoderRaw_ == data2)
+            {
+                protocolMode_ = (protocolMode_ == XTouchOneProtocolMode::CChg)
+                    ? XTouchOneProtocolMode::CChgRel
+                    : XTouchOneProtocolMode::MidiRel;
+            }
+            lastMidiEncoderRaw_ = data2;
+        }
+    }
+
+    const auto decoded = decodeMIDI(bytes, protocolMode_);
     if (!decoded.has_value())
     {
         return std::nullopt;
@@ -260,15 +316,31 @@ std::optional<XTouchOneDecodedEvent> XTouchOneSimulator::applyIncomingMIDI(
             nowMs);
         break;
     case XTouchOneDecodedEvent::Kind::EncoderTurn:
-        state_.encoderRingPos = std::clamp(
-            state_.encoderRingPos + decoded->relativeDelta,
-            0,
-            static_cast<int>(kMaxEncoderRingPos));
-        recordInputEvent(
-            decoded->controlId,
-            astro::kit::InputKind::Encoder,
-            astro::kit::DeviceValue::fromDelta(static_cast<double>(decoded->relativeDelta)),
-            nowMs);
+        if (decoded->isAbsoluteEncoder)
+        {
+            state_.encoderRingPos = std::clamp(
+                static_cast<int>(std::lround(
+                    decoded->normalizedValue * static_cast<double>(kMaxEncoderRingPos))),
+                0,
+                static_cast<int>(kMaxEncoderRingPos));
+            recordInputEvent(
+                decoded->controlId,
+                astro::kit::InputKind::Encoder,
+                astro::kit::DeviceValue::fromNormalized(decoded->normalizedValue),
+                nowMs);
+        }
+        else
+        {
+            state_.encoderRingPos = std::clamp(
+                state_.encoderRingPos + decoded->relativeDelta,
+                0,
+                static_cast<int>(kMaxEncoderRingPos));
+            recordInputEvent(
+                decoded->controlId,
+                astro::kit::InputKind::Encoder,
+                astro::kit::DeviceValue::fromDelta(static_cast<double>(decoded->relativeDelta)),
+                nowMs);
+        }
         break;
     case XTouchOneDecodedEvent::Kind::JogTurn:
         state_.jogDelta = decoded->relativeDelta;
@@ -276,6 +348,13 @@ std::optional<XTouchOneDecodedEvent> XTouchOneSimulator::applyIncomingMIDI(
             decoded->controlId,
             astro::kit::InputKind::Jog,
             astro::kit::DeviceValue::fromDelta(static_cast<double>(decoded->relativeDelta)),
+            nowMs);
+        break;
+    case XTouchOneDecodedEvent::Kind::FootSwitch:
+        recordInputEvent(
+            decoded->controlId,
+            astro::kit::InputKind::Switch,
+            astro::kit::DeviceValue::fromBoolean(decoded->pressed),
             nowMs);
         break;
     case XTouchOneDecodedEvent::Kind::Unknown:

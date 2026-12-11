@@ -8,6 +8,7 @@
 
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QMetaObject>
 #include <QPointer>
 #include <QStandardPaths>
@@ -175,6 +176,33 @@ std::optional<astro::plugins::AgentRunState> parseAgentStateText(const QString& 
     return std::nullopt;
 }
 
+astro::devices::bcr2000::BCR2000HardwareMap loadBcrHardwareMap()
+{
+    static const QStringList kCandidatePaths = {
+        QStringLiteral("devices/bcr2000/presets/p1-golden/hardware-map.json"),
+        QStringLiteral("../devices/bcr2000/presets/p1-golden/hardware-map.json"),
+        QStringLiteral("../../devices/bcr2000/presets/p1-golden/hardware-map.json"),
+    };
+    for (const QString& path : kCandidatePaths)
+    {
+        QFile f(path);
+        if (f.exists() && f.open(QIODevice::ReadOnly))
+        {
+            if (auto parsed =
+                    astro::devices::bcr2000::BCR2000HardwareMap::fromHardwareMapJson(f.readAll());
+                parsed.has_value())
+            {
+                if (parsed->name.isEmpty())
+                {
+                    parsed->name = QStringLiteral("Factory P1 (hardware-map.json)");
+                }
+                return *parsed;
+            }
+        }
+    }
+    return astro::devices::bcr2000::BCR2000HardwareMap::factoryP1Default();
+}
+
 } // namespace
 
 ConsoleAppController::ConsoleAppController(
@@ -328,15 +356,24 @@ QString ConsoleAppController::activeDeviceSubtitle() const
     }
     if (activeDeviceId_ == QStringLiteral("xtouch-one"))
     {
-        return QStringLiteral("MIDI 模式 MCU · 通道 1");
+        const auto pm = xTouchOne_.protocolMode();
+        const QString modeLabel =
+            (pm == astro::devices::xtouch_one::XTouchOneProtocolMode::Auto)
+                ? QStringLiteral("MCU / MIDI 自动识别")
+                : astro::devices::xtouch_one::protocolModeToString(pm);
+        return QStringLiteral("MIDI 模式 %1 · 通道 1").arg(modeLabel);
     }
     if (activeDeviceId_ == QStringLiteral("xtouch-compact"))
     {
-        return QStringLiteral("MIDI 模式 Standard A/B · 9 路推子");
+        return QStringLiteral("MIDI 模式 Standard A/B · 9 路推子 (Ch %1)")
+            .arg(static_cast<int>(xTouchCompact_.transmitChannel()) + 1);
     }
     if (activeDeviceId_ == QStringLiteral("bcr2000"))
     {
-        return QStringLiteral("MIDI 模式 BCR 32 旋钮 · 4 组");
+        const QString mapLabel = (mode_ == QStringLiteral("hardware"))
+            ? QStringLiteral("P1 硬件映射")
+            : QStringLiteral("模拟预设");
+        return QStringLiteral("MIDI 模式 BCR 32 旋钮 · 4 组 (%1)").arg(mapLabel);
     }
     return QString();
 }
@@ -568,6 +605,17 @@ void ConsoleAppController::selectDevice(const QString& deviceId)
     activeDeviceId_ = normalized;
     loadDeviceWorkspace(activeDeviceId_);
 
+    if (mode_ == QStringLiteral("hardware"))
+    {
+        // Switching consoles in hardware mode resets to safe listen-only and reconnects to the selected hardware.
+        listenOnly_ = true;
+        motorRecallEnabled_ = false;
+        syncSafetyToSimulators();
+        disconnectHardware();
+        (void)autoConnectHardware();
+        emit safetyStateChanged();
+    }
+
     rebuildDeviceState(activeDeviceId_);
     selectDefaultControlForActiveDevice();
     emit activeDeviceChanged();
@@ -592,6 +640,9 @@ void ConsoleAppController::setMode(const QString& mode)
         disconnectHardware();
         faderPort_.setConnected(true);
         xTouchOne_.setConnected(true);
+        xTouchOne_.setProtocolMode(astro::devices::xtouch_one::XTouchOneProtocolMode::Auto);
+        bcr2000_.setHardwareMap(astro::devices::bcr2000::BCR2000HardwareMap::mockDefault());
+        bcr2000_.setPresetName(QStringLiteral("AstroController Default"));
     }
     else
     {
@@ -599,11 +650,14 @@ void ConsoleAppController::setMode(const QString& mode)
         mode_ = normalized;
         listenOnly_ = true;
         motorRecallEnabled_ = false;
+        xTouchOne_.setProtocolMode(astro::devices::xtouch_one::XTouchOneProtocolMode::Auto);
+        bcr2000_.setHardwareMap(loadBcrHardwareMap());
         syncSafetyToSimulators();
         (void)autoConnectHardware();
         rebuildSelectedControlInfo();
         rebuildParameterList();
         emit modeChanged();
+        emit activeDeviceChanged();
         emit safetyStateChanged();
         emit selectedControlChanged();
         emit connectionChanged();
@@ -616,6 +670,7 @@ void ConsoleAppController::setMode(const QString& mode)
     rebuildSelectedControlInfo();
     rebuildParameterList();
     emit modeChanged();
+    emit activeDeviceChanged();
     emit safetyStateChanged();
     emit selectedControlChanged();
     emit connectionChanged();
@@ -823,23 +878,39 @@ void ConsoleAppController::rebuildSelectedControlInfo()
     else if (activeDeviceId_ == QStringLiteral("xtouch-one"))
     {
         const auto& st = xTouchOne_.state();
-        protocolTag = QStringLiteral("MCU ch1 · %1").arg(modeTag);
+        const auto pm = xTouchOne_.protocolMode();
+        const bool isMidiMode = (pm == astro::devices::xtouch_one::XTouchOneProtocolMode::Midi
+                                 || pm == astro::devices::xtouch_one::XTouchOneProtocolMode::MidiRel);
+        const bool isCcMode = (pm == astro::devices::xtouch_one::XTouchOneProtocolMode::CChg
+                               || pm == astro::devices::xtouch_one::XTouchOneProtocolMode::CChgRel);
+        const bool isNativeMidi = isMidiMode || isCcMode;
+        const QString protoLabel =
+            (pm == astro::devices::xtouch_one::XTouchOneProtocolMode::Auto)
+                ? QStringLiteral("MCU/MIDI")
+                : astro::devices::xtouch_one::protocolModeToString(pm);
+        protocolTag = QStringLiteral("%1 ch1 · %2").arg(protoLabel, modeTag);
 
         if (cid == QStringLiteral("fader.0") || cid == QStringLiteral("fader"))
         {
             badge = QStringLiteral("F");
-            title = QStringLiteral("电动推子 (14-bit)");
+            title = isNativeMidi ? QStringLiteral("电动推子 (7-bit)")
+                                 : QStringLiteral("电动推子 (14-bit)");
             kind = QStringLiteral("fader");
             faderIndex = 0;
             value01 = st.faderPosition01;
             target01 = st.faderTarget01;
-            rawMax = astro::devices::xtouch_one::kFaderMax14Bit;
+            rawMax = isNativeMidi ? 127 : astro::devices::xtouch_one::kFaderMax14Bit;
             rawObserved = static_cast<int>(std::lround(std::clamp(value01, 0.0, 1.0) * rawMax));
             rawTarget = static_cast<int>(std::lround(std::clamp(target01, 0.0, 1.0) * rawMax));
             touched = st.faderTouched;
             touchKnown = true;
-            txAddress = QStringLiteral("Pitch Bend ch1 (0xE0) · 触摸 Note 0x68");
-            rxAddress = QStringLiteral("Pitch Bend ch1 (0xE0, 仅本地召回)");
+            txAddress = isNativeMidi
+                ? QStringLiteral("CC 70 (0–127) · 触摸 %1 110")
+                      .arg(isCcMode ? QStringLiteral("CC") : QStringLiteral("Note"))
+                : QStringLiteral("Pitch Bend ch1 (0xE0) · 触摸 Note 0x68");
+            rxAddress = isNativeMidi
+                ? QStringLiteral("CC 70 (0–127, 仅本地召回)")
+                : QStringLiteral("Pitch Bend ch1 (0xE0, 仅本地召回)");
         }
         else if (cid == QStringLiteral("encoder.0") || cid == QStringLiteral("encoder"))
         {
@@ -852,8 +923,17 @@ void ConsoleAppController::rebuildSelectedControlInfo()
             value01 = static_cast<double>(rawObserved) / static_cast<double>(rawMax);
             target01 = value01;
             rawTarget = rawObserved;
-            txAddress = QStringLiteral("CC ch1 0x10 (CC 16) · 按压 Note 0x20");
-            rxAddress = QStringLiteral("CC ch1 0x30 (CC 48, 11 段 LED 灯环)");
+            txAddress = isNativeMidi
+                ? QStringLiteral("CC 80 (%1) · 按压 %2 0")
+                      .arg((pm == astro::devices::xtouch_one::XTouchOneProtocolMode::MidiRel
+                            || pm == astro::devices::xtouch_one::XTouchOneProtocolMode::CChgRel)
+                               ? QStringLiteral("相对 1/65")
+                               : QStringLiteral("绝对 0–127"),
+                           isCcMode ? QStringLiteral("CC") : QStringLiteral("Note"))
+                : QStringLiteral("CC ch1 0x10 (CC 16) · 按压 Note 0x20");
+            rxAddress = isNativeMidi
+                ? QStringLiteral("CC 80 (11 段 LED 灯环)")
+                : QStringLiteral("CC ch1 0x30 (CC 48, 11 段 LED 灯环)");
         }
         else if (cid == QStringLiteral("jog.0") || cid == QStringLiteral("jog"))
         {
@@ -865,7 +945,9 @@ void ConsoleAppController::rebuildSelectedControlInfo()
             rawMax = 360;
             rawObserved = static_cast<int>(std::lround(xTouchOneJogAngle_));
             rawTarget = rawObserved;
-            txAddress = QStringLiteral("CC ch1 0x3C (CC 60 相对增量)");
+            txAddress = isNativeMidi
+                ? QStringLiteral("CC 88 (相对增量 1 / 65)")
+                : QStringLiteral("CC ch1 0x3C (CC 60 相对增量)");
             rxAddress = QStringLiteral("无硬件反馈");
         }
         else if (const auto btn = resolveXTouchOneButton(cid))
@@ -882,14 +964,27 @@ void ConsoleAppController::rebuildSelectedControlInfo()
             target01 = ledOn ? 1.0 : 0.0;
             rawObserved = pressed ? 127 : 0;
             rawTarget = ledOn ? 127 : 0;
-            const int note = static_cast<int>(*btn);
-            txAddress = QStringLiteral("MCU Note ch1 0x%1 (%2)")
-                            .arg(note, 2, 16, QLatin1Char('0'))
-                            .arg(note)
-                            .toUpper();
-            rxAddress = hasLed
-                ? QStringLiteral("MCU Note ch1 0x%1 (00/01/7F)").arg(note, 2, 16, QLatin1Char('0')).toUpper()
-                : QStringLiteral("无 LED 反馈");
+            if (isNativeMidi)
+            {
+                const auto midiAddr = astro::devices::xtouch_one::midiAddressForButton(*btn);
+                const int addrVal = midiAddr.has_value() ? static_cast<int>(*midiAddr) : static_cast<int>(*btn);
+                const QString kindWord = isCcMode ? QStringLiteral("CC") : QStringLiteral("Note");
+                txAddress = QStringLiteral("%1 ch1 #%2").arg(kindWord).arg(addrVal);
+                rxAddress = hasLed
+                    ? QStringLiteral("%1 ch1 #%2 (0=灭 / 64=闪 / 127=亮)").arg(kindWord).arg(addrVal)
+                    : QStringLiteral("无 LED 反馈");
+            }
+            else
+            {
+                const int note = static_cast<int>(*btn);
+                txAddress = QStringLiteral("MCU Note ch1 0x%1 (%2)")
+                                .arg(note, 2, 16, QLatin1Char('0'))
+                                .arg(note)
+                                .toUpper();
+                rxAddress = hasLed
+                    ? QStringLiteral("MCU Note ch1 0x%1 (00/01/7F)").arg(note, 2, 16, QLatin1Char('0')).toUpper()
+                    : QStringLiteral("无 LED 反馈");
+            }
         }
     }
     else if (activeDeviceId_ == QStringLiteral("xtouch-compact"))
@@ -975,7 +1070,18 @@ void ConsoleAppController::rebuildSelectedControlInfo()
     else if (activeDeviceId_ == QStringLiteral("bcr2000"))
     {
         const auto& st = bcr2000_.state();
-        protocolTag = QStringLiteral("BCR CC ch1 · G%1 · %2").arg(st.activeGroup + 1).arg(modeTag);
+        const auto& hmap = bcr2000_.hardwareMap();
+        protocolTag = QStringLiteral("BCR %1 · G%2 · %3")
+                          .arg(mode_ == QStringLiteral("hardware") ? QStringLiteral("P1") : QStringLiteral("CC ch1"))
+                          .arg(st.activeGroup + 1)
+                          .arg(modeTag);
+
+        auto formatBcrAddr = [](const astro::devices::bcr2000::BCR2000HardwareMapEntry& e) {
+            return QStringLiteral("ch%1 %2 %3")
+                .arg(static_cast<int>(e.channel) + 1)
+                .arg(e.isNote ? QStringLiteral("Note") : QStringLiteral("CC"))
+                .arg(static_cast<int>(e.number));
+        };
 
         if (cid.startsWith(QStringLiteral("topEncoder.")))
         {
@@ -992,12 +1098,25 @@ void ConsoleAppController::rebuildSelectedControlInfo()
                 value01 = static_cast<double>(rawObserved) / 127.0;
                 target01 = value01;
                 rawTarget = rawObserved;
-                const int cc = astro::devices::bcr2000::kTopEncoderCCBase
-                    + st.activeGroup * astro::devices::bcr2000::kTopEncoderPerGroupCount + idx;
-                const int pushCc = astro::devices::bcr2000::kTopEncoderPushCCBase
-                    + st.activeGroup * astro::devices::bcr2000::kTopEncoderPerGroupCount + idx;
-                txAddress = QStringLiteral("CC %1 (0–127) · 按压 CC %2").arg(cc).arg(pushCc);
-                rxAddress = QStringLiteral("CC %1 (15 段 LED 灯环反馈)").arg(cc);
+                const auto encEntry = hmap.findByControl(
+                    astro::devices::bcr2000::Section::PushEncoder, st.activeGroup + 1, idx + 1);
+                const auto pushEntry = hmap.findByControl(
+                    astro::devices::bcr2000::Section::PushEncoderButton, st.activeGroup + 1, idx + 1);
+                if (encEntry.has_value())
+                {
+                    txAddress = pushEntry.has_value()
+                        ? QStringLiteral("%1 (0–127) · 按压 %2")
+                              .arg(formatBcrAddr(*encEntry), formatBcrAddr(*pushEntry))
+                        : QStringLiteral("%1 (0–127)").arg(formatBcrAddr(*encEntry));
+                    rxAddress = QStringLiteral("%1 (15 段 LED 灯环反馈)").arg(formatBcrAddr(*encEntry));
+                }
+                else
+                {
+                    const int cc = astro::devices::bcr2000::kTopEncoderCCBase
+                        + st.activeGroup * astro::devices::bcr2000::kTopEncoderPerGroupCount + idx;
+                    txAddress = QStringLiteral("CC %1 (0–127)").arg(cc);
+                    rxAddress = QStringLiteral("CC %1 (15 段 LED 灯环反馈)").arg(cc);
+                }
             }
         }
         else if (cid.startsWith(QStringLiteral("lowerEncoder.")))
@@ -1015,9 +1134,19 @@ void ConsoleAppController::rebuildSelectedControlInfo()
                 value01 = static_cast<double>(rawObserved) / 127.0;
                 target01 = value01;
                 rawTarget = rawObserved;
-                const int cc = astro::devices::bcr2000::kLowerEncoderCCBase + idx;
-                txAddress = QStringLiteral("CC %1 (0–127)").arg(cc);
-                rxAddress = QStringLiteral("CC %1 (15 段 LED 灯环反馈)").arg(cc);
+                const auto encEntry = hmap.findByControl(
+                    astro::devices::bcr2000::Section::Encoder, (idx / 8) + 1, (idx % 8) + 1);
+                if (encEntry.has_value())
+                {
+                    txAddress = QStringLiteral("%1 (0–127)").arg(formatBcrAddr(*encEntry));
+                    rxAddress = QStringLiteral("%1 (15 段 LED 灯环反馈)").arg(formatBcrAddr(*encEntry));
+                }
+                else
+                {
+                    const int cc = astro::devices::bcr2000::kLowerEncoderCCBase + idx;
+                    txAddress = QStringLiteral("CC %1 (0–127)").arg(cc);
+                    rxAddress = QStringLiteral("CC %1 (15 段 LED 灯环反馈)").arg(cc);
+                }
             }
         }
         else if (const auto idx = resolveIndexedButton(cid, astro::devices::bcr2000::kButtonCount))
@@ -1035,11 +1164,22 @@ void ConsoleAppController::rebuildSelectedControlInfo()
             target01 = ledOn ? 1.0 : 0.0;
             rawObserved = pressed ? 127 : 0;
             rawTarget = ledOn ? 127 : 0;
-            const int cc = (*idx < 16)
-                ? (astro::devices::bcr2000::kTopButtonCCBase + *idx)
-                : (astro::devices::bcr2000::kFunctionButtonCCBase + (*idx - 16));
-            txAddress = QStringLiteral("CC %1 (0 / 127)").arg(cc);
-            rxAddress = QStringLiteral("CC %1 (>=64 点亮 / <64 熄灭)").arg(cc);
+            const auto btnEntry = (*idx < 16)
+                ? hmap.findByControl(astro::devices::bcr2000::Section::Button, (*idx / 8) + 1, (*idx % 8) + 1)
+                : hmap.findByControl(astro::devices::bcr2000::Section::UserButton, 1, (*idx - 16) + 1);
+            if (btnEntry.has_value())
+            {
+                txAddress = QStringLiteral("%1 (0 / 127)").arg(formatBcrAddr(*btnEntry));
+                rxAddress = QStringLiteral("%1 (>=64 点亮 / <64 熄灭)").arg(formatBcrAddr(*btnEntry));
+            }
+            else
+            {
+                const int cc = (*idx < 16)
+                    ? (astro::devices::bcr2000::kTopButtonCCBase + *idx)
+                    : (astro::devices::bcr2000::kFunctionButtonCCBase + (*idx - 16));
+                txAddress = QStringLiteral("CC %1 (0 / 127)").arg(cc);
+                rxAddress = QStringLiteral("CC %1 (>=64 点亮 / <64 熄灭)").arg(cc);
+            }
         }
     }
 
@@ -1234,12 +1374,35 @@ void ConsoleAppController::toggleButtonLed(const QString& buttonId)
         const auto info = astro::devices::xtouch_one::buttonInfo(*btn);
         const QString label = info ? info->label : buttonId;
 
-        for (const QByteArray& msg : res.messages)
+        const auto protoMode = xTouchOne_.protocolMode();
+        const bool useMidi = (protoMode == astro::devices::xtouch_one::XTouchOneProtocolMode::Midi
+                              || protoMode == astro::devices::xtouch_one::XTouchOneProtocolMode::MidiRel);
+        const bool useCc = (protoMode == astro::devices::xtouch_one::XTouchOneProtocolMode::CChg
+                            || protoMode == astro::devices::xtouch_one::XTouchOneProtocolMode::CChgRel);
+        if (useMidi || useCc)
         {
-            (void)sendHardwareBytesIfAllowed(
-                msg,
-                /*isMotorCommand=*/false,
-                QStringLiteral("XTO LED %1 -> %2").arg(label, nextOn ? QStringLiteral("ON") : QStringLiteral("OFF")));
+            const QByteArray wire = astro::devices::xtouch_one::encodeLedMidi(
+                *btn,
+                nextOn ? astro::devices::xtouch_one::XTouchOneLedState::On
+                       : astro::devices::xtouch_one::XTouchOneLedState::Off,
+                useCc);
+            if (!wire.isEmpty())
+            {
+                (void)sendHardwareBytesIfAllowed(
+                    wire,
+                    /*isMotorCommand=*/false,
+                    QStringLiteral("XTO LED %1 -> %2").arg(label, nextOn ? QStringLiteral("ON") : QStringLiteral("OFF")));
+            }
+        }
+        else
+        {
+            for (const QByteArray& msg : res.messages)
+            {
+                (void)sendHardwareBytesIfAllowed(
+                    msg,
+                    /*isMotorCommand=*/false,
+                    QStringLiteral("XTO LED %1 -> %2").arg(label, nextOn ? QStringLiteral("ON") : QStringLiteral("OFF")));
+            }
         }
         rebuildXTouchOneState();
         return;
@@ -1463,8 +1626,16 @@ void ConsoleAppController::recallMotor(int index, double target01)
         const auto res = xTouchOne_.requestLocalRecall(clamped, ts);
         if (res.allowed())
         {
+            const auto protoMode = xTouchOne_.protocolMode();
+            const bool isMidiMode = (protoMode == astro::devices::xtouch_one::XTouchOneProtocolMode::Midi
+                                     || protoMode == astro::devices::xtouch_one::XTouchOneProtocolMode::MidiRel
+                                     || protoMode == astro::devices::xtouch_one::XTouchOneProtocolMode::CChg
+                                     || protoMode == astro::devices::xtouch_one::XTouchOneProtocolMode::CChgRel);
+            const QByteArray wire = isMidiMode
+                ? astro::devices::xtouch_one::encodeMotorFaderMidi(clamped)
+                : res.midiBytes;
             (void)sendHardwareBytesIfAllowed(
-                res.midiBytes,
+                wire,
                 /*isMotorCommand=*/true,
                 QStringLiteral("XTO Motor Recall -> %1%").arg(qRound(clamped * 100.0)));
         }
@@ -1880,8 +2051,11 @@ bool ConsoleAppController::connectHardware(const QString& inputId, const QString
             mode_ = QStringLiteral("hardware");
             listenOnly_ = true;
             motorRecallEnabled_ = false;
+            xTouchOne_.setProtocolMode(astro::devices::xtouch_one::XTouchOneProtocolMode::Auto);
+            bcr2000_.setHardwareMap(loadBcrHardwareMap());
             syncSafetyToSimulators();
             emit modeChanged();
+            emit activeDeviceChanged();
             emit safetyStateChanged();
         }
         faderPort_.setConnected(true);
@@ -1961,6 +2135,7 @@ void ConsoleAppController::disconnectHardware()
     {
         faderPort_.setConnected(false);
         xTouchOne_.setConnected(false);
+        xTouchOne_.setProtocolMode(astro::devices::xtouch_one::XTouchOneProtocolMode::Auto);
         rebuildAllDeviceStates();
     }
     emit connectionChanged();
@@ -2997,14 +3172,27 @@ void ConsoleAppController::handleHardwareMidiMessage(const astro::midi::MIDIMess
             {
                 faderPortEncoder01_ = std::clamp(
                     faderPortEncoder01_ + static_cast<double>(ev->relativeDelta) * 0.02, 0.0, 1.0);
+                updateWorkspaceValue(ev->controlId, faderPortEncoder01_);
+                updateWorkspaceValue(QStringLiteral("encoder.0"), faderPortEncoder01_);
+            }
+            else if (ev->kind == astro::devices::faderport::FaderPortDecodedEvent::Kind::FaderMove)
+            {
+                updateWorkspaceValue(ev->controlId, ev->normalizedValue);
+                updateWorkspaceValue(QStringLiteral("fader.0"), ev->normalizedValue);
+            }
+            else if (ev->kind == astro::devices::faderport::FaderPortDecodedEvent::Kind::Button
+                     || ev->kind == astro::devices::faderport::FaderPortDecodedEvent::Kind::FootSwitch
+                     || ev->kind == astro::devices::faderport::FaderPortDecodedEvent::Kind::FaderTouch)
+            {
+                updateWorkspaceValue(ev->controlId, ev->pressed ? 1.0 : 0.0);
             }
             summary = QStringLiteral("FP2 HW %1").arg(ev->controlId);
-            updateWorkspaceValue(ev->controlId, ev->normalizedValue);
             rebuildFaderPortState();
         }
     }
     else if (activeDeviceId_ == QStringLiteral("xtouch-one"))
     {
+        const auto prevProtoMode = xTouchOne_.protocolMode();
         if (const auto ev = xTouchOne_.applyIncomingMIDI(message.data, ts))
         {
             if (ev->kind == astro::devices::xtouch_one::XTouchOneDecodedEvent::Kind::JogTurn)
@@ -3015,18 +3203,60 @@ void ConsoleAppController::handleHardwareMidiMessage(const astro::midi::MIDIMess
                 {
                     xTouchOneJogAngle_ += 360.0;
                 }
+                updateWorkspaceValue(ev->controlId, xTouchOneJogAngle_ / 360.0);
+            }
+            else if (ev->kind == astro::devices::xtouch_one::XTouchOneDecodedEvent::Kind::EncoderTurn)
+            {
+                const double encNorm = static_cast<double>(xTouchOne_.state().encoderRingPos)
+                    / static_cast<double>(astro::devices::xtouch_one::kMaxEncoderRingPos);
+                updateWorkspaceValue(ev->controlId, encNorm);
+                updateWorkspaceValue(QStringLiteral("encoder.0"), encNorm);
+            }
+            else if (ev->kind == astro::devices::xtouch_one::XTouchOneDecodedEvent::Kind::FaderMove)
+            {
+                updateWorkspaceValue(ev->controlId, ev->normalizedValue);
+                updateWorkspaceValue(QStringLiteral("fader.0"), ev->normalizedValue);
+            }
+            else if (ev->kind == astro::devices::xtouch_one::XTouchOneDecodedEvent::Kind::Button
+                     || ev->kind == astro::devices::xtouch_one::XTouchOneDecodedEvent::Kind::FootSwitch
+                     || ev->kind == astro::devices::xtouch_one::XTouchOneDecodedEvent::Kind::FaderTouch)
+            {
+                updateWorkspaceValue(ev->controlId, ev->pressed ? 1.0 : 0.0);
             }
             summary = QStringLiteral("XTO HW %1").arg(ev->controlId);
-            updateWorkspaceValue(ev->controlId, ev->normalizedValue);
+            if (xTouchOne_.protocolMode() != prevProtoMode)
+            {
+                emit activeDeviceChanged();
+            }
             rebuildXTouchOneState();
         }
     }
     else if (activeDeviceId_ == QStringLiteral("xtouch-compact"))
     {
-        if (const auto ev = xTouchCompact_.ingestMIDI(message.data))
+        const uint8_t prevTxCh = xTouchCompact_.transmitChannel();
+        if (const auto ev = xTouchCompact_.ingestHardwareMIDI(message.data))
         {
+            const double val01 = static_cast<double>(ev->value) / 127.0;
             summary = QStringLiteral("XTC HW %1").arg(ev->controlId());
-            updateWorkspaceValue(ev->controlId(), static_cast<double>(ev->value) / 127.0);
+            updateWorkspaceValue(ev->controlId(), val01);
+            if (ev->kind == astro::devices::xtouch_compact::ControlKind::Fader && ev->index >= 1)
+            {
+                updateWorkspaceValue(QStringLiteral("fader.%1").arg(ev->index - 1), val01);
+            }
+            else if (ev->kind == astro::devices::xtouch_compact::ControlKind::Encoder && ev->index >= 1)
+            {
+                updateWorkspaceValue(QStringLiteral("encoder.%1").arg(ev->index - 1), val01);
+            }
+            else if (ev->kind == astro::devices::xtouch_compact::ControlKind::Button && ev->index >= 1)
+            {
+                updateWorkspaceValue(
+                    QStringLiteral("button.%1").arg(ev->index - 1),
+                    ev->isPressed.value_or(ev->value > 0U) ? 1.0 : 0.0);
+            }
+            if (xTouchCompact_.transmitChannel() != prevTxCh)
+            {
+                emit activeDeviceChanged();
+            }
             rebuildXTouchCompactState();
         }
     }
@@ -3034,8 +3264,38 @@ void ConsoleAppController::handleHardwareMidiMessage(const astro::midi::MIDIMess
     {
         if (const auto ev = bcr2000_.ingestMIDI(message.data, ts))
         {
+            const double val01 = static_cast<double>(ev->value) / 127.0;
             summary = QStringLiteral("BCR HW %1").arg(ev->controlId());
-            updateWorkspaceValue(ev->controlId(), static_cast<double>(ev->value) / 127.0);
+            updateWorkspaceValue(ev->controlId(), val01);
+            using astro::devices::bcr2000::Section;
+            if (ev->section == Section::PushEncoder && ev->index >= 1)
+            {
+                updateWorkspaceValue(QStringLiteral("topEncoder.%1").arg(ev->index - 1), val01);
+            }
+            else if (ev->section == Section::Encoder && ev->groupOrRow >= 1 && ev->index >= 1)
+            {
+                const int flat = (ev->groupOrRow - 1) * astro::devices::bcr2000::kLowerEncoderPerRowCount
+                    + (ev->index - 1);
+                updateWorkspaceValue(QStringLiteral("lowerEncoder.%1").arg(flat), val01);
+            }
+            else if (ev->section == Section::Button && ev->groupOrRow >= 1 && ev->index >= 1)
+            {
+                const int flat = (ev->groupOrRow - 1) * astro::devices::bcr2000::kTopButtonPerRowCount
+                    + (ev->index - 1);
+                updateWorkspaceValue(
+                    QStringLiteral("button.%1").arg(flat),
+                    ev->isPressed.value_or(ev->value >= astro::devices::bcr2000::kButtonLedThreshold)
+                        ? 1.0
+                        : 0.0);
+            }
+            else if (ev->section == Section::UserButton && ev->index >= 1)
+            {
+                updateWorkspaceValue(
+                    QStringLiteral("button.%1").arg(astro::devices::bcr2000::kTopButtonCount + (ev->index - 1)),
+                    ev->isPressed.value_or(ev->value >= astro::devices::bcr2000::kButtonLedThreshold)
+                        ? 1.0
+                        : 0.0);
+            }
             rebuildBcr2000State();
         }
     }

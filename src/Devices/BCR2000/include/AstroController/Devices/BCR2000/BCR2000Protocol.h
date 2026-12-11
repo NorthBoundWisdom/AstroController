@@ -156,12 +156,71 @@ struct BCLPreset
     bool operator==(const BCLPreset& other) const = default;
 };
 
+struct BCR2000HardwareMapEntry
+{
+    Section section = Section::Button;
+    int groupOrRow = 1; // 1..4 top encoders, 1..2 top buttons, 1..3 lower encoders, 1 user buttons
+    int index = 1;      // 1..8 (or 1..4 for user buttons)
+    bool isNote = false;
+    uint8_t channel = 0; // 0..15
+    uint8_t number = 0;  // 0..127
+    std::optional<LedRingMode> ringMode;
+
+    bool operator==(const BCR2000HardwareMapEntry& other) const = default;
+};
+
+struct BCR2000HardwareMap
+{
+    int version = 7;
+    QString name;
+    QVector<BCR2000HardwareMapEntry> entries;
+
+    /// Deterministic mock preset map (CC 1..108 on a single channel).
+    static BCR2000HardwareMap mockDefault(uint8_t channel = 0);
+
+    /// Authentic Behringer BCR2000 factory Preset 1 map (matching devices/bcr2000/presets/p1-golden/hardware-map.json).
+    static BCR2000HardwareMap factoryP1Default();
+
+    /// Loads a hardware-map.json document (version 1..7).
+    static std::optional<BCR2000HardwareMap> fromHardwareMapJson(const QByteArray& jsonBytes);
+
+    /// Builds a hardware map from a parsed BCLPreset (.easypar CC / NOTE entries).
+    static std::optional<BCR2000HardwareMap> fromBCLPreset(const BCLPreset& preset);
+
+    std::optional<BCR2000HardwareMapEntry> findByMidi(
+        bool isNote,
+        uint8_t channel,
+        uint8_t number) const noexcept;
+
+    std::optional<BCR2000HardwareMapEntry> findByControl(
+        Section section,
+        int groupOrRow,
+        int index) const noexcept;
+
+    bool isEmpty() const noexcept { return entries.isEmpty(); }
+
+    bool operator==(const BCR2000HardwareMap& other) const = default;
+};
+
 /// Parses a BCR2000 BCL preset text block ($rev, $preset, $encoder, $button, $end) cleanly
 /// without throwing. Populates errors/warnings and alignmentPreview() diagnostics.
 BCLPreset parseBCLPreset(const QString& text) noexcept;
 
-/// Decodes a single complete MIDI 1.0 message using the deterministic BCR2000 CC map.
+/// Decodes a single complete MIDI 1.0 message using the deterministic mock BCR2000 CC map.
 std::optional<DecodedInput> decodeMIDI(const QByteArray& midiBytes, uint8_t expectedChannel = 0);
+
+/// Decodes a single complete MIDI 1.0 message (CC or Note On/Off, any channel 0..15) using map.
+std::optional<DecodedInput> decodeMIDI(
+    const QByteArray& midiBytes,
+    const BCR2000HardwareMap& map);
+
+/// Encodes a control value/LED message according to the supplied hardware map.
+QByteArray encodeMappedControl(
+    Section section,
+    int groupOrRow,
+    int index,
+    uint8_t value,
+    const BCR2000HardwareMap& map);
 
 /// Encodes an encoder LED ring value (logicalEncoderIndex 1..56: 1..32 top push encoders,
 /// 33..56 lower encoders) as a 3-byte CC message. Returns empty on invalid arguments.

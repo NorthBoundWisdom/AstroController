@@ -1,6 +1,9 @@
 #include "AstroController/Devices/BCR2000/BCR2000Protocol.h"
 
 #include <QHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSet>
 
 #include <algorithm>
@@ -749,6 +752,464 @@ std::optional<DecodedInput> decodeMIDI(const QByteArray& midiBytes, uint8_t expe
     }
 
     return std::nullopt;
+}
+
+BCR2000HardwareMap BCR2000HardwareMap::mockDefault(uint8_t channel)
+{
+    BCR2000HardwareMap map;
+    map.version = 7;
+    map.name = QStringLiteral("Mock Default");
+    const uint8_t ch = channel < 16U ? channel : 0U;
+    map.entries.reserve(
+        kTopEncoderLogicalCount * 2 + kTopButtonCount + kLowerEncoderCount + kFunctionButtonCount);
+
+    for (int g = 1; g <= kEncoderGroupCount; ++g)
+    {
+        for (int idx = 1; idx <= kTopEncoderPerGroupCount; ++idx)
+        {
+            const int offset = (g - 1) * kTopEncoderPerGroupCount + (idx - 1);
+            map.entries.append(BCR2000HardwareMapEntry{
+                Section::PushEncoder,
+                g,
+                idx,
+                false,
+                ch,
+                static_cast<uint8_t>(kTopEncoderCCBase + offset),
+                LedRingMode::Single});
+        }
+    }
+    for (int g = 1; g <= kEncoderGroupCount; ++g)
+    {
+        for (int idx = 1; idx <= kTopEncoderPerGroupCount; ++idx)
+        {
+            const int offset = (g - 1) * kTopEncoderPerGroupCount + (idx - 1);
+            map.entries.append(BCR2000HardwareMapEntry{
+                Section::PushEncoderButton,
+                g,
+                idx,
+                false,
+                ch,
+                static_cast<uint8_t>(kTopEncoderPushCCBase + offset),
+                std::nullopt});
+        }
+    }
+    for (int r = 1; r <= kTopButtonRowCount; ++r)
+    {
+        for (int idx = 1; idx <= kTopButtonPerRowCount; ++idx)
+        {
+            const int offset = (r - 1) * kTopButtonPerRowCount + (idx - 1);
+            map.entries.append(BCR2000HardwareMapEntry{
+                Section::Button,
+                r,
+                idx,
+                false,
+                ch,
+                static_cast<uint8_t>(kTopButtonCCBase + offset),
+                std::nullopt});
+        }
+    }
+    for (int r = 1; r <= kLowerEncoderRowCount; ++r)
+    {
+        for (int idx = 1; idx <= kLowerEncoderPerRowCount; ++idx)
+        {
+            const int offset = (r - 1) * kLowerEncoderPerRowCount + (idx - 1);
+            map.entries.append(BCR2000HardwareMapEntry{
+                Section::Encoder,
+                r,
+                idx,
+                false,
+                ch,
+                static_cast<uint8_t>(kLowerEncoderCCBase + offset),
+                LedRingMode::Single});
+        }
+    }
+    for (int idx = 1; idx <= kFunctionButtonCount; ++idx)
+    {
+        map.entries.append(BCR2000HardwareMapEntry{
+            Section::UserButton,
+            1,
+            idx,
+            false,
+            ch,
+            static_cast<uint8_t>(kFunctionButtonCCBase + (idx - 1)),
+            std::nullopt});
+    }
+    return map;
+}
+
+BCR2000HardwareMap BCR2000HardwareMap::factoryP1Default()
+{
+    // Exact mirror of devices/bcr2000/presets/p1-golden/hardware-map.json (Behringer BCR2000 Factory Preset 1).
+    BCR2000HardwareMap map;
+    map.version = 7;
+    map.name = QStringLiteral("Factory P1 (Reason Redrum 1)");
+    map.entries.reserve(108);
+
+    static constexpr uint8_t kPushEncCc[4][8] = {
+        {8, 9, 10, 12, 13, 14, 15, 16},
+        {19, 20, 21, 22, 23, 24, 25, 26},
+        {29, 30, 31, 33, 34, 35, 36, 37},
+        {41, 42, 43, 44, 45, 46, 47, 48},
+    };
+    for (int g = 0; g < 4; ++g)
+    {
+        for (int i = 0; i < 8; ++i)
+        {
+            map.entries.append(BCR2000HardwareMapEntry{
+                Section::PushEncoder, g + 1, i + 1, false, 0U, kPushEncCc[g][i], LedRingMode::Single});
+        }
+    }
+
+    for (int g = 0; g < 4; ++g)
+    {
+        for (int i = 0; i < 8; ++i)
+        {
+            const int flat = g * 8 + i;
+            uint8_t ch = 15U;
+            uint8_t cc = static_cast<uint8_t>(flat);
+            if (g == 1 && i == 5)
+            {
+                ch = 0U;
+                cc = 65U;
+            }
+            else if (g == 1 && i == 6)
+            {
+                ch = 0U;
+                cc = 66U;
+            }
+            map.entries.append(BCR2000HardwareMapEntry{
+                Section::PushEncoderButton, g + 1, i + 1, false, ch, cc, std::nullopt});
+        }
+    }
+
+    static constexpr uint8_t kTopBtnCc[2][8] = {
+        {67, 68, 69, 70, 71, 72, 73, 74},
+        {104, 105, 107, 108, 109, 94, 95, 110},
+    };
+    for (int r = 0; r < 2; ++r)
+    {
+        for (int i = 0; i < 8; ++i)
+        {
+            map.entries.append(BCR2000HardwareMapEntry{
+                Section::Button, r + 1, i + 1, false, 0U, kTopBtnCc[r][i], std::nullopt});
+        }
+    }
+
+    static constexpr uint8_t kLowerEncCc[3][8] = {
+        {77, 78, 79, 80, 81, 82, 83, 84},
+        {51, 52, 53, 54, 55, 56, 57, 58},
+        {61, 62, 87, 88, 89, 102, 103, 90},
+    };
+    for (int r = 0; r < 3; ++r)
+    {
+        for (int i = 0; i < 8; ++i)
+        {
+            map.entries.append(BCR2000HardwareMapEntry{
+                Section::Encoder, r + 1, i + 1, false, 0U, kLowerEncCc[r][i], LedRingMode::Single});
+        }
+    }
+
+    for (int i = 0; i < 4; ++i)
+    {
+        map.entries.append(BCR2000HardwareMapEntry{
+            Section::UserButton, 1, i + 1, false, 15U, static_cast<uint8_t>(48 + i), std::nullopt});
+    }
+
+    return map;
+}
+
+std::optional<BCR2000HardwareMap> BCR2000HardwareMap::fromHardwareMapJson(const QByteArray& jsonBytes)
+{
+    QJsonParseError err{};
+    const QJsonDocument doc = QJsonDocument::fromJson(jsonBytes, &err);
+    if (err.error != QJsonParseError::NoError || !doc.isObject())
+    {
+        return std::nullopt;
+    }
+
+    const QJsonObject root = doc.object();
+    const QJsonArray arr = root.value(QStringLiteral("entries")).toArray();
+    if (arr.isEmpty())
+    {
+        return std::nullopt;
+    }
+
+    BCR2000HardwareMap map;
+    map.version = root.value(QStringLiteral("version")).toInt(7);
+    map.name = root.value(QStringLiteral("name")).toString();
+    map.entries.reserve(arr.size());
+
+    for (const QJsonValue& val : arr)
+    {
+        if (!val.isObject())
+        {
+            continue;
+        }
+        const QJsonObject obj = val.toObject();
+        const QJsonObject ctrl = obj.value(QStringLiteral("control")).toObject();
+        const QJsonObject midi = obj.value(QStringLiteral("midi")).toObject();
+
+        const QString sectionStr = ctrl.value(QStringLiteral("section")).toString();
+        Section section = Section::Button;
+        if (sectionStr == QLatin1String("pushEncoder"))
+        {
+            section = Section::PushEncoder;
+        }
+        else if (sectionStr == QLatin1String("pushEncoderButton"))
+        {
+            section = Section::PushEncoderButton;
+        }
+        else if (sectionStr == QLatin1String("button"))
+        {
+            section = Section::Button;
+        }
+        else if (sectionStr == QLatin1String("encoder"))
+        {
+            section = Section::Encoder;
+        }
+        else if (sectionStr == QLatin1String("userButton"))
+        {
+            section = Section::UserButton;
+        }
+        else
+        {
+            continue;
+        }
+
+        const int row = ctrl.value(QStringLiteral("row")).toInt(0);
+        const int idx = ctrl.value(QStringLiteral("index")).toInt(0);
+        const QString kindStr = midi.value(QStringLiteral("kind")).toString();
+        const bool isNote = (kindStr == QLatin1String("note"));
+        if (!isNote && kindStr != QLatin1String("controlChange"))
+        {
+            continue;
+        }
+        const int ch = midi.value(QStringLiteral("channel")).toInt(-1);
+        const int num = midi.value(QStringLiteral("number")).toInt(-1);
+        if (row < 1 || idx < 1 || ch < 0 || ch > 15 || num < 0 || num > 127)
+        {
+            continue;
+        }
+
+        BCR2000HardwareMapEntry entry;
+        entry.section = section;
+        entry.groupOrRow = row;
+        entry.index = idx;
+        entry.isNote = isNote;
+        entry.channel = static_cast<uint8_t>(ch);
+        entry.number = static_cast<uint8_t>(num);
+        if (obj.contains(QStringLiteral("ringMode")))
+        {
+            entry.ringMode = ledRingModeFromString(obj.value(QStringLiteral("ringMode")).toString());
+        }
+        map.entries.append(entry);
+    }
+
+    if (map.entries.isEmpty())
+    {
+        return std::nullopt;
+    }
+    return map;
+}
+
+std::optional<BCR2000HardwareMap> BCR2000HardwareMap::fromBCLPreset(const BCLPreset& preset)
+{
+    if (!preset.valid)
+    {
+        return std::nullopt;
+    }
+
+    BCR2000HardwareMap map;
+    map.version = 7;
+    map.name = preset.name;
+
+    for (const auto& elem : preset.elements)
+    {
+        if (!elem.easypar.has_value())
+        {
+            continue;
+        }
+        const auto& ep = *elem.easypar;
+        const bool isNote = (ep.messageType == QLatin1String("NOTE"));
+        if (!isNote && ep.messageType != QLatin1String("CC"))
+        {
+            continue;
+        }
+        if (ep.channel < 1 || ep.channel > 16 || ep.number < 0 || ep.number > 127)
+        {
+            continue;
+        }
+
+        BCR2000HardwareMapEntry entry;
+        entry.isNote = isNote;
+        entry.channel = static_cast<uint8_t>(ep.channel - 1);
+        entry.number = static_cast<uint8_t>(ep.number);
+        entry.ringMode = elem.ringMode;
+
+        if (elem.kind == BCLElement::Kind::Encoder)
+        {
+            if (elem.number >= 1 && elem.number <= kTopEncoderLogicalCount)
+            {
+                const int offset = elem.number - 1;
+                entry.section = Section::PushEncoder;
+                entry.groupOrRow = (offset / kTopEncoderPerGroupCount) + 1;
+                entry.index = (offset % kTopEncoderPerGroupCount) + 1;
+            }
+            else if (elem.number > kTopEncoderLogicalCount
+                     && elem.number <= kTotalLogicalEncoderCount)
+            {
+                const int offset = elem.number - kTopEncoderLogicalCount - 1;
+                entry.section = Section::Encoder;
+                entry.groupOrRow = (offset / kLowerEncoderPerRowCount) + 1;
+                entry.index = (offset % kLowerEncoderPerRowCount) + 1;
+            }
+            else
+            {
+                continue;
+            }
+        }
+        else
+        {
+            if (elem.number >= 1 && elem.number <= kTopEncoderLogicalCount)
+            {
+                const int offset = elem.number - 1;
+                entry.section = Section::PushEncoderButton;
+                entry.groupOrRow = (offset / kTopEncoderPerGroupCount) + 1;
+                entry.index = (offset % kTopEncoderPerGroupCount) + 1;
+            }
+            else if (elem.number >= 33 && elem.number <= 48)
+            {
+                const int offset = elem.number - 33;
+                entry.section = Section::Button;
+                entry.groupOrRow = (offset / kTopButtonPerRowCount) + 1;
+                entry.index = (offset % kTopButtonPerRowCount) + 1;
+            }
+            else if (elem.number >= 49 && elem.number <= 52)
+            {
+                entry.section = Section::UserButton;
+                entry.groupOrRow = 1;
+                entry.index = elem.number - 48;
+            }
+            else
+            {
+                continue;
+            }
+        }
+        map.entries.append(entry);
+    }
+
+    if (map.entries.isEmpty())
+    {
+        return std::nullopt;
+    }
+    return map;
+}
+
+std::optional<BCR2000HardwareMapEntry> BCR2000HardwareMap::findByMidi(
+    bool isNote,
+    uint8_t channel,
+    uint8_t number) const noexcept
+{
+    for (const auto& entry : entries)
+    {
+        if (entry.isNote == isNote && entry.channel == channel && entry.number == number)
+        {
+            return entry;
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<BCR2000HardwareMapEntry> BCR2000HardwareMap::findByControl(
+    Section section,
+    int groupOrRow,
+    int index) const noexcept
+{
+    for (const auto& entry : entries)
+    {
+        if (entry.section == section && entry.groupOrRow == groupOrRow && entry.index == index)
+        {
+            return entry;
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<DecodedInput> decodeMIDI(
+    const QByteArray& midiBytes,
+    const BCR2000HardwareMap& map)
+{
+    if (midiBytes.size() != 3 || map.isEmpty())
+    {
+        return std::nullopt;
+    }
+
+    const auto status = static_cast<uint8_t>(midiBytes[0]);
+    const auto data1 = static_cast<uint8_t>(midiBytes[1]);
+    const auto data2 = static_cast<uint8_t>(midiBytes[2]);
+
+    if ((status & 0x80U) == 0U || data1 >= 128U || data2 >= 128U)
+    {
+        return std::nullopt;
+    }
+
+    const auto statusType = static_cast<uint8_t>(status & 0xF0U);
+    const auto channel = static_cast<uint8_t>(status & 0x0FU);
+    const bool isCc = (statusType == 0xB0U);
+    const bool isNoteOn = (statusType == 0x90U);
+    const bool isNoteOff = (statusType == 0x80U);
+    if (!isCc && !isNoteOn && !isNoteOff)
+    {
+        return std::nullopt;
+    }
+
+    const bool isNote = (isNoteOn || isNoteOff);
+    const auto entry = map.findByMidi(isNote, channel, data1);
+    if (!entry.has_value())
+    {
+        return std::nullopt;
+    }
+
+    const bool continuous =
+        (entry->section == Section::PushEncoder || entry->section == Section::Encoder);
+    std::optional<bool> pressed;
+    if (!continuous)
+    {
+        pressed = isNote ? (isNoteOn && data2 > 0U) : (data2 >= kButtonLedThreshold);
+    }
+
+    return DecodedInput{
+        entry->section,
+        entry->groupOrRow,
+        entry->index,
+        channel,
+        data1,
+        isNoteOff ? static_cast<uint8_t>(0U) : data2,
+        isNote,
+        pressed};
+}
+
+QByteArray encodeMappedControl(
+    Section section,
+    int groupOrRow,
+    int index,
+    uint8_t value,
+    const BCR2000HardwareMap& map)
+{
+    if (value >= 128U)
+    {
+        return {};
+    }
+    const auto entry = map.findByControl(section, groupOrRow, index);
+    if (!entry.has_value())
+    {
+        return {};
+    }
+    QByteArray out(3, '\0');
+    out[0] = static_cast<char>((entry->isNote ? 0x90U : 0xB0U) | (entry->channel & 0x0FU));
+    out[1] = static_cast<char>(entry->number & 0x7FU);
+    out[2] = static_cast<char>(value & 0x7FU);
+    return out;
 }
 
 QByteArray encodeEncoderValue(int logicalEncoderIndex, uint8_t value, uint8_t channel)

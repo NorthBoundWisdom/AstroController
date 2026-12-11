@@ -49,12 +49,14 @@ public:
     const BCR2000State& state() const noexcept;
     const BCR2000FeedbackController& feedbackController() const noexcept;
     BCR2000FeedbackController& feedbackController() noexcept;
+    const BCR2000HardwareMap& hardwareMap() const noexcept;
 
     uint8_t channel() const noexcept;
     int sentCount() const noexcept;
     int receivedCount() const noexcept;
 
     void setListenOnly(bool listenOnly) noexcept;
+    void setHardwareMap(BCR2000HardwareMap map);
 
     /// Switches active encoder group (0..3). Local to device; emits no MIDI.
     bool setActiveGroup(int group) noexcept;
@@ -98,6 +100,7 @@ private:
     uint8_t channel_ = 0;
     int sentCount_ = 0;
     int receivedCount_ = 0;
+    BCR2000HardwareMap hardwareMap_;
     BCR2000State state_;
     BCR2000FeedbackController feedbackController_;
 };
