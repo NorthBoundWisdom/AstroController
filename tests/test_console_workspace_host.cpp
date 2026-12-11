@@ -807,6 +807,25 @@ void TestConsoleWorkspaceHost::testMcpSimulationPluginsDispatch()
              true);
 }
 
+namespace
+{
+
+std::FILE* openTempFile()
+{
+#if defined(_MSC_VER)
+    std::FILE* f = nullptr;
+    if (tmpfile_s(&f) != 0)
+    {
+        return nullptr;
+    }
+    return f;
+#else
+    return std::tmpfile();
+#endif
+}
+
+} // namespace
+
 void TestConsoleWorkspaceHost::testMcpStdioLoopRoundTrip()
 {
     auto adapter = std::make_shared<MockSurfaceAdapter>();
@@ -815,8 +834,8 @@ void TestConsoleWorkspaceHost::testMcpStdioLoopRoundTrip()
     QVERIFY(srvRes.isOk());
     MCPStdioServer server = srvRes.takeValue();
 
-    std::FILE* in = std::tmpfile();
-    std::FILE* out = std::tmpfile();
+    std::FILE* in = openTempFile();
+    std::FILE* out = openTempFile();
     QVERIFY(in != nullptr && out != nullptr);
 
     const QByteArray inputLines =
@@ -1005,8 +1024,8 @@ void TestConsoleWorkspaceHost::testMonitorCliListProbeShowRecordAndSession()
 
     // 5. Interactive JSON session (simulation + write)
     {
-        std::FILE* in = std::tmpfile();
-        std::FILE* out = std::tmpfile();
+        std::FILE* in = openTempFile();
+        std::FILE* out = openTempFile();
         QVERIFY(in != nullptr && out != nullptr);
 
         const QByteArray cmds =
@@ -1057,8 +1076,8 @@ void TestConsoleWorkspaceHost::testMonitorCliListProbeShowRecordAndSession()
 
     // 6. Interactive JSON session in Hardware mode strictly denies set_input even if allowWrite=true
     {
-        std::FILE* in = std::tmpfile();
-        std::FILE* out = std::tmpfile();
+        std::FILE* in = openTempFile();
+        std::FILE* out = openTempFile();
         QVERIFY(in != nullptr && out != nullptr);
 
         const QByteArray cmds =

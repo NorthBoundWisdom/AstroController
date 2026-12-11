@@ -5,6 +5,7 @@
 #include <windows.h>
 #include <mmsystem.h>
 
+#include <array>
 #include <atomic>
 #include <cstring>
 #include <mutex>
@@ -15,6 +16,9 @@ namespace astro::midi
 
 namespace
 {
+
+constexpr std::size_t kSysExBufferCount = 4;
+constexpr std::size_t kSysExBufferSize = 1024;
 
 class WinMMBackend final : public IMIDITransport
 {
@@ -54,13 +58,17 @@ public:
             MIDIOUTCAPSW caps{};
             if (midiOutGetDevCapsW(i, &caps, sizeof(caps)) == MMSYSERR_NOERROR)
             {
+                const bool isSoftwareSynth = (caps.wTechnology == MOD_SWSYNTH)
+                    || (caps.wTechnology == MOD_SYNTH)
+                    || (caps.wTechnology == MOD_FMSYNTH)
+                    || (caps.wTechnology == MOD_MAPPER);
                 MIDIEndpointInfo ep;
                 ep.id = QStringLiteral("winmm-out-%1").arg(i);
                 ep.name = QString::fromWCharArray(caps.szPname);
                 ep.model = ep.name;
                 ep.direction = MIDIDirection::Output;
-                ep.isVirtual = false;
-                ep.isHardware = true;
+                ep.isVirtual = isSoftwareSynth;
+                ep.isHardware = !isSoftwareSynth;
                 ep.isOffline = false;
                 result.push_back(std::move(ep));
             }
@@ -102,9 +110,29 @@ public:
             return false;
         }
 
-        inputActive_.store(true, std::memory_order_release);
+        {
+            std::lock_guard<std::mutex> cbLock(callbackMutex_);
+            callbackEndpointId_ = endpointId;
+        }
         inputHandle_ = handle;
         openedInputId_ = endpointId;
+
+        // Prepare and queue SysEx receive buffers so incoming SysEx frames are captured.
+        for (std::size_t i = 0; i < kSysExBufferCount; ++i)
+        {
+            sysExBuffers_[i].assign(kSysExBufferSize, '\0');
+            auto& hdr = sysExHeaders_[i];
+            std::memset(&hdr, 0, sizeof(hdr));
+            hdr.lpData = sysExBuffers_[i].data();
+            hdr.dwBufferLength = static_cast<DWORD>(sysExBuffers_[i].size());
+            if (midiInPrepareHeader(handle, &hdr, sizeof(hdr)) == MMSYSERR_NOERROR)
+            {
+                sysExPrepared_[i] = true;
+                (void)midiInAddBuffer(handle, &hdr, sizeof(hdr));
+            }
+        }
+
+        inputActive_.store(true, std::memory_order_release);
 
         if (midiInStart(handle) != MMSYSERR_NOERROR)
         {
@@ -220,7 +248,20 @@ public:
         }
 
         res = midiOutLongMsg(outputHandle_, &header, sizeof(header));
-        midiOutUnprepareHeader(outputHandle_, &header, sizeof(header));
+        // Wait briefly for asynchronous USB MIDI drivers to mark MHDR_DONE before unpreparing.
+        if (res == MMSYSERR_NOERROR)
+        {
+            for (int spin = 0; spin < 50 && (header.dwFlags & MHDR_DONE) == 0; ++spin)
+            {
+                Sleep(1);
+            }
+        }
+        MMRESULT unprep = midiOutUnprepareHeader(outputHandle_, &header, sizeof(header));
+        for (int spin = 0; spin < 20 && unprep == MIDIERR_STILLPLAYING; ++spin)
+        {
+            Sleep(1);
+            unprep = midiOutUnprepareHeader(outputHandle_, &header, sizeof(header));
+        }
         if (res != MMSYSERR_NOERROR)
         {
             if (errorOut != nullptr)
@@ -281,7 +322,7 @@ private:
     }
 
     static void CALLBACK midiInProc(
-        HMIDIIN,
+        HMIDIIN hMidiIn,
         UINT wMsg,
         DWORD_PTR dwInstance,
         DWORD_PTR dwParam1,
@@ -292,24 +333,57 @@ private:
         {
             return;
         }
-        if (wMsg != MIM_DATA)
-        {
-            return;
-        }
-
-        const auto status = static_cast<uint8_t>(dwParam1 & 0xFFU);
-        const auto data1 = static_cast<uint8_t>((dwParam1 >> 8) & 0xFFU);
-        const auto data2 = static_cast<uint8_t>((dwParam1 >> 16) & 0xFFU);
 
         QByteArray bytes;
-        bytes.append(static_cast<char>(status));
-        if (status >= 0x80U && status <= 0xEFU)
+        if (wMsg == MIM_DATA)
         {
-            bytes.append(static_cast<char>(data1));
-            if (status < 0xC0U || status > 0xDFU)
+            const auto status = static_cast<uint8_t>(dwParam1 & 0xFFU);
+            const auto data1 = static_cast<uint8_t>((dwParam1 >> 8) & 0xFFU);
+            const auto data2 = static_cast<uint8_t>((dwParam1 >> 16) & 0xFFU);
+
+            bytes.append(static_cast<char>(status));
+            if (status >= 0x80U && status <= 0xEFU)
             {
+                bytes.append(static_cast<char>(data1));
+                if (status < 0xC0U || status > 0xDFU)
+                {
+                    bytes.append(static_cast<char>(data2));
+                }
+            }
+            else if (status == 0xF1U || status == 0xF3U)
+            {
+                bytes.append(static_cast<char>(data1));
+            }
+            else if (status == 0xF2U)
+            {
+                bytes.append(static_cast<char>(data1));
                 bytes.append(static_cast<char>(data2));
             }
+        }
+        else if (wMsg == MIM_LONGDATA)
+        {
+            auto* hdr = reinterpret_cast<LPMIDIHDR>(dwParam1);
+            if (hdr == nullptr)
+            {
+                return;
+            }
+            if (hdr->dwBytesRecorded > 0 && hdr->lpData != nullptr)
+            {
+                bytes = QByteArray(hdr->lpData, static_cast<qsizetype>(hdr->dwBytesRecorded));
+            }
+            if (self->inputActive_.load(std::memory_order_acquire))
+            {
+                hdr->dwBytesRecorded = 0;
+                (void)midiInAddBuffer(hMidiIn, hdr, sizeof(*hdr));
+            }
+            if (bytes.isEmpty())
+            {
+                return;
+            }
+        }
+        else
+        {
+            return;
         }
 
         ReceiveCallback cbCopy;
@@ -317,7 +391,7 @@ private:
         {
             std::lock_guard<std::mutex> cbLock(self->callbackMutex_);
             cbCopy = self->receiveCallback_;
-            epId = self->openedInputId_;
+            epId = self->callbackEndpointId_;
         }
 
         if (cbCopy)
@@ -338,10 +412,22 @@ private:
         {
             midiInStop(inputHandle_);
             midiInReset(inputHandle_);
+            for (std::size_t i = 0; i < kSysExBufferCount; ++i)
+            {
+                if (sysExPrepared_[i])
+                {
+                    (void)midiInUnprepareHeader(inputHandle_, &sysExHeaders_[i], sizeof(MIDIHDR));
+                    sysExPrepared_[i] = false;
+                }
+            }
             midiInClose(inputHandle_);
             inputHandle_ = nullptr;
         }
         openedInputId_.clear();
+        {
+            std::lock_guard<std::mutex> cbLock(callbackMutex_);
+            callbackEndpointId_.clear();
+        }
     }
 
     void closeOutputLocked()
@@ -361,7 +447,11 @@ private:
     HMIDIOUT outputHandle_ = nullptr;
     QString openedInputId_;
     QString openedOutputId_;
+    QString callbackEndpointId_;
     ReceiveCallback receiveCallback_;
+    std::array<std::vector<char>, kSysExBufferCount> sysExBuffers_{};
+    std::array<MIDIHDR, kSysExBufferCount> sysExHeaders_{};
+    std::array<bool, kSysExBufferCount> sysExPrepared_{};
     std::atomic<bool> inputActive_{false};
 };
 
