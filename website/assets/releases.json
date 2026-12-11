@@ -1,0 +1,29 @@
+{
+  "repository": "NorthBoundWisdom/AstroController",
+  "tag_name": "v0.1.0",
+  "name": "AstroController v0.1.0",
+  "published_at": "2026-12-11T04:57:20Z",
+  "html_url": "https://github.com/NorthBoundWisdom/AstroController/releases/tag/v0.1.0",
+  "assets": {
+    "linux": {
+      "name": "AstroController-v0.1.0-Linux-x86_64.AppImage",
+      "size": 43076088,
+      "browser_download_url": "https://github.com/NorthBoundWisdom/AstroController/releases/download/v0.1.0/AstroController-v0.1.0-Linux-x86_64.AppImage"
+    },
+    "macos": {
+      "name": "AstroController-v0.1.0-macOS-arm64.dmg",
+      "size": 62017380,
+      "browser_download_url": "https://github.com/NorthBoundWisdom/AstroController/releases/download/v0.1.0/AstroController-v0.1.0-macOS-arm64.dmg"
+    },
+    "windows": {
+      "name": "AstroController-v0.1.0-Windows-x64-Setup.exe",
+      "size": 44538663,
+      "browser_download_url": "https://github.com/NorthBoundWisdom/AstroController/releases/download/v0.1.0/AstroController-v0.1.0-Windows-x64-Setup.exe"
+    },
+    "checksums": {
+      "name": "SHA256SUMS.txt",
+      "size": 327,
+      "browser_download_url": "https://github.com/NorthBoundWisdom/AstroController/releases/download/v0.1.0/SHA256SUMS.txt"
+    }
+  }
+}

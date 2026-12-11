@@ -1,0 +1,87 @@
+site_name: AstroController
+site_description: Cross-platform C++20 + Qt 6 hardware control surface platform with MCP 2025-11-25, native MIDI, and safety guardrails.
+site_url: https://northboundwisdom.github.io/AstroController/
+repo_url: https://github.com/NorthBoundWisdom/AstroController
+repo_name: NorthBoundWisdom/AstroController
+docs_dir: docs
+site_dir: ../build/website
+strict: true
+use_directory_urls: true
+
+hooks:
+  - hooks/release_metadata.py
+
+theme:
+  name: material
+  language: en
+  font: false
+  logo: assets/icon.png
+  favicon: assets/icon.png
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.indexes
+    - toc.follow
+    - search.highlight
+    - search.suggest
+    - content.code.copy
+    - content.tabs.link
+  palette:
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+
+plugins:
+  - search
+
+extra_css:
+  - stylesheets/astro.css
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/NorthBoundWisdom/AstroController
+
+nav:
+  - Home: index.md
+  - Get Started:
+      - Install & Build: getting-started/install.md
+      - Quick Start: getting-started/quickstart.md
+  - Hardware:
+      - Overview: hardware/overview.md
+      - PreSonus FaderPort v2: hardware/faderport.md
+      - Behringer X-Touch One: hardware/xtouch-one.md
+      - Behringer X-Touch Compact: hardware/xtouch-compact.md
+      - Behringer BCR2000: hardware/bcr2000.md
+  - Developer:
+      - Architecture: developer/architecture.md
+      - Safety Invariants: developer/safety.md
+      - CLI & MCP Reference: developer/cli-mcp.md
+      - Python SDK: developer/python-sdk.md
+  - Releases: releases.md
