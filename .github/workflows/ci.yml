@@ -119,7 +119,19 @@ jobs:
         if: runner.os == 'Linux'
         run: python -B configs/package_release.py icu
 
-      - name: Install Qt6
+      - name: Cache Windows Qt 6.12.0 SDK
+        if: runner.os == 'Windows'
+        uses: actions/cache@v4
+        with:
+          path: build/qt-sdk
+          key: qt-6.12.0-windows-msvc2022_64-v1
+
+      - name: Install verified Windows Qt 6.12.0 SDK
+        if: runner.os == 'Windows'
+        run: python -B configs/package_release.py windows-sdk
+
+      - name: Install Qt6 (macOS / Linux)
+        if: runner.os != 'Windows'
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.12.0'
