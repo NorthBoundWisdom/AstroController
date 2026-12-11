@@ -93,6 +93,20 @@ std::optional<MIDIEndpointInfo> describeEndpoint(MIDIEndpointRef endpoint, MIDID
 
     MIDIEndpointInfo info;
     info.id = QString::number(uniqueId);
+    if (hasEntity)
+    {
+        MIDIDeviceRef device = 0;
+        MIDIUniqueID deviceUniqueId = 0;
+        if (MIDIEntityGetDevice(entity, &device) == noErr && device != 0
+            && MIDIObjectGetIntegerProperty(device, kMIDIPropertyUniqueID, &deviceUniqueId) == noErr)
+        {
+            info.deviceId = QString::number(deviceUniqueId);
+        }
+        else if (MIDIObjectGetIntegerProperty(entity, kMIDIPropertyUniqueID, &deviceUniqueId) == noErr)
+        {
+            info.deviceId = QString::number(deviceUniqueId);
+        }
+    }
     info.direction = direction;
     info.name = getStringProperty(endpoint, kMIDIPropertyDisplayName);
     if (info.name.isEmpty())

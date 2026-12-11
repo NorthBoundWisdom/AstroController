@@ -130,7 +130,7 @@ QString MonitorCLI::usage(const QString& programName)
 
 QJsonObject MonitorCLI::endpointToJson(const MIDIEndpointInfo& ep)
 {
-    return QJsonObject{
+    QJsonObject obj{
         {QStringLiteral("id"), ep.id},
         {QStringLiteral("name"), ep.name},
         {QStringLiteral("manufacturer"), ep.manufacturer},
@@ -140,6 +140,11 @@ QJsonObject MonitorCLI::endpointToJson(const MIDIEndpointInfo& ep)
         {QStringLiteral("isHardware"), ep.isHardware},
         {QStringLiteral("isOffline"), ep.isOffline},
     };
+    if (!ep.deviceId.isEmpty())
+    {
+        obj.insert(QStringLiteral("deviceId"), ep.deviceId);
+    }
+    return obj;
 }
 
 QJsonObject MonitorCLI::matchRuleToJson(const DeviceMatchRule& rule)

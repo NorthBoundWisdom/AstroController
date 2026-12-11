@@ -21,6 +21,7 @@ enum class MIDIDirection
 struct MIDIEndpointInfo
 {
     QString id;
+    QString deviceId;
     QString name;
     QString manufacturer;
     QString model;

@@ -111,6 +111,7 @@ public:
                 {
                     MIDIEndpointInfo ep;
                     ep.id = fullId;
+                    ep.deviceId = QString::number(clientId);
                     ep.name = portName;
                     ep.manufacturer = clientName;
                     ep.model = portName;
@@ -126,6 +127,7 @@ public:
                 {
                     MIDIEndpointInfo ep;
                     ep.id = fullId;
+                    ep.deviceId = QString::number(clientId);
                     ep.name = portName;
                     ep.manufacturer = clientName;
                     ep.model = portName;

@@ -6,10 +6,13 @@
 #include "AstroController/Devices/FaderPort/FaderPortDevice.h"
 #include "AstroController/Devices/XTouchCompact/XTouchCompactDevice.h"
 #include "AstroController/Devices/XTouchOne/XTouchOneDevice.h"
+#include "AstroController/Devices/XTouchOne/XTouchOneNativeSession.h"
 #include "AstroController/SurfacePlugins/BusinessPlugins.h"
 #include "AstroController/SurfacePlugins/SurfaceControlSession.h"
 
 #include <QByteArray>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QObject>
 #include <QTest>
 
@@ -53,6 +56,7 @@ private slots:
     void testXTouchOneProtocolDecodeEncode();
     void testXTouchOneMotorGateSafetyAndRemoteRefusal();
     void testXTouchOneProfilesValid();
+    void testXTouchOneNativeSession();
 
     // --- Behringer X-Touch Compact ---
     void testXTouchCompactFactoryLayerMapAndUnknownLayer();
@@ -1004,6 +1008,145 @@ void TestDevices::testBCR2000ProfilesValid()
     const auto wsProfile = makeBCR2000WorkspaceProfile();
     QVERIFY(wsProfile.isValid());
     QCOMPARE(wsProfile.deviceId, QStringLiteral("bcr2000"));
+}
+
+void TestDevices::testXTouchOneNativeSession()
+{
+    using namespace astro::devices::xtouch_one;
+
+    XTouchOneNativeSessionConfig simCfg;
+    simCfg.isHardware = false;
+    simCfg.mode = XTouchOneProtocolMode::MidiRel;
+    simCfg.channel = 1;
+    XTouchOneNativeSession sim(simCfg);
+
+    bool quit = false;
+    const auto status0 = sim.handleCommand(
+        QJsonObject{{QStringLiteral("id"), QStringLiteral("1")}, {QStringLiteral("op"), QStringLiteral("status")}},
+        0.0,
+        {},
+        quit);
+    QVERIFY(!quit);
+    QVERIFY(status0.value(QStringLiteral("ok")).toBool());
+    const auto st0 = status0.value(QStringLiteral("result")).toObject();
+    QCOMPARE(st0.value(QStringLiteral("source")).toString(), QStringLiteral("simulation"));
+    QCOMPARE(st0.value(QStringLiteral("mode")).toString(), QStringLiteral("MidiRel"));
+    QCOMPARE(st0.value(QStringLiteral("channel")).toInt(), 1);
+    QCOMPARE(st0.value(QStringLiteral("generation")).toInt(), 1);
+    QVERIFY(st0.value(QStringLiteral("connected")).toBool());
+    QVERIFY(st0.value(QStringLiteral("displayWrite")).toBool());
+    QVERIFY(st0.value(QStringLiteral("faderRecall")).toBool());
+    QVERIFY(!st0.value(QStringLiteral("faderRecallReady")).toBool());
+    QVERIFY(st0.value(QStringLiteral("faderTouched")).isNull());
+
+    // LCD display sends 23-byte Behringer SysEx and deduplicates identical updates
+    const auto lcd1 = sim.handleCommand(
+        QJsonObject{
+            {QStringLiteral("id"), QStringLiteral("2")},
+            {QStringLiteral("op"), QStringLiteral("display")},
+            {QStringLiteral("args"), QJsonArray{QStringLiteral("lcd"), QStringLiteral("MOCK"), QStringLiteral("LINK")}},
+        },
+        0.05,
+        {},
+        quit);
+    QVERIFY(lcd1.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(
+        lcd1.value(QStringLiteral("result")).toObject().value(QStringLiteral("state")).toString(),
+        QStringLiteral("queued"));
+
+    const auto lcdDup = sim.handleCommand(
+        QJsonObject{
+            {QStringLiteral("id"), QStringLiteral("3")},
+            {QStringLiteral("op"), QStringLiteral("display")},
+            {QStringLiteral("args"), QJsonArray{QStringLiteral("lcd"), QStringLiteral("MOCK"), QStringLiteral("LINK")}},
+        },
+        0.06,
+        {},
+        quit);
+    QCOMPARE(
+        lcdDup.value(QStringLiteral("result")).toObject().value(QStringLiteral("state")).toString(),
+        QStringLiteral("alreadyAccepted"));
+
+    // Confirm initial fader release -> enables recall without touch event
+    const auto confirm = sim.handleCommand(
+        QJsonObject{
+            {QStringLiteral("id"), QStringLiteral("4")},
+            {QStringLiteral("op"), QStringLiteral("confirm-fader-released")},
+            {QStringLiteral("args"), QJsonArray{QStringLiteral("1")}},
+        },
+        0.1,
+        {},
+        quit);
+    QVERIFY(confirm.value(QStringLiteral("ok")).toBool());
+
+    const auto recallOk = sim.handleCommand(
+        QJsonObject{
+            {QStringLiteral("id"), QStringLiteral("5")},
+            {QStringLiteral("op"), QStringLiteral("recall")},
+            {QStringLiteral("args"), QJsonArray{QStringLiteral("64")}},
+        },
+        0.2,
+        {},
+        quit);
+    QVERIFY(recallOk.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(
+        recallOk.value(QStringLiteral("result")).toObject().value(QStringLiteral("state")).toString(),
+        QStringLiteral("applied"));
+
+    // Touching fader blocks recall and clears initial release confirmation
+    const auto touchOn = sim.handleCommand(
+        QJsonObject{
+            {QStringLiteral("id"), QStringLiteral("6")},
+            {QStringLiteral("op"), QStringLiteral("act")},
+            {QStringLiteral("args"), QJsonArray{QStringLiteral("touch"), QStringLiteral("true")}},
+        },
+        0.35,
+        {},
+        quit);
+    QVERIFY(touchOn.value(QStringLiteral("ok")).toBool());
+
+    const auto recallBlocked = sim.handleCommand(
+        QJsonObject{
+            {QStringLiteral("id"), QStringLiteral("7")},
+            {QStringLiteral("op"), QStringLiteral("recall")},
+            {QStringLiteral("args"), QJsonArray{QStringLiteral("10")}},
+        },
+        0.5,
+        {},
+        quit);
+    QCOMPARE(
+        recallBlocked.value(QStringLiteral("result")).toObject().value(QStringLiteral("state")).toString(),
+        QStringLiteral("suppressed"));
+
+    // Hardware mode strictly rejects act and blocks CC 70 / Program Change as display payloads
+    XTouchOneNativeSessionConfig hwCfg;
+    hwCfg.isHardware = true;
+    hwCfg.mode = XTouchOneProtocolMode::MidiRel;
+    hwCfg.channel = 1;
+    hwCfg.inputEndpointId = QStringLiteral("in-1");
+    hwCfg.outputEndpointId = QStringLiteral("out-1");
+    hwCfg.allowDisplayWrite = true;
+    hwCfg.allowRecall = false;
+    XTouchOneNativeSession hw(hwCfg);
+    hw.attachHardware(0.0);
+
+    QVERIFY(!hw.isDisplayPayload(bytes3(0xB0, 70, 64)));
+    QVERIFY(!hw.isDisplayPayload(bytes2(0xC0, 1)));
+    QVERIFY(hw.isDisplayPayload(bytes3(0x90, 7, 127)));
+
+    const auto hwAct = hw.handleCommand(
+        QJsonObject{
+            {QStringLiteral("id"), QStringLiteral("1")},
+            {QStringLiteral("op"), QStringLiteral("act")},
+            {QStringLiteral("args"), QJsonArray{QStringLiteral("button"), QStringLiteral("7"), QStringLiteral("true")}},
+        },
+        0.1,
+        {},
+        quit);
+    QVERIFY(!hwAct.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(
+        hwAct.value(QStringLiteral("error")).toObject().value(QStringLiteral("code")).toString(),
+        QStringLiteral("simulation_only"));
 }
 
 QTEST_MAIN(TestDevices)
