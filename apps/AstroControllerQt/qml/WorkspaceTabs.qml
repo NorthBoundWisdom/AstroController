@@ -119,7 +119,7 @@ Rectangle {
         if (s === "failed") return "#EF4444"
         if (s === "completed") return "#3B82F6"
         if (s === "paused") return "#A855F7"
-        return "#8E96A4"
+        return "#979692"
     }
 
     function agentStateLabel(stateStr) {
@@ -145,7 +145,7 @@ Rectangle {
             Layout.preferredHeight: 36
             implicitHeight: 36
             radius: 7
-            color: "#111215"
+            color: "#141210"
             border.color: Theme.midColor
             model: root.tabLabels
             currentIndex: root.tabIndex
@@ -199,8 +199,8 @@ Rectangle {
                                 Layout.fillWidth: true
                                 implicitHeight: 46
                                 radius: 8
-                                color: isSelected ? "#222832" : "#15171C"
-                                border.color: isSelected ? "#3FD5B8" : "#262A33"
+                                color: isSelected ? "#292725" : "#191715"
+                                border.color: isSelected ? "#3FD5B8" : "#2C2A28"
                                 border.width: 1
 
                                 MouseArea {
@@ -226,8 +226,8 @@ Rectangle {
                                         implicitWidth: Math.max(38, rowBadgeTxt.implicitWidth + 12)
                                         implicitHeight: 24
                                         radius: 5
-                                        color: "#22252C"
-                                        border.color: "#3A3F4B"
+                                        color: "#272523"
+                                        border.color: "#42403C"
                                         border.width: 1
 
                                         Text {
@@ -260,7 +260,7 @@ Rectangle {
                                         Layout.alignment: Qt.AlignVCenter
                                         height: 8
                                         radius: 4
-                                        color: "#252932"
+                                        color: "#2B2927"
 
                                         Rectangle {
                                             width: parent.width * Math.max(0.0, Math.min(1.0, Number(valRow.modelData.value01 || 0)))
@@ -311,8 +311,8 @@ Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: summaryCol.implicitHeight + 20
                     radius: 8
-                    color: "#15171C"
-                    border.color: "#262A33"
+                    color: "#191715"
+                    border.color: "#2C2A28"
                     border.width: 1
 
                     ColumnLayout {
@@ -421,8 +421,8 @@ Rectangle {
                                 radius: 7
                                 color: isLit
                                     ? Qt.rgba(63 / 255, 213 / 255, 184 / 255, 0.14)
-                                    : (ledMa.containsMouse ? "#22252C" : "#15171C")
-                                border.color: isLit ? ledHex : "#2B303A"
+                                    : (ledMa.containsMouse ? "#272523" : "#191715")
+                                border.color: isLit ? ledHex : "#33312D"
                                 border.width: 1
 
                                 RowLayout {
@@ -435,7 +435,7 @@ Rectangle {
                                         width: 10
                                         height: 10
                                         radius: 5
-                                        color: ledCard.isLit ? ledCard.ledHex : "#3A3F4B"
+                                        color: ledCard.isLit ? ledCard.ledHex : "#42403C"
                                         border.color: ledCard.isLit ? "#FFFFFF" : "transparent"
                                         border.width: ledCard.isLit ? 1 : 0
                                     }
@@ -443,7 +443,7 @@ Rectangle {
                                     Text {
                                         Layout.fillWidth: true
                                         text: String(ledCard.modelData.label || ledCard.modelData.id)
-                                        color: ledCard.isLit ? Theme.textColor : "#B8C0CC"
+                                        color: ledCard.isLit ? Theme.textColor : "#C1C0BC"
                                         font.pixelSize: 13
                                         font.weight: ledCard.isLit ? Font.Bold : Font.Medium
                                         elide: Text.ElideRight
@@ -505,8 +505,8 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     radius: 8
-                    color: "#121418"
-                    border.color: "#262A33"
+                    color: "#161412"
+                    border.color: "#2C2A28"
                     border.width: 1
                     clip: true
 
@@ -531,7 +531,7 @@ Rectangle {
                                     Layout.fillWidth: true
                                     implicitHeight: 30
                                     radius: 5
-                                    color: "#181B21"
+                                    color: "#1D1B19"
 
                                     RowLayout {
                                         anchors.fill: parent
@@ -630,8 +630,8 @@ Rectangle {
                                 Layout.fillWidth: true
                                 implicitHeight: 46
                                 radius: 8
-                                color: "#15171C"
-                                border.color: "#262A33"
+                                color: "#191715"
+                                border.color: "#2C2A28"
                                 border.width: 1
 
                                 RowLayout {
@@ -759,8 +759,8 @@ Rectangle {
                                     implicitHeight: 38
                                     implicitWidth: sceneRow.implicitWidth + 20
                                     radius: 7
-                                    color: "#15171C"
-                                    border.color: "#2E3440"
+                                    color: "#191715"
+                                    border.color: "#373531"
                                     border.width: 1
 
                                     RowLayout {
@@ -817,8 +817,8 @@ Rectangle {
                                     Layout.fillWidth: true
                                     implicitHeight: 38
                                     radius: 6
-                                    color: "#15171C"
-                                    border.color: "#262A33"
+                                    color: "#191715"
+                                    border.color: "#2C2A28"
                                     border.width: 1
 
                                     RowLayout {
@@ -892,7 +892,7 @@ Rectangle {
                                 Layout.fillWidth: true
                                 implicitHeight: slotCol.implicitHeight + 20
                                 radius: 8
-                                color: "#15171C"
+                                color: "#191715"
                                 border.color: Qt.rgba(stateCol.r, stateCol.g, stateCol.b, 0.55)
                                 border.width: 1
 
@@ -996,8 +996,8 @@ Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: capCardCol.implicitHeight + 28
                         radius: 8
-                        color: "#15171C"
-                        border.color: appController.captureActive ? "#EF4444" : "#262A33"
+                        color: "#191715"
+                        border.color: appController.captureActive ? "#EF4444" : "#2C2A28"
                         border.width: 1
 
                         ColumnLayout {
@@ -1022,7 +1022,7 @@ Rectangle {
                                     font.weight: Font.Bold
                                     buttonColor: appController.captureActive ? "#7F1D1D" : "#1E463F"
                                     hoveredColor: appController.captureActive ? "#991B1B" : "#265950"
-                                    pressedColor: appController.captureActive ? "#631717" : "#173731"
+                                    pressedColor: appController.captureActive ? "#631717" : "#2F2D2B"
                                     buttonTextColor: appController.captureActive ? "#FECACA" : "#A7F3D0"
                                     onClicked: appController.toggleCapture()
                                 }
@@ -1052,7 +1052,7 @@ Rectangle {
                                     radius: 6
                                     color: appController.captureActive
                                         ? Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.16)
-                                        : "#22252C"
+                                        : "#272523"
 
                                     RowLayout {
                                         id: capStateRow
@@ -1105,7 +1105,7 @@ Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: auditRow.implicitHeight + 24
                         radius: 8
-                        color: "#15171C"
+                        color: "#191715"
                         border.color: Qt.rgba(34 / 255, 197 / 255, 94 / 255, 0.45)
                         border.width: 1
 

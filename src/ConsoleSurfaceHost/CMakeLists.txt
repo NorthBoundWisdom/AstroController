@@ -20,7 +20,7 @@ target_link_libraries(ConsoleSurfaceHost
         Qt6::Core
         Astro::SurfacePlugins
         Astro::ControlSurfaceKit
-        Astro::ConsoleMIDI
         Astro::ConsoleCapture
+        Astro::ConsoleMIDI
         Astro::ConsoleWorkspace
 )

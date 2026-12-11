@@ -165,6 +165,7 @@ ApplicationShell {
 
     ConnectionDialog {
         id: connectionDialog
+        objectName: "connectionDialog"
         parentItem: root.contentItem
     }
 }

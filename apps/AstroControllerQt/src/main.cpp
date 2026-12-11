@@ -102,12 +102,16 @@ int main(int argc, char* argv[])
         QStringLiteral("Window size WxH (default 1360x880)."),
         QStringLiteral("WxH"),
         QStringLiteral("1360x880"));
+    QCommandLineOption openConnectionsOpt(
+        QStringLiteral("open-connections"),
+        QStringLiteral("Open the MIDI connection dialog on startup."));
 
     parser.addOption(deviceOpt);
     parser.addOption(modeOpt);
     parser.addOption(smokeQuitOpt);
     parser.addOption(snapshotOpt);
     parser.addOption(sizeOpt);
+    parser.addOption(openConnectionsOpt);
     parser.process(app);
 
     QSize requestedSize(1360, 880);
@@ -177,6 +181,14 @@ int main(int argc, char* argv[])
     }
 
     window->resize(requestedSize);
+
+    if (parser.isSet(openConnectionsOpt))
+    {
+        if (QObject* dialog = window->findChild<QObject*>(QStringLiteral("connectionDialog")))
+        {
+            QMetaObject::invokeMethod(dialog, "openDialog", Qt::QueuedConnection);
+        }
+    }
 
     const bool doSnapshot = parser.isSet(snapshotOpt);
     const bool doSmokeQuit = parser.isSet(smokeQuitOpt);

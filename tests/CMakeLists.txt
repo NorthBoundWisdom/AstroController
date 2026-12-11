@@ -15,8 +15,8 @@ endif()
 if(TARGET Astro::ConsoleMIDI AND TARGET Astro::ConsoleCapture AND TARGET Astro::ConsoleWorkspace
    AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test_console_midi_capture.cpp")
     astro_add_qt_test(test_console_midi_capture test_console_midi_capture.cpp
-        Astro::ConsoleMIDI
         Astro::ConsoleCapture
+        Astro::ConsoleMIDI
         Astro::ConsoleWorkspace
     )
 endif()
@@ -37,8 +37,8 @@ if(TARGET Astro::FaderPort AND TARGET Astro::XTouchOne AND TARGET Astro::XTouchC
         Astro::XTouchCompact
         Astro::BCR2000
         Astro::ControlSurfaceKit
-        Astro::ConsoleMIDI
         Astro::ConsoleCapture
+        Astro::ConsoleMIDI
         Astro::SurfacePlugins
     )
 endif()

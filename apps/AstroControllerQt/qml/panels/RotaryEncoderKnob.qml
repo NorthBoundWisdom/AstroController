@@ -89,9 +89,9 @@ Item {
         Rectangle {
             anchors.fill: parent
             radius: width / 2
-            color: "#0E1015"
+            color: "#12100E"
             border.width: root.selected ? 2 : 1
-            border.color: root.selected ? "#4A90FF" : "#262C36"
+            border.color: root.selected ? "#4A90FF" : "#2D2B29"
         }
 
         // Glowing perimeter LED ring (11..15 segments across -135..+135 deg)
@@ -128,7 +128,7 @@ Item {
                     width: Math.max(2.6, dialArea.width * 0.056)
                     height: Math.max(4.6, dialArea.height * 0.105)
                     radius: width / 2
-                    color: segPivot.lit ? root.ledColor : "#262C37"
+                    color: segPivot.lit ? root.ledColor : "#2E2C2A"
                     border.width: segPivot.lit ? 0.5 : 0
                     border.color: "#FFFFFF"
                 }
@@ -141,7 +141,7 @@ Item {
             width: dialArea.width * (root.showRing ? 0.65 : 0.90)
             height: width
             radius: width / 2
-            color: "#06070A"
+            color: "#090705"
         }
 
         // Machined knurled rotary cap
@@ -163,12 +163,12 @@ Item {
                 border.width: 1.3
                 border.color: root.isPushed
                     ? "#60A5FA"
-                    : (root.blueCap ? "#7AD4FF" : "#4A5262")
+                    : (root.blueCap ? "#7AD4FF" : "#55534F")
 
                 gradient: Gradient {
-                    GradientStop { position: 0.00; color: root.blueCap ? "#60CCFF" : "#4C5361" }
-                    GradientStop { position: 0.45; color: root.blueCap ? "#1D80E3" : "#272C36" }
-                    GradientStop { position: 1.00; color: root.blueCap ? "#0C4285" : "#14171E" }
+                    GradientStop { position: 0.00; color: root.blueCap ? "#60CCFF" : "#565450" }
+                    GradientStop { position: 0.45; color: root.blueCap ? "#1D80E3" : "#2E2C2A" }
+                    GradientStop { position: 1.00; color: root.blueCap ? "#0C4285" : "#191715" }
                 }
             }
 
@@ -186,7 +186,7 @@ Item {
                         width: Math.max(1.2, capItem.width * 0.035)
                         height: Math.max(3, capItem.height * 0.085)
                         radius: width / 2
-                        color: root.blueCap ? "#A6E1FF" : "#6A7385"
+                        color: root.blueCap ? "#A6E1FF" : "#75736F"
                         opacity: 0.45
                     }
                 }
@@ -199,12 +199,12 @@ Item {
                 height: width
                 radius: width / 2
                 border.width: 0.9
-                border.color: root.blueCap ? "#8AD8FF" : "#586274"
+                border.color: root.blueCap ? "#8AD8FF" : "#64625E"
 
                 gradient: Gradient {
-                    GradientStop { position: 0.0; color: root.blueCap ? "#4CB8FF" : "#3A404D" }
-                    GradientStop { position: 0.6; color: root.blueCap ? "#186EC7" : "#232831" }
-                    GradientStop { position: 1.0; color: root.blueCap ? "#104F99" : "#181C23" }
+                    GradientStop { position: 0.0; color: root.blueCap ? "#4CB8FF" : "#43413D" }
+                    GradientStop { position: 0.6; color: root.blueCap ? "#186EC7" : "#2A2826" }
+                    GradientStop { position: 1.0; color: root.blueCap ? "#104F99" : "#1E1C1A" }
                 }
             }
 
@@ -220,7 +220,7 @@ Item {
                 font.pixelSize: 11
                 font.bold: true
                 font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-                color: "#F4FAFF"
+                color: "#FBFAF6"
             }
 
             // Pointer indicator rotating from -135 deg to +135 deg
@@ -234,7 +234,7 @@ Item {
                     width: Math.max(2.4, parent.width * 0.075)
                     height: Math.max(6, parent.height * 0.22)
                     radius: width / 2
-                    color: root.blueCap ? "#FFFFFF" : (root.isPushed ? "#4A90FF" : "#E5ECF5")
+                    color: root.blueCap ? "#FFFFFF" : (root.isPushed ? "#4A90FF" : "#EDECE8")
                 }
             }
         }
@@ -340,7 +340,7 @@ Item {
         minimumPixelSize: 8
         font.pixelSize: root.compact ? 10 : 11
         font.bold: true
-        color: root.selected ? "#4A90FF" : "#D4DCE8"
+        color: root.selected ? "#4A90FF" : "#DDDCD8"
     }
 
     // Optional value readout
@@ -356,6 +356,6 @@ Item {
         minimumPixelSize: 8
         font.pixelSize: 10
         font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-        color: "#99A5B8"
+        color: "#A6A5A1"
     }
 }

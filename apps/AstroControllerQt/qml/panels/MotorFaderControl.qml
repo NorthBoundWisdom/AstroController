@@ -12,8 +12,8 @@ Item {
     property bool showDbScale: true
     property bool showReadout: true
     property bool metallicPlate: false
-    property color plateColor: "#161A22"
-    property color plateBorderColor: "#2C3340"
+    property color plateColor: "#1C1A18"
+    property color plateBorderColor: "#35332F"
     property bool showPlate: true
 
     signal touchStateChanged(bool isTouched)
@@ -62,15 +62,15 @@ Item {
         radius: 7
         color: root.plateColor
         border.width: root.selected ? 2 : 1
-        border.color: root.selected ? "#4A90FF" : (root.metallicPlate ? "#7B8797" : root.plateBorderColor)
+        border.color: root.selected ? "#4A90FF" : (root.metallicPlate ? "#878682" : root.plateBorderColor)
 
         gradient: root.metallicPlate ? metallicGrad : null
 
         Gradient {
             id: metallicGrad
-            GradientStop { position: 0.00; color: "#687484" }
-            GradientStop { position: 0.50; color: "#55606F" }
-            GradientStop { position: 1.00; color: "#444D5A" }
+            GradientStop { position: 0.00; color: "#75736F" }
+            GradientStop { position: 0.50; color: "#615F5B" }
+            GradientStop { position: 1.00; color: "#4F4D49" }
         }
     }
 
@@ -93,7 +93,7 @@ Item {
             minimumPixelSize: 8
             font.pixelSize: root.compact ? 10 : 11
             font.bold: true
-            color: root.metallicPlate ? "#F8FAFC" : (root.selected ? "#4A90FF" : "#D5DCE6")
+            color: root.metallicPlate ? "#FCFBF7" : (root.selected ? "#4A90FF" : "#DDDCD8")
         }
 
         Rectangle {
@@ -155,7 +155,7 @@ Item {
             text: "dB"
             font.pixelSize: 10
             font.bold: true
-            color: root.metallicPlate ? "#F2F5FA" : "#C5CEDB"
+            color: root.metallicPlate ? "#F7F6F2" : "#CFCECA"
         }
 
         // dB scale tick marks & crisp 10px labels
@@ -174,7 +174,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     width: modelData.unity ? (root.compact ? 10 : 14) : (root.compact ? 6 : 10)
                     height: modelData.unity ? 3.5 : 1.2
-                    color: modelData.unity ? "#FFFFFF" : (root.metallicPlate ? "#E2E8F0" : "#939EAE")
+                    color: modelData.unity ? "#FFFFFF" : (root.metallicPlate ? "#E9E8E4" : "#9F9E9A")
                 }
 
                 // Right tick
@@ -183,7 +183,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     width: modelData.unity ? (root.compact ? 8 : 9) : (root.compact ? 5 : 6)
                     height: modelData.unity ? 3.5 : 1.2
-                    color: modelData.unity ? "#FFFFFF" : (root.metallicPlate ? "#E2E8F0" : "#939EAE")
+                    color: modelData.unity ? "#FFFFFF" : (root.metallicPlate ? "#E9E8E4" : "#9F9E9A")
                 }
 
                 // Numeric dB label (full mode, crisp 10px)
@@ -197,7 +197,7 @@ Item {
                     minimumPixelSize: 8
                     font.pixelSize: 10
                     font.bold: modelData.unity
-                    color: modelData.unity ? "#FFFFFF" : (root.metallicPlate ? "#EDF2F7" : "#BAC4D4")
+                    color: modelData.unity ? "#FFFFFF" : (root.metallicPlate ? "#F3F2EE" : "#C5C4C0")
                 }
             }
         }
@@ -209,9 +209,9 @@ Item {
             width: root.compact ? 6 : 7
             height: trackZone.travel + 12
             radius: width / 2
-            color: "#050608"
+            color: "#080604"
             border.width: 0.9
-            border.color: root.metallicPlate ? "#2C3440" : "#303642"
+            border.color: root.metallicPlate ? "#363430" : "#393733"
         }
 
         // Subtle glowing level fill in slot up to current position
@@ -286,16 +286,16 @@ Item {
                 anchors.fill: parent
                 radius: 3.5
                 border.width: root.isTouched ? 2.2 : 1.1
-                border.color: root.isTouched ? "#FBBF24" : "#2B313C"
+                border.color: root.isTouched ? "#FBBF24" : "#34322E"
 
                 gradient: Gradient {
-                    GradientStop { position: 0.00; color: "#E4EAF2" }
-                    GradientStop { position: 0.16; color: "#9BA5B4" }
-                    GradientStop { position: 0.38; color: "#F8FAFC" }
-                    GradientStop { position: 0.50; color: "#58606D" }
-                    GradientStop { position: 0.64; color: "#EEF3F9" }
-                    GradientStop { position: 0.86; color: "#858F9E" }
-                    GradientStop { position: 1.00; color: "#CFD7E3" }
+                    GradientStop { position: 0.00; color: "#EBEAE6" }
+                    GradientStop { position: 0.16; color: "#A6A5A1" }
+                    GradientStop { position: 0.38; color: "#FCFBF7" }
+                    GradientStop { position: 0.50; color: "#62605C" }
+                    GradientStop { position: 0.64; color: "#F4F3EF" }
+                    GradientStop { position: 0.86; color: "#908F8B" }
+                    GradientStop { position: 1.00; color: "#D8D7D3" }
                 }
 
                 // Tactile center dark notch line
@@ -306,7 +306,7 @@ Item {
                     anchors.leftMargin: 2
                     anchors.rightMargin: 2
                     height: 2.2
-                    color: root.isTouched ? "#F59E0B" : "#101318"
+                    color: root.isTouched ? "#F59E0B" : "#151311"
                 }
             }
         }
@@ -376,7 +376,7 @@ Item {
             font.pixelSize: 10
             font.bold: true
             font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
-            color: root.isTouched ? "#FCD34D" : (root.metallicPlate ? "#EEF2F7" : "#AEB8C8")
+            color: root.isTouched ? "#FCD34D" : (root.metallicPlate ? "#F3F2EE" : "#B9B8B4")
         }
     }
 }
