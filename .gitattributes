@@ -1,0 +1,14 @@
+# Preserve exact LF bytes across macOS, Linux, and Windows (prevents core.autocrlf from
+# altering SHA-256 hashes of frozen contract fixtures and docs on Windows checkouts).
+* text=auto eol=lf
+
+packages/SurfacePlugins/fixtures/** -text
+packages/SurfacePlugins/docs/** -text
+packages/ControlSurfaceKit/fixtures/** -text
+packages/ControlSurfaceKit/docs/** -text
+*.png binary
+*.ico binary
+*.icns binary
+*.jpg binary
+*.jpeg binary
+*.zip binary

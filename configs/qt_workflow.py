@@ -249,6 +249,100 @@ def _default_generator(explicit: str | None) -> str | None:
     return None
 
 
+_MSVC_ENV_CACHE: dict[str, str] | None = None
+
+
+def _windows_msvc_env() -> dict[str, str] | None:
+    """Loads Visual Studio x64 developer environment on Windows when cl.exe is not in PATH."""
+    global _MSVC_ENV_CACHE
+    if os.name != "nt":
+        return None
+    if shutil.which("cl.exe"):
+        return None
+    if _MSVC_ENV_CACHE is not None:
+        return dict(_MSVC_ENV_CACHE)
+
+    pf86 = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
+    vswhere = Path(pf86) / "Microsoft Visual Studio" / "Installer" / "vswhere.exe"
+    install_path: Path | None = None
+    if vswhere.is_file():
+        for extra in (
+            ["-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64"],
+            [],
+        ):
+            proc = subprocess.run(
+                [str(vswhere), "-latest", "-products", "*", *extra, "-property", "installationPath"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            candidate = proc.stdout.strip().splitlines()
+            if proc.returncode == 0 and candidate and candidate[0].strip():
+                install_path = Path(candidate[0].strip())
+                break
+
+    if install_path is None:
+        return None
+
+    vcvars = install_path / "VC" / "Auxiliary" / "Build" / "vcvars64.bat"
+    if not vcvars.is_file():
+        return None
+
+    print(f"AstroController Qt: loading MSVC x64 environment from {vcvars}", flush=True)
+    proc = subprocess.run(
+        f'call "{vcvars}" >nul && set',
+        shell=True,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        print(
+            f"AstroController Qt: vcvars64 failed (rc={proc.returncode}): {proc.stderr.strip()}",
+            file=sys.stderr,
+            flush=True,
+        )
+        return None
+
+    loaded: dict[str, str] = {}
+    for line in proc.stdout.splitlines():
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        if key:
+            loaded[key] = value
+    if not loaded:
+        return None
+    _MSVC_ENV_CACHE = loaded
+    return dict(loaded)
+
+
+def _build_env() -> dict[str, str] | None:
+    return _windows_msvc_env()
+
+
+def _runtime_env(
+    args: argparse.Namespace,
+    build_dir: Path,
+    *,
+    offscreen: bool,
+) -> dict[str, str]:
+    env = dict(os.environ)
+    if os.name == "nt":
+        qt_prefix = _find_qt_prefix(getattr(args, "qt_prefix", None), build_dir)
+        if qt_prefix is not None:
+            qt_bin = qt_prefix / "bin"
+            if qt_bin.is_dir():
+                path_key = next((k for k in env if k.upper() == "PATH"), "PATH")
+                current_path = env.get(path_key, "")
+                if str(qt_bin).lower() not in current_path.lower():
+                    env[path_key] = f"{qt_bin}{os.pathsep}{current_path}"
+    if offscreen:
+        env.setdefault("QT_QPA_PLATFORM", "offscreen")
+        env.setdefault("QT_QUICK_BACKEND", "software")
+    return env
+
+
 def _configure(args: argparse.Namespace, build_dir: Path) -> None:
     command: list[str | Path] = [
         "cmake",
@@ -289,7 +383,7 @@ def _configure(args: argparse.Namespace, build_dir: Path) -> None:
             file=sys.stderr,
             flush=True,
         )
-    _run(command)
+    _run(command, env=_build_env())
     marker = REPO_ROOT / "build" / "freecm-configured"
     marker.parent.mkdir(parents=True, exist_ok=True)
     marker.write_text(f"configured={build_dir}\n", encoding="utf-8")
@@ -316,7 +410,7 @@ def _build(
     ]
     if target:
         cmd.extend(["--target", target])
-    _run(cmd)
+    _run(cmd, env=_build_env())
 
 
 def _executable_candidates(build_dir: Path, configuration: str, name: str) -> list[Path]:
@@ -362,19 +456,12 @@ def _find_executable(build_dir: Path, configuration: str, name: str = PRODUCT_NA
     )
 
 
-def _offscreen_env() -> dict[str, str]:
-    env = dict(os.environ)
-    env.setdefault("QT_QPA_PLATFORM", "offscreen")
-    env.setdefault("QT_QUICK_BACKEND", "software")
-    return env
-
-
 def _smoke(args: argparse.Namespace, build_dir: Path) -> None:
     if not args.no_build:
         _build(args, build_dir)
     executable = _find_executable(build_dir, args.configuration, PRODUCT_NAME)
     devices = [args.device] if args.device else list(ALL_DEVICES)
-    env = _offscreen_env()
+    env = _runtime_env(args, build_dir, offscreen=True)
     for device in devices:
         _run([executable, "--device", device, "--smoke-quit"], env=env)
 
@@ -382,7 +469,7 @@ def _smoke(args: argparse.Namespace, build_dir: Path) -> None:
 def _test(args: argparse.Namespace, build_dir: Path) -> None:
     if not args.no_build:
         _build(args, build_dir)
-    env = _offscreen_env()
+    env = _runtime_env(args, build_dir, offscreen=True)
     _run(
         [
             "ctest",
@@ -427,7 +514,7 @@ def _snapshot(args: argparse.Namespace, build_dir: Path) -> None:
     ]
     if args.size:
         cmd.extend(["--size", args.size])
-    _run(cmd, env=_offscreen_env())
+    _run(cmd, env=_runtime_env(args, build_dir, offscreen=True))
 
 
 def _launch(args: argparse.Namespace, build_dir: Path) -> None:
@@ -437,7 +524,7 @@ def _launch(args: argparse.Namespace, build_dir: Path) -> None:
         cmd.extend(["--device", args.device])
     if args.extra_args:
         cmd.extend(args.extra_args)
-    _run(cmd)
+    _run(cmd, env=_runtime_env(args, build_dir, offscreen=False))
 
 
 def _package(args: argparse.Namespace, build_dir: Path) -> None:
