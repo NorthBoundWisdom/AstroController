@@ -173,7 +173,7 @@ def prepare_packaged_executable(
                     "/SUPPRESSMSGBOXES",
                     "/NORESTART",
                     f"/DIR={installed}",
-                    f"/LOG={workdir / 'inno-install.log'}",
+                    f"/LOG={workdir / 'installer.log'}",
                 ],
                 workdir,
                 env,
