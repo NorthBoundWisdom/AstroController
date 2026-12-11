@@ -1,84 +1,194 @@
-# AstroController Monorepo (Qt6 + C++20)
+<p align="center"><img src="website/docs/assets/icon.png" width="88" alt="AstroController icon"></p>
 
-统一的跨平台硬件控制台平台仓库（`NorthBoundWisdom/AstroController`）：基于 **C++20 + Qt 6.8+ (Qt Quick/QML) + `NorthBoundWisdom/GeoControls`**，由 **FreeCM** 体系统一管理，支持 **macOS、Linux 与 Windows** 三端原生开发、构建与硬件接入，同时完整保留既有的冻结业务合同、Python SDK 与 12 条安全不变量（`INV-01`–`INV-12`）。
+<h1 align="center">AstroController</h1>
 
-## 目录结构
+<p align="center">
+  <b>Cross-platform hardware control surface platform built with C++20, Qt 6, and MCP</b><br>
+  macOS · Windows · Linux · CoreMIDI · WinMM · ALSA · MCP 2025-11-25
+</p>
+
+<p align="center">
+  <a href="https://northboundwisdom.github.io/AstroController/">Website</a> ·
+  <a href="https://northboundwisdom.github.io/AstroController/getting-started/quickstart/">Quick Start</a> ·
+  <a href="https://northboundwisdom.github.io/AstroController/developer/cli-mcp/">CLI &amp; MCP</a> ·
+  <a href="https://github.com/NorthBoundWisdom/AstroController/releases">Downloads</a> ·
+  <a href="ARCHITECTURE.md">Architecture</a> ·
+  <a href="LICENSE">MIT License</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/NorthBoundWisdom/AstroController/actions/workflows/ci.yml"><img src="https://github.com/NorthBoundWisdom/AstroController/actions/workflows/ci.yml/badge.svg" alt="Build"></a>
+  <a href="https://github.com/NorthBoundWisdom/AstroController/actions/workflows/website-pages.yml"><img src="https://github.com/NorthBoundWisdom/AstroController/actions/workflows/website-pages.yml/badge.svg" alt="Website"></a>
+  <a href="https://github.com/NorthBoundWisdom/AstroController/releases/latest"><img src="https://img.shields.io/github/v/release/NorthBoundWisdom/AstroController" alt="Latest Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License"></a>
+</p>
+
+**AstroController** turns real or simulated MIDI hardware consoles—motorized faders, rotary encoders, LED rings, scribble strips, and illuminated buttons—into a safe, deterministic, programmatic control surface for robotics, creative tools, agent workflows, and automation.
+
+Built as a single cross-platform **C++20 + Qt 6 Quick/QML + [GeoControls](https://github.com/NorthBoundWisdom/GeoControls)** monorepo, it ships a native desktop console alongside headless CLIs (`astro-surface`, `astro-monitor`, `astro-review`) and a frozen **MCP 2025-11-25** stdio + Python SDK contract.
+
+---
+
+## Screenshots
+
+![Behringer X-Touch One console panel in AstroController Qt6](website/docs/assets/screenshots/xtouch-one.png)
+
+| PreSonus FaderPort v2 | Behringer X-Touch Compact |
+| --- | --- |
+| ![PreSonus FaderPort v2 motorized single-fader surface](website/docs/assets/screenshots/faderport.png) | ![Behringer X-Touch Compact 9-fader Layer A/B surface](website/docs/assets/screenshots/xtouch-compact.png) |
+
+<details>
+<summary>More: Behringer BCR2000 32-encoder rotary matrix</summary>
+
+![Behringer BCR2000 rotary encoder matrix panel](website/docs/assets/screenshots/bcr2000.png)
+
+</details>
+
+---
+
+## Highlights
+
+- **Four isolated hardware consoles** — PreSonus **FaderPort v2**, Behringer **X-Touch One** (MCU + native MIDI / MidiRel / CChg auto-detection), Behringer **X-Touch Compact** (Factory Standard Layer A/B + read-only MC observation), and Behringer **BCR2000** (Factory Preset 1 hardware map + `.bcl` preset parser).
+- **Safety-by-default (`INV-01`–`INV-12`)** — Hardware mode always opens in `listen-only` with `motorRecallEnabled = false` and zero unsolicited MIDI bytes sent on startup or device switch. Origin strictly separates `simulation` (contract `1.3`) from `hardware` (`1.4`); remote clients can never inject physical input or actuate motorized faders.
+- **Native MIDI on all three desktop OSes** — CoreMIDI on macOS, WinMM (short messages + SysEx) on Windows, ALSA Sequencer on Linux, plus an in-process deterministic loopback transport for CI and headless testing.
+- **Headless CLI + MCP 2025-11-25 server** — Integrate consoles into scripts, daemons, or AI agent workflows over stdio JSON-RPC (`astro-surface`), capture and audit JSONL MIDI traces (`astro-monitor`, `astro-review`), or use the frozen Python contract clients.
+- **Zero-network CMake builds** — Managed dependencies (`GeoControls`) are commit-pinned in `configs/dependencies.json` and materialized ahead of CMake configure; every PR and tag is verified on macOS, Windows, and Linux including clean-runner packaged virtual-window startup tests.
+
+---
+
+## Quick Start
+
+### 1. Download a Prebuilt Installer
+
+Grab the latest verified installer from [GitHub Releases](https://github.com/NorthBoundWisdom/AstroController/releases/latest) (or see the [Install Guide](https://northboundwisdom.github.io/AstroController/getting-started/install/)):
+
+| Platform | Installer | Included |
+| --- | --- | --- |
+| **macOS (Apple Silicon)** | `AstroController-v<ver>-macOS-arm64.dmg` | Signed `.app` bundle (drag to Applications) |
+| **Windows (x64)** | `AstroController-v<ver>-Windows-x64-Setup.exe` | Desktop app, CLIs, Qt 6 runtime, VC++ Redistributable |
+| **Linux (x86_64)** | `AstroController-v<ver>-Linux-x86_64.AppImage` | Self-contained AppImage with Qt 6 & ICU runtime |
+
+> **macOS note**: Releases are ad-hoc signed. On first launch, right-click **AstroControllerQt.app → Open** (or clear quarantine with `xattr -dr com.apple.quarantine /Applications/AstroControllerQt.app`).
+>
+> **Linux note**: Run `chmod +x AstroController-v*.AppImage && ./AstroController-v*.AppImage`.
+
+### 2. Build from Source
+
+**Prerequisites**: C++20 compiler (Xcode Clang / MSVC 2022+ / GCC 11+), **Qt 6.8+ (tested with 6.12.0)** (`qtbase`, `qtdeclarative`, `qtsvg`, `qtshadertools`), CMake 3.24+, Ninja, Python 3.10+. On Linux also install `libasound2-dev` and OpenGL/XCB dev headers.
+
+```bash
+git clone https://github.com/NorthBoundWisdom/AstroController.git
+cd AstroController
+
+# 1. Configure (auto-detects local Qt 6 and fetches pinned GeoControls)
+python3 -B configs/qt_workflow.py config --configuration Release
+
+# 2. Build all libraries, 4 device adapters, desktop app, and 3 CLIs
+python3 -B configs/qt_workflow.py build --configuration Release
+
+# 3. Run full regression suite (6 CTests, 4-panel QML smoke, CLI integration)
+python3 -B configs/qt_workflow.py test --configuration Release --no-build
+
+# 4. Launch the desktop console (defaults to safe Mock + Listen-Only mode)
+python3 -B configs/qt_workflow.py launch --device xtouch-one
+```
+
+On Windows, `qt_workflow.py` automatically discovers Visual Studio via `vswhere.exe`, loads `vcvars64.bat`, and injects Qt `bin/` into `PATH`—no manual Developer Prompt required.
+
+### 3. Use the Headless CLIs & MCP Server
+
+```bash
+# Discover connected USB MIDI hardware (strictly read-only; never opens ports)
+build/qt/bin/astro-monitor list --json
+build/qt/bin/astro-monitor probe --device xtouch-one --json
+
+# Record a listen-only JSONL MIDI session and audit for unauthorized motor traffic
+build/qt/bin/astro-monitor record --device xtouch-one --output session.jsonl
+build/qt/bin/astro-review session.jsonl --expected-device xtouch-one --require-complete
+
+# Start an MCP 2025-11-25 stdio server (simulation mode with write enabled)
+build/qt/bin/astro-surface --device faderport --origin simulation --write
+```
+
+### 4. Talk to `astro-surface` from Python (MCP stdio)
+
+```python
+import json, subprocess
+
+proc = subprocess.Popen(
+    ["build/qt/bin/astro-surface", "--device", "xtouch-one", "--origin", "simulation", "--write"],
+    stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+)
+
+def rpc(payload):
+    proc.stdin.write(json.dumps(payload) + "\n")
+    proc.stdin.flush()
+    return json.loads(proc.stdout.readline())
+
+print(rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+           "params": {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "demo", "version": "0.1"}}}))
+proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
+proc.stdin.flush()
+
+desc = rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": {"name": "surface_control_describe", "arguments": {}}})
+print(json.loads(desc["result"]["content"][0]["text"])["profile"]["id"])
+proc.terminate()
+```
+
+See the [CLI & MCP Reference](https://northboundwisdom.github.io/AstroController/developer/cli-mcp/) and [Python SDK Guide](https://northboundwisdom.github.io/AstroController/developer/python-sdk/) for full schemas, optimistic concurrency (`expected` / `input_sequence`), and business plugins (`--agent-sim`, `--robot-sim`, `--chassis-sim`, `--output-sim`).
+
+---
+
+## Supported Hardware
+
+| Console | Protocols Supported | Motor / Feedback Safety |
+| --- | --- | --- |
+| **PreSonus FaderPort v2** | Native & MCU (14-bit Pitch Bend fader, CC `0x10`/`0x3C` encoder, 25 buttons, 8 RGB LEDs) | Capacitive touch gate, rate limit, deadband & hysteresis; remote motor strictly denied |
+| **Behringer X-Touch One** | Auto-detects **MCU** (14-bit Pitch Bend) and native **MIDI / MidiRel / CChg / CChgRel** (`CC 70` fader, `Note/CC 110` touch, `CC 80` abs/rel encoder, `CC 88` jog, `CC 64` footswitch) | Mode-aware motor classifier; remote motor & Program Change strictly denied |
+| **Behringer X-Touch Compact** | Factory Standard Mode **Layer A & B** (auto-locks TX channel 1–16) + read-only **MC mode** fader/touch observation | Strict `Unknown` layer gate, touch-release mismatch persistence (D32), remote motor & Program Change denied (D35) |
+| **Behringer BCR2000** | Factory **Preset 1** multi-channel CC map (`p1-golden/hardware-map.json`), custom `.bcl` presets (CC + Note), 4-digit 7-seg SysEx | Dual-gated hardware display (`write` + `displayPermission`), post-acceptance echo window (D33) |
+
+---
+
+## Architecture & Repository Layout
 
 ```text
 AstroController/
-├── CMakeLists.txt             # 根 CMake（C++20 / Qt6 / Ninja / CTest / GeoControls）
-├── cmake/
-│   ├── GeoControls.cmake      # 本地/锁定版 GeoControls 集成（CMake 配置期零网络 I/O）
-│   └── PlatformMIDI.cmake     # 原生 MIDI 后端：CoreMIDI (macOS) / ALSA (Linux) / WinMM (Windows)
 ├── src/
-│   ├── SurfacePlugins/        # 基础层（仅 Qt6::Core）：参数合同、1.3/1.4 控制会话、安全门、四业务插件
-│   ├── ControlSurfaceKit/     # 基础层（仅 Qt6::Core，零业务依赖）：设备合同、绑定、连接状态、反馈计划与调度
-│   ├── ConsoleMIDI/           # 中层：UMP 编解码、DeviceMatcher、AutoConnection、原生与虚拟环回 MIDI 传输
-│   ├── ConsoleCapture/        # 中层：MIDI 帧化、JSONL 录制、离线审阅与电机输出审计
-│   ├── ConsoleWorkspace/      # 中层：绑定、宏（≤64 步）、场景、撤销重做与跨平台 JSON 持久化
-│   ├── ConsoleSurfaceHost/    # 中层（设备无关）：MCP 2025-11-25 stdio 服务、ReviewCLI、Monitor/JSON 会话
-│   ├── Devices/               # 四台完全隔离的硬件适配层（编译期禁止互相依赖）
-│   │   ├── FaderPort/         # PreSonus FaderPort v2 协议、安全门与模拟器
-│   │   ├── XTouchOne/         # Behringer X-Touch One (MCU) 协议、安全门与模拟器
-│   │   ├── XTouchCompact/     # Behringer X-Touch Compact (Standard A/B) 协议、安全门与模拟器
-│   │   └── BCR2000/           # Behringer BCR2000 协议、BCL 预设、回声窗口与模拟器
-│   └── ConsoleUI/             # Qt6 Quick 桥接层：GeoControlsSetup 与 ConsoleAppController
+│   ├── SurfacePlugins/        # Qt6::Core only: contracts 1.3/1.4, safety gates, 4 business plugins
+│   ├── ControlSurfaceKit/     # Qt6::Core only (zero domain deps): deterministic controller kernel
+│   ├── ConsoleMIDI/           # UMP codec, DeviceMatcher, CoreMIDI / WinMM / ALSA + loopback
+│   ├── ConsoleCapture/        # MIDI framer, JSONL recorder, offline reviewer & motor output audit
+│   ├── ConsoleWorkspace/      # Bindings, macros (≤64 steps), scenes, undo/redo, JSON persistence
+│   ├── ConsoleSurfaceHost/    # Device-agnostic MCP 2025-11-25 stdio server, MonitorCLI, ReviewCLI
+│   ├── Devices/{FaderPort,XTouchOne,XTouchCompact,BCR2000}/  # Strictly isolated hardware adapters
+│   └── ConsoleUI/             # Qt Quick bridge (GeoControlsSetup, ConsoleAppController)
 ├── apps/
-│   ├── AstroControllerQt/     # 跨平台桌面控制台（暗色专业风格，四台设备交互面板 + 7 标签工作区 + 检查器）
-│   └── cli/                   # 无头 CLI：astro-surface（MCP stdio）、astro-monitor、astro-review
-├── tests/                     # CTest C++ 单元测试、Qt6::QuickTest 面板测试与 Python CLI 端到端集成测试
-├── packages/                  # 冻结的跨语言业务合同、JSON fixtures 与 Python SDK（161 项回归测试）
-├── devices/                   # 各硬件型号的历史设计基线、预设与参考文档
-├── configs/
-│   ├── freecm.commands.jsonc  # FreeCM v2 跨平台工作流清单（macOS / Linux / Windows）
-│   ├── qt_workflow.py         # 统一入口：config / build / test / smoke / snapshot / run / package
-│   ├── dependencies.json      # 锁定 NorthBoundWisdom/GeoControls 精确 commit
-│   ├── dependencies.py        # 纯 stdlib + Git 依赖物化器
-│   ├── build_environment.py   # 读取本地可选 build.local.json（不入库）
-│   ├── check_boundaries.py    # 单仓 C++/CMake 依赖边界与 FreeCM 清单自动守卫
-│   ├── format_repo.py         # clang-format / qmlformat / ruff 统一格式化入口
-│   └── _vendor/freecm/        # 唯一一份内嵌 FreeCM 清单校验器（MIT）
-├── deliveries/                # 冻结交付件（本地未追踪二进制；仅跟踪 INDEX.json）
-├── reports/                   # 交接报告、独立审查与实机记录
-├── archive/                   # 已结束轮次的归档文档（非现行，不据此开工）
-└── .github/workflows/ci.yml   # 单任务全仓 Qt6 编译与测试 CI
+│   ├── AstroControllerQt/     # Cross-platform Qt Quick/QML desktop console
+│   └── cli/                   # astro-surface, astro-monitor, astro-review
+├── packages/                  # Frozen cross-language JSON fixtures & Python SDK (161 tests)
+├── configs/                   # FreeCM manifest, qt_workflow.py, package_release.py, check_boundaries.py
+├── tests/                     # CTest C++ suites, QuickTest panel tests, Python CLI integration
+└── website/                   # MkDocs Material website & documentation (GitHub Pages)
 ```
 
-## 常用命令
+Architectural boundaries are enforced automatically on every build via `python3 -B configs/check_boundaries.py` (no cross-device imports, no `ControlSurfaceKit` ↔ `SurfacePlugins` coupling, no upward dependency into `Devices/` or `ConsoleUI/`).
 
-```bash
-# 1. 配置并物化 GeoControls（自动探测本机 Qt6，也可在 build.local.json 指定）
-python3 -B configs/qt_workflow.py config --configuration Release
+---
 
-# 2. 编译全仓（核心库、4 台设备、桌面端 AstroControllerQt、3 个 CLI）
-python3 -B configs/qt_workflow.py build --configuration Release
+## Documentation & Contributing
 
-# 3. 运行全套验证（CTest 6 项套件 + 4 面板无头 smoke + Python CLI 端到端测试）
-python3 -B configs/qt_workflow.py test --configuration Release
+- **Official Website & Docs**: [northboundwisdom.github.io/AstroController](https://northboundwisdom.github.io/AstroController/)
+- **Repository Docs**: [ARCHITECTURE.md](ARCHITECTURE.md) · [FREECM.md](FREECM.md) · [TODO.md](TODO.md) · [Hardware Baseline Docs](devices/)
+- **Local Verification**: Run `python3 -B configs/check_boundaries.py`, `python3 -B configs/qt_workflow.py test --configuration Release`, and `python3 -B configs/format_repo.py` before opening a PR.
+- **Issues & Feature Requests**: Open an [Issue](https://github.com/NorthBoundWisdom/AstroController/issues) with OS, console model/firmware mode, and reproduction steps (please omit credentials or private traces).
 
-# 4. 启动桌面控制台（默认 Mock 模式与 Listen-Only 安全锁定）
-python3 -B configs/qt_workflow.py run --device faderport
-python3 -B configs/qt_workflow.py run --device xtouch-one
-python3 -B configs/qt_workflow.py run --device xtouch-compact
-python3 -B configs/qt_workflow.py run --device bcr2000
+## License
 
-# 5. 无头 CLI 与硬件探测（只读）
-build/qt/bin/astro-monitor list
-build/qt/bin/astro-monitor probe --device faderport --json
-build/qt/bin/astro-surface --device faderport --origin simulation --write
+Licensed under the [MIT License](LICENSE).
 
-# 6. 架构边界检查、FreeCM 清单校验与代码格式化
-python3 -B configs/check_boundaries.py
-python3 -B configs/validate_repo_commands.py
-python3 -B configs/format_repo.py
-```
+## More from NorthBoundWisdom
 
-## 文档导航
-
-| 文档 | 内容 |
-| --- | --- |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | 最终架构、设计原则、12 条长期不变量（INV-01–INV-12）与工程体系 |
-| [TODO.md](TODO.md) | 当前现状、剩余待办与外部等待条件 |
-| [AGENTS.md](AGENTS.md) | 工作区协作规则、单仓边界与有效决定索引 |
-| [FREECM.md](FREECM.md) | VS Code FreeCM 跨平台工作区面板入口 |
-| 设备文档 | [BCR2000](devices/bcr2000/README.zh-CN.md) · [X-Touch Compact](devices/xtouch-compact/README.md) · [X-Touch One](devices/xtouch-one/README.md) · [FaderPort v2](devices/faderport/README.md) |
+- [**Immivio**](https://northboundwisdom.github.io/immivio/) — Free, open-source VR video player for PICO and Meta Quest.
+- [**SonaFolio**](https://northboundwisdom.github.io/sonafolio/) — Local transcription, Codex summaries, and portable knowledge library for podcasts and media.

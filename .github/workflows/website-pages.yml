@@ -1,0 +1,126 @@
+name: Website / GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - website/**
+      - README.md
+      - configs/refresh_website_release.py
+      - .github/workflows/website-pages.yml
+  pull_request:
+    paths:
+      - website/**
+      - README.md
+      - configs/refresh_website_release.py
+      - .github/workflows/website-pages.yml
+  release:
+    types: [published, edited]
+  workflow_run:
+    workflows: [Build]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       startsWith(github.event.workflow_run.head_branch, 'v'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      NO_MKDOCS_2_WARNING: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || 'main' }}
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: website/requirements.txt
+
+      - name: Install MkDocs Material
+        run: python -m pip install -r website/requirements.txt
+
+      - name: Refresh latest release metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -B configs/refresh_website_release.py --allow-fallback
+
+      - name: Build website (strict)
+        run: python -m mkdocs build -f website/mkdocs.yml --strict
+
+      - name: Verify rendered output
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import json
+
+          site = Path("build/website")
+          meta = json.loads(Path("website/assets/releases.json").read_text(encoding="utf-8"))
+          tag = meta["tag_name"]
+
+          required_pages = [
+              "index.html",
+              "getting-started/install/index.html",
+              "getting-started/quickstart/index.html",
+              "hardware/overview/index.html",
+              "hardware/faderport/index.html",
+              "hardware/xtouch-one/index.html",
+              "hardware/xtouch-compact/index.html",
+              "hardware/bcr2000/index.html",
+              "developer/architecture/index.html",
+              "developer/safety/index.html",
+              "developer/cli-mcp/index.html",
+              "developer/python-sdk/index.html",
+              "releases/index.html",
+          ]
+          for rel in required_pages:
+              p = site / rel
+              if not p.is_file():
+                  raise SystemExit(f"Missing rendered page: {p}")
+
+          for rel in ("index.html", "getting-started/install/index.html", "releases/index.html"):
+              html = (site / rel).read_text(encoding="utf-8")
+              if tag not in html:
+                  raise SystemExit(f"Expected release tag {tag!r} in {rel}")
+              if "<!-- ASTRO_" in html:
+                  raise SystemExit(f"Unreplaced release placeholder in {rel}")
+
+          print(f"Verified {len(required_pages)} pages for release {tag}.")
+          PY
+
+      - name: Upload GitHub Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/website
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - id: deployment
+        name: Deploy to GitHub Pages
+        uses: actions/deploy-pages@v4
