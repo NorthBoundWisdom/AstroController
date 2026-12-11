@@ -70,4 +70,66 @@ elseif(WIN32)
     set_target_properties(AstroControllerQt PROPERTIES
         WIN32_EXECUTABLE TRUE
     )
+elseif(UNIX)
+    set_target_properties(AstroControllerQt PROPERTIES
+        INSTALL_RPATH "$ORIGIN/../lib"
+        BUILD_WITH_INSTALL_RPATH FALSE
+    )
 endif()
+
+# Cross-platform installation and Qt 6 QML runtime deployment (macOS / Windows / Linux).
+install(TARGETS AstroControllerQt
+    BUNDLE DESTINATION .
+    RUNTIME DESTINATION bin
+)
+
+get_filename_component(ASTROCONTROLLER_QT_CMAKE_DIR "${Qt6_DIR}" DIRECTORY)
+get_filename_component(ASTROCONTROLLER_QT_CMAKE_DIR "${ASTROCONTROLLER_QT_CMAKE_DIR}" DIRECTORY)
+get_filename_component(ASTROCONTROLLER_QT_PREFIX_DIR "${ASTROCONTROLLER_QT_CMAKE_DIR}" DIRECTORY)
+
+if(APPLE)
+    set(ASTROCONTROLLER_PLATFORM_PLUGIN_DIR "AstroControllerQt.app/Contents/PlugIns/platforms")
+else()
+    set(ASTROCONTROLLER_PLATFORM_PLUGIN_DIR "plugins/platforms")
+endif()
+
+include("${Qt6Gui_DIR}/Qt6QOffscreenIntegrationPluginTargets.cmake")
+include("${Qt6Gui_DIR}/Qt6QMinimalIntegrationPluginTargets.cmake")
+if(WIN32)
+    install(FILES
+        "${ASTROCONTROLLER_QT_PREFIX_DIR}/plugins/platforms/qoffscreen.dll"
+        "${ASTROCONTROLLER_QT_PREFIX_DIR}/plugins/platforms/qminimal.dll"
+        DESTINATION "${ASTROCONTROLLER_PLATFORM_PLUGIN_DIR}"
+        CONFIGURATIONS Release RelWithDebInfo MinSizeRel
+    )
+    install(FILES
+        "${ASTROCONTROLLER_QT_PREFIX_DIR}/plugins/platforms/qoffscreend.dll"
+        "${ASTROCONTROLLER_QT_PREFIX_DIR}/plugins/platforms/qminimald.dll"
+        DESTINATION "${ASTROCONTROLLER_PLATFORM_PLUGIN_DIR}"
+        CONFIGURATIONS Debug
+    )
+else()
+    install(IMPORTED_RUNTIME_ARTIFACTS Qt6::QOffscreenIntegrationPlugin Qt6::QMinimalIntegrationPlugin
+        LIBRARY DESTINATION "${ASTROCONTROLLER_PLATFORM_PLUGIN_DIR}"
+        RUNTIME DESTINATION "${ASTROCONTROLLER_PLATFORM_PLUGIN_DIR}"
+    )
+endif()
+
+set(ASTROCONTROLLER_DEPLOY_OPTIONS)
+if(WIN32)
+    list(APPEND ASTROCONTROLLER_DEPLOY_OPTIONS --no-opengl-sw --no-system-d3d-compiler)
+    if(Qt6_VERSION VERSION_GREATER_EQUAL "6.10")
+        list(APPEND ASTROCONTROLLER_DEPLOY_OPTIONS --no-system-dxc-compiler)
+    endif()
+elseif(APPLE)
+    list(APPEND ASTROCONTROLLER_DEPLOY_OPTIONS -always-overwrite)
+endif()
+
+qt_generate_deploy_qml_app_script(
+    TARGET AstroControllerQt
+    OUTPUT_SCRIPT ASTROCONTROLLER_DEPLOY_SCRIPT
+    NO_TRANSLATIONS
+    NO_COMPILER_RUNTIME
+    DEPLOY_TOOL_OPTIONS ${ASTROCONTROLLER_DEPLOY_OPTIONS}
+)
+install(SCRIPT "${ASTROCONTROLLER_DEPLOY_SCRIPT}")

@@ -352,6 +352,8 @@ def _configure(args: argparse.Namespace, build_dir: Path) -> None:
         build_dir,
         f"-DCMAKE_BUILD_TYPE={args.configuration}",
     ]
+    if getattr(args, "release_version", None):
+        command.append(f"-DASTROCONTROLLER_RELEASE_VERSION={args.release_version}")
     command.append(f"-DGEOCONTROLS_SOURCE_ROOT={_geocontrols_source_root(args)}")
     explicit_toolchain = os.environ.get("CMAKE_TOOLCHAIN_FILE")
     vcpkg = os.environ.get("VCPKG_ROOT")
@@ -605,7 +607,9 @@ def _build_parser() -> argparse.ArgumentParser:
         sub.add_argument("--qt-prefix", default=None)
         sub.add_argument("--geocontrols-source", default=None)
 
-    add_common(subparsers.add_parser("config", help="Configure the Qt6 CMake build"))
+    p_cfg = subparsers.add_parser("config", help="Configure the Qt6 CMake build")
+    add_common(p_cfg)
+    p_cfg.add_argument("--release-version", default=None, help="Numeric release version MAJOR.MINOR.PATCH")
 
     p_build = subparsers.add_parser("build", help="Build all Qt6 libraries, CLIs, and app")
     add_common(p_build)

@@ -44,3 +44,15 @@ target_link_libraries(astro-review
         Qt6::Core
         Astro::ConsoleSurfaceHost
 )
+
+if(UNIX AND NOT APPLE)
+    set_target_properties(astro-surface astro-monitor astro-review PROPERTIES
+        INSTALL_RPATH "$ORIGIN/../lib"
+    )
+endif()
+
+if(NOT APPLE)
+    install(TARGETS astro-surface astro-monitor astro-review
+        RUNTIME DESTINATION bin
+    )
+endif()
