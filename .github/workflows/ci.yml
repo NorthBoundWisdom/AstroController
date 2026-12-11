@@ -3,50 +3,343 @@ name: Build
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
-  build:
-    name: Full Monorepo Build
-    runs-on: macos-15
-    timeout-minutes: 15
+  metadata:
+    name: Resolve Release Version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      numeric: ${{ steps.ver.outputs.numeric }}
+      is_tag: ${{ steps.ver.outputs.is_tag }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            CMakeLists.txt
+            configs/package_release.py
+          sparse-checkout-cone-mode: false
+      - id: ver
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+
+          ref = os.environ.get("GITHUB_REF", "")
+          ref_name = os.environ.get("GITHUB_REF_NAME", "")
+          is_tag = ref.startswith("refs/tags/v")
+          if is_tag:
+              raw = ref_name.removeprefix("v")
+          else:
+              cmake = Path("CMakeLists.txt").read_text(encoding="utf-8")
+              m = re.search(r'ASTROCONTROLLER_RELEASE_VERSION\s+"([^"]+)"', cmake)
+              raw = m.group(1) if m else "0.1.0"
+
+          m = re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?", raw)
+          if not m:
+              raise SystemExit(f"Invalid version: {raw}")
+          numeric = f"{m.group(1)}.{m.group(2)}.{m.group(3)}"
+          version = numeric + (f"-{m.group(4)}" if m.group(4) else "")
+          with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as out:
+              out.write(f"version={version}\n")
+              out.write(f"numeric={numeric}\n")
+              out.write(f"is_tag={'true' if is_tag else 'false'}\n")
+          print(f"Resolved version={version} numeric={numeric} is_tag={is_tag}")
+          PY
+
+  build:
+    name: Full Monorepo Build (${{ matrix.label }})
+    needs: metadata
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: macOS
+            os: macos-15
+            host: mac
+            arch: clang_64
+            artifact: package-macos
+            pattern: 'AstroController-v*-macOS-*.dmg'
+          - label: Windows
+            os: windows-2022
+            host: windows
+            arch: win64_msvc2022_64
+            artifact: package-windows
+            pattern: 'AstroController-v*-Windows-x64-Setup.exe'
+          - label: Linux
+            os: ubuntu-24.04
+            host: linux
+            arch: linux_gcc_64
+            artifact: package-linux
+            pattern: 'AstroController-v*-Linux-x86_64.AppImage'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup MSVC x64 developer environment (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install Linux build dependencies (ALSA, OpenGL, X11/XCB, Ninja)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libasound2-dev libgl1-mesa-dev libegl1-mesa-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libfreetype6-dev \
+            libdbus-1-dev libxcb1-dev libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 \
+            libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1 xvfb
+
+      - name: Cache Linux ICU 73.2 runtime for Qt 6.12
+        if: runner.os == 'Linux'
+        uses: actions/cache@v4
+        with:
+          path: build/icu-install
+          key: icu-73.2-ubuntu-24.04-v1
+
+      - name: Build or reuse Linux ICU 73.2 runtime
+        if: runner.os == 'Linux'
+        run: python -B configs/package_release.py icu
 
       - name: Install Qt6
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.12.0'
-          host: mac
-          arch: clang_64
+          host: ${{ matrix.host }}
+          arch: ${{ matrix.arch }}
           archives: qtbase qtdeclarative qtsvg qtshadertools
           cache: true
 
-      - name: Install Ninja
-        run: brew install ninja
+      - name: Install Ninja (macOS / Windows)
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            brew install ninja
+          else
+            python -m pip install ninja
+          fi
+
+      - name: Ensure Inno Setup is available (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+          }
 
       - name: Check architecture boundaries and FreeCM manifest
-        run: python3 -B configs/check_boundaries.py
+        shell: bash
+        run: python -B configs/check_boundaries.py
 
       - name: Configure and build AstroController Qt6
+        shell: bash
         env:
           ASTROCONTROLLER_QT_PREFIX: ${{ env.QT_ROOT_DIR }}
         run: |
-          python3 -B configs/qt_workflow.py config --configuration Release
-          python3 -B configs/qt_workflow.py build --configuration Release
+          python -B configs/qt_workflow.py config --configuration Release --release-version "${{ needs.metadata.outputs.numeric }}"
+          python -B configs/qt_workflow.py build --configuration Release
 
-      - name: Run CTest, QuickTest, QML smoke, and CLI tests
+      - name: Run CTest, QuickTest, QML smoke, and CLI integration tests
+        shell: bash
         env:
           ASTROCONTROLLER_QT_PREFIX: ${{ env.QT_ROOT_DIR }}
-        run: python3 -B configs/qt_workflow.py test --configuration Release --no-build
+        run: python -B configs/qt_workflow.py test --configuration Release --no-build
 
       - name: Verify frozen Python contract & conformance suites
+        shell: bash
         run: |
-          PYTHONPATH=packages/SurfacePlugins/clients/python python3 -B -m unittest discover -s packages/SurfacePlugins/clients/python/tests
-          PYTHONPATH=packages/ControlSurfaceKit/clients/python python3 -B -m unittest discover -s packages/ControlSurfaceKit/clients/python/tests
+          PYTHONPATH=packages/ControlSurfaceKit/clients/python python -B -m unittest discover -s packages/ControlSurfaceKit/clients/python/tests
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            PYTHONPATH=packages/SurfacePlugins/clients/python python -B -m unittest discover -s packages/SurfacePlugins/clients/python/tests -p test_frozen_simulation.py
+          else
+            PYTHONPATH=packages/SurfacePlugins/clients/python python -B -m unittest discover -s packages/SurfacePlugins/clients/python/tests
+          fi
+
+      - name: Package native installer
+        shell: bash
+        env:
+          ASTROCONTROLLER_QT_PREFIX: ${{ env.QT_ROOT_DIR }}
+        run: |
+          python -B configs/package_release.py package \
+            --version "${{ needs.metadata.outputs.version }}" \
+            --configuration Release \
+            --qt-prefix "$QT_ROOT_DIR"
+
+      - name: Upload packaged installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: build/release/*
+          if-no-files-found: error
+          compression-level: 0
+
+  verify-package:
+    name: Packaged Virtual-Window Startup (${{ matrix.label }})
+    needs: [metadata, build]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: macOS
+            os: macos-15
+            artifact: package-macos
+            pattern: 'AstroController-v*-macOS-*.dmg'
+          - label: Windows
+            os: windows-2022
+            artifact: package-windows
+            pattern: 'AstroController-v*-Windows-x64-Setup.exe'
+          - label: Linux
+            os: ubuntu-24.04
+            artifact: package-linux
+            pattern: 'AstroController-v*-Linux-x86_64.AppImage'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      # Fresh runner with NO Qt SDK, NO compiler, NO build tree.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: configs/verify_packaged_app.py
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Linux virtual display and minimal desktop runtime (no Qt)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth dbus-x11 libasound2t64 libegl1 libgl1 libopengl0 \
+            libfontconfig1 libfreetype6 libglib2.0-0t64 libdbus-1-3 libx11-6 libx11-xcb1 \
+            libxkbcommon0 libxkbcommon-x11-0 libxcb1 libxcb-cursor0 libxcb-icccm4 \
+            libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render0 libxcb-render-util0 \
+            libxcb-shape0 libxcb-shm0 libxcb-sync1 libxcb-util1 libxcb-xfixes0 libxcb-xkb1
+
+      - name: Download packaged installer
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ runner.temp }}/downloaded-package
+
+      - name: Install and launch packaged app in clean virtual window
+        shell: bash
+        run: |
+          cmd=(python -B configs/verify_packaged_app.py
+            --package-dir "$RUNNER_TEMP/downloaded-package"
+            --pattern "${{ matrix.pattern }}"
+            --workdir "$RUNNER_TEMP/astro-packaged-verify"
+            --evidence-json "$RUNNER_TEMP/astro-packaged-evidence/result.json"
+            --source-sha "$GITHUB_SHA")
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            cmd=(xvfb-run -a -s '-screen 0 1280x1024x24' dbus-run-session -- "${cmd[@]}")
+          fi
+          "${cmd[@]}"
+
+      - name: Upload packaged startup logs and evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-logs-${{ matrix.artifact }}
+          path: |
+            ${{ runner.temp }}/astro-packaged-evidence/*.json
+            ${{ runner.temp }}/astro-packaged-verify/*.log
+            ${{ runner.temp }}/astro-packaged-verify/*.png
+          if-no-files-found: ignore
+          retention-days: 14
+
+  release:
+    name: Publish 3-Platform Release
+    needs: [metadata, build, verify-package]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Download all 3 verified installers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: build/release
+          merge-multiple: true
+
+      - name: Verify checksums and provenance for all 3 platforms
+        run: python -B configs/package_release.py checksums --version "${{ needs.metadata.outputs.version }}" --directory build/release
+
+      - name: Create GitHub Release with 3-platform installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
+        run: |
+          python - <<'PY'
+          import os, subprocess
+          from pathlib import Path
+
+          tag = os.environ["RELEASE_TAG"]
+          ver = os.environ["RELEASE_VERSION"]
+          release_dir = Path("build/release")
+          assets = [
+              release_dir / f"AstroController-v{ver}-macOS-arm64.dmg",
+              release_dir / f"AstroController-v{ver}-Windows-x64-Setup.exe",
+              release_dir / f"AstroController-v{ver}-Linux-x86_64.AppImage",
+              release_dir / "SHA256SUMS.txt",
+          ]
+          missing = [str(p) for p in assets if not p.is_file()]
+          if missing:
+              raise SystemExit(f"Missing release assets: {missing}")
+
+          notes = f"""## AstroController {tag}
+
+          Cross-platform Qt6 + GeoControls control surface platform supporting **PreSonus FaderPort v2**, **Behringer X-Touch One** (MCU / native MIDI / MidiRel / CChg), **Behringer X-Touch Compact** (Standard A/B + MC observation), and **Behringer BCR2000** (Factory P1 hardware map + BCL presets).
+
+          ### Installers
+          - **macOS (Apple Silicon arm64)**: `AstroController-v{ver}-macOS-arm64.dmg`
+          - **Windows (x64 Installer)**: `AstroController-v{ver}-Windows-x64-Setup.exe`
+          - **Linux (x86_64 AppImage)**: `AstroController-v{ver}-Linux-x86_64.AppImage`
+          - **Checksums**: `SHA256SUMS.txt`
+
+          All three installers were built from commit `{os.environ.get('GITHUB_SHA', '')}` and verified by clean-runner packaged virtual-window startup tests (`faderport`, `xtouch-one`, `xtouch-compact`, `bcr2000` + live frame capture).
+          """
+          notes_path = release_dir / "RELEASE_NOTES.md"
+          notes_path.write_text(notes.strip() + "\n", encoding="utf-8")
+
+          cmd = [
+              "gh", "release", "create", tag,
+              "--verify-tag",
+              "--title", f"AstroController {tag}",
+              "--notes-file", str(notes_path),
+          ]
+          if "-" in ver:
+              cmd.append("--prerelease")
+          cmd.extend(str(p) for p in assets)
+          subprocess.run(cmd, check=True)
+          PY
