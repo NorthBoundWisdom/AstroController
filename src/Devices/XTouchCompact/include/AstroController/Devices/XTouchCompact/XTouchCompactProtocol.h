@@ -144,6 +144,11 @@ struct DecodedInput
 /// Disjoint TX addresses directly identify LayerA or LayerB. Returns std::nullopt if unrecognized.
 std::optional<DecodedInput> decodeMIDI(const QByteArray& midiBytes, uint8_t transmitChannel = 0);
 
+/// Read-only observation fallback for an X-Touch Compact booted in Mackie Control (MC) mode
+/// (Pitch Bend ch 0..8 -> faders 1..9, Note 0x68..0x70 -> fader touches 1..9).
+/// Leaves Layer::Unknown so Standard-mode motor output remains gated.
+std::optional<DecodedInput> decodeMCObservationMIDI(const QByteArray& midiBytes);
+
 /// Encodes a button LED feedback message (Note On 0..38 on receiveChannel).
 /// Returns empty QByteArray if buttonIndex is outside 1..39 or receiveChannel >= 16.
 QByteArray encodeButtonLed(

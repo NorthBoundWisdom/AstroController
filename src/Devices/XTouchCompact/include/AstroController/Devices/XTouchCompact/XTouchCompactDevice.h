@@ -75,6 +75,10 @@ public:
     /// Ingests incoming TX MIDI bytes, updating state and motor gate (enforcing D32).
     std::optional<DecodedInput> ingestMIDI(const QByteArray& midiBytes);
 
+    /// Hardware-tolerant ingress: tries configured Standard TX channel first, then any Standard TX
+    /// channel (updating observed transmit channel), then read-only MC observation fallback.
+    std::optional<DecodedInput> ingestHardwareMIDI(const QByteArray& midiBytes);
+
     // Safe feedback generation (respects listenOnly, motorGate, D32 touch/layer, and D35 remote).
     MotorGateDecision requestMotorFader(
         int faderIndex,
@@ -102,6 +106,7 @@ private:
     uint8_t receiveChannel_ = 0;
     ButtonLightProtocol lightProtocol_ = ButtonLightProtocol::Manual;
     Layer physicalLayer_ = Layer::LayerA;
+    bool mcObserved_ = false;
     int ignoredMotorCommands_ = 0;
     int firmwareFaderCycles_ = 0;
 

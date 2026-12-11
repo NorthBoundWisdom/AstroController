@@ -437,6 +437,10 @@ public:
             event.kind = InputKind::Jog;
             event.value = DeviceValue::fromDelta(static_cast<double>(decoded->relativeDelta));
             return event;
+        case XTouchOneDecodedEvent::Kind::FootSwitch:
+            event.kind = InputKind::Switch;
+            event.value = DeviceValue::fromBoolean(decoded->pressed);
+            return event;
         case XTouchOneDecodedEvent::Kind::Unknown:
             break;
         }
@@ -461,6 +465,13 @@ public:
             return std::nullopt;
         }
 
+        const auto protoMode = sim_.protocolMode();
+        const bool isMidiMode = (protoMode == XTouchOneProtocolMode::Midi
+                                 || protoMode == XTouchOneProtocolMode::MidiRel);
+        const bool isCcMode = (protoMode == XTouchOneProtocolMode::CChg
+                               || protoMode == XTouchOneProtocolMode::CChgRel);
+        const bool isNativeMidi = isMidiMode || isCcMode;
+
         QByteArray encoded;
         if (controlId == QLatin1String("encoder.turn")
             || controlId == QLatin1String("encoder.ring"))
@@ -473,7 +484,7 @@ public:
                 std::lround(value.toDouble()),
                 0L,
                 static_cast<long>(kMaxEncoderRingPos)));
-            encoded = encodeEncoderRing(pos);
+            encoded = isNativeMidi ? encodeEncoderRingMidi(pos) : encodeEncoderRing(pos);
         }
         else if (controlId == QLatin1String("meter"))
         {
@@ -485,7 +496,7 @@ public:
                 std::lround(value.toDouble()),
                 0L,
                 static_cast<long>(kMaxMeterLevel)));
-            encoded = encodeMeter(lvl);
+            encoded = isNativeMidi ? encodeMeterMidi(lvl) : encodeMeter(lvl);
         }
         else if (const auto btn = buttonFromId(controlId); btn.has_value())
         {
@@ -522,14 +533,14 @@ public:
             {
                 return std::nullopt;
             }
-            encoded = encodeLed(*btn, state);
+            encoded = isNativeMidi ? encodeLedMidi(*btn, state, isCcMode) : encodeLed(*btn, state);
         }
         else
         {
             return std::nullopt;
         }
 
-        if (isForbiddenMotorByteStream(encoded) || isMotorMessage(encoded))
+        if (isForbiddenMotorByteStream(encoded) || isMotorMessage(encoded, protoMode))
         {
             return std::nullopt;
         }
@@ -690,7 +701,7 @@ public:
         const QByteArray& bytes,
         qint64 nowMs) override
     {
-        const auto decoded = sim_.ingestMIDI(bytes);
+        const auto decoded = sim_.ingestHardwareMIDI(bytes);
         if (!decoded.has_value())
         {
             return std::nullopt;
@@ -835,6 +846,10 @@ public:
     explicit BCR2000DeviceAdapter(bool hardwareOrigin)
         : hardwareOrigin_(hardwareOrigin)
     {
+        if (hardwareOrigin_)
+        {
+            sim_.setHardwareMap(astro::devices::bcr2000::BCR2000HardwareMap::factoryP1Default());
+        }
     }
 
     DeviceDescriptor descriptor() const override
@@ -1018,6 +1033,7 @@ public:
         }
 
         const QString& section = parts.at(0);
+        const auto& hmap = sim_.hardwareMap();
         QByteArray encoded;
         if (section == QLatin1String("pushEncoder") && groupOrRow <= kEncoderGroupCount
             && index <= kTopEncoderPerGroupCount)
@@ -1026,8 +1042,8 @@ public:
             {
                 return std::nullopt;
             }
-            const int logicalIdx = (groupOrRow - 1) * kTopEncoderPerGroupCount + index;
-            encoded = encodeEncoderValue(logicalIdx, clampMidi7Bit(value.toDouble()), sim_.channel());
+            encoded = encodeMappedControl(
+                Section::PushEncoder, groupOrRow, index, clampMidi7Bit(value.toDouble()), hmap);
         }
         else if (section == QLatin1String("encoder") && groupOrRow <= kLowerEncoderRowCount
                  && index <= kLowerEncoderPerRowCount)
@@ -1036,43 +1052,44 @@ public:
             {
                 return std::nullopt;
             }
-            const int logicalIdx =
-                kTopEncoderLogicalCount + (groupOrRow - 1) * kLowerEncoderPerRowCount + index;
-            encoded = encodeEncoderValue(logicalIdx, clampMidi7Bit(value.toDouble()), sim_.channel());
+            encoded = encodeMappedControl(
+                Section::Encoder, groupOrRow, index, clampMidi7Bit(value.toDouble()), hmap);
         }
         else if (section == QLatin1String("button") && groupOrRow <= kTopButtonRowCount
                  && index <= kTopButtonPerRowCount)
         {
-            const int btnIdx = (groupOrRow - 1) * kTopButtonPerRowCount + index;
+            uint8_t val = 0;
             if (value.isBool())
             {
-                encoded = encodeButtonLed(btnIdx, value.toBool(), sim_.channel());
+                val = value.toBool() ? 127U : 0U;
             }
             else if (value.isDouble() && std::isfinite(value.toDouble()))
             {
-                encoded = encodeButtonLed(btnIdx, clampMidi7Bit(value.toDouble()), sim_.channel());
+                val = clampMidi7Bit(value.toDouble());
             }
             else
             {
                 return std::nullopt;
             }
+            encoded = encodeMappedControl(Section::Button, groupOrRow, index, val, hmap);
         }
         else if (section == QLatin1String("userButton") && groupOrRow == 1
                  && index <= kFunctionButtonCount)
         {
-            const int btnIdx = kTopButtonCount + index;
+            uint8_t val = 0;
             if (value.isBool())
             {
-                encoded = encodeButtonLed(btnIdx, value.toBool(), sim_.channel());
+                val = value.toBool() ? 127U : 0U;
             }
             else if (value.isDouble() && std::isfinite(value.toDouble()))
             {
-                encoded = encodeButtonLed(btnIdx, clampMidi7Bit(value.toDouble()), sim_.channel());
+                val = clampMidi7Bit(value.toDouble());
             }
             else
             {
                 return std::nullopt;
             }
+            encoded = encodeMappedControl(Section::UserButton, 1, index, val, hmap);
         }
         else
         {

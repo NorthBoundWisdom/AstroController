@@ -129,6 +129,12 @@ void TestDevices::testFaderPortProtocolDecodeEncode()
     QCOMPARE(decCcw->kind, FaderPortDecodedEvent::Kind::EncoderTurn);
     QCOMPARE(decCcw->relativeDelta, -4);
 
+    // Alternate encoder CC (0x3C) used by FaderPort v2 in MCU/certain firmware paths
+    const auto decAltEnc = decodeMIDI(bytes3(kStatusControlChange, kCcEncoderAlternate, 0x42));
+    QVERIFY(decAltEnc.has_value());
+    QCOMPARE(decAltEnc->kind, FaderPortDecodedEvent::Kind::EncoderTurn);
+    QCOMPARE(decAltEnc->relativeDelta, -2);
+
     // 14-bit Pitch Bend fader encode/decode
     const QByteArray faderMid = encodeMotorFaderRaw(8192);
     QVERIFY(isMotorMessage(faderMid));
@@ -355,6 +361,69 @@ void TestDevices::testXTouchOneProtocolDecodeEncode()
     QVERIFY(decTouch.has_value());
     QCOMPARE(decTouch->kind, XTouchOneDecodedEvent::Kind::FaderTouch);
     QVERIFY(decTouch->pressed);
+
+    // Behringer native MIDI mode: CC 70 fader, Note 110 touch, CC 80 encoder, CC 88 jog, Note 0..34 buttons
+    const QByteArray midiFader = encodeMotorFaderMidi(0.5);
+    QVERIFY(isMotorMessage(midiFader, XTouchOneProtocolMode::Midi));
+    QVERIFY(!isMotorMessage(midiFader, XTouchOneProtocolMode::Mcu)); // CC 70 is a 7-seg digit in MCU mode
+    QCOMPARE(static_cast<uint8_t>(midiFader[0]), kStatusControlChange);
+    QCOMPARE(static_cast<uint8_t>(midiFader[1]), kCcMidiFader);
+
+    XTouchOneSimulator midiSim;
+    const auto evMidiTouch = midiSim.applyIncomingMIDI(bytes3(kStatusNoteOn, kNoteMidiFaderTouch, 127), 100);
+    QVERIFY(evMidiTouch.has_value());
+    QCOMPARE(evMidiTouch->kind, XTouchOneDecodedEvent::Kind::FaderTouch);
+    QVERIFY(midiSim.state().faderTouched);
+    QCOMPARE(midiSim.protocolMode(), XTouchOneProtocolMode::Midi);
+
+    const auto evMidiFader = midiSim.applyIncomingMIDI(bytes3(kStatusControlChange, kCcMidiFader, 100), 120);
+    QVERIFY(evMidiFader.has_value());
+    QCOMPARE(evMidiFader->kind, XTouchOneDecodedEvent::Kind::FaderMove);
+    QVERIFY(std::abs(midiSim.state().faderPosition01 - (100.0 / 127.0)) < 1e-6);
+
+    const auto evMidiEnc = midiSim.applyIncomingMIDI(bytes3(kStatusControlChange, kCcMidiEncoder, 127), 140);
+    QVERIFY(evMidiEnc.has_value());
+    QCOMPARE(evMidiEnc->kind, XTouchOneDecodedEvent::Kind::EncoderTurn);
+    QCOMPARE(midiSim.state().encoderRingPos, static_cast<int>(kMaxEncoderRingPos));
+
+    const auto evMidiJog = midiSim.applyIncomingMIDI(bytes3(kStatusControlChange, kCcMidiJog, 65), 160);
+    QVERIFY(evMidiJog.has_value());
+    QCOMPARE(evMidiJog->kind, XTouchOneDecodedEvent::Kind::JogTurn);
+    QCOMPARE(evMidiJog->relativeDelta, 1);
+
+    // Once latched to MIDI mode, Note 23 maps to Play (not MCU note 0x5E) and Note 32 maps to Zoom
+    const auto evMidiPlay = midiSim.applyIncomingMIDI(bytes3(kStatusNoteOn, 23, 127), 180);
+    QVERIFY(evMidiPlay.has_value());
+    QCOMPARE(evMidiPlay->button, std::optional<XTouchOneButton>(XTouchOneButton::Play));
+    QVERIFY(midiSim.state().buttonStates.value(XTouchOneButton::Play, false));
+
+    const auto evMidiZoom = midiSim.applyIncomingMIDI(bytes3(kStatusNoteOn, 32, 127), 200);
+    QVERIFY(evMidiZoom.has_value());
+    QCOMPARE(evMidiZoom->button, std::optional<XTouchOneButton>(XTouchOneButton::Zoom));
+
+    // Foot switch in MIDI mode (CC 64)
+    const auto evMidiFoot = midiSim.applyIncomingMIDI(bytes3(kStatusControlChange, kCcMidiFootSwitch, 127), 210);
+    QVERIFY(evMidiFoot.has_value());
+    QCOMPARE(evMidiFoot->kind, XTouchOneDecodedEvent::Kind::FootSwitch);
+    QVERIFY(evMidiFoot->pressed);
+
+    // MidiRel auto-upgrade on consecutive CC 80 relative packets (65 = +1, 1 = -1)
+    XTouchOneSimulator relSim;
+    QVERIFY(relSim.applyIncomingMIDI(bytes3(kStatusControlChange, kCcMidiEncoder, 65), 100).has_value());
+    QCOMPARE(relSim.protocolMode(), XTouchOneProtocolMode::Midi);
+    const int ringBeforeRel = relSim.state().encoderRingPos;
+    const auto evRelUp = relSim.applyIncomingMIDI(bytes3(kStatusControlChange, kCcMidiEncoder, 65), 120);
+    QVERIFY(evRelUp.has_value());
+    QCOMPARE(relSim.protocolMode(), XTouchOneProtocolMode::MidiRel);
+    QCOMPARE(evRelUp->relativeDelta, 1);
+    QCOMPARE(relSim.state().encoderRingPos, std::min(ringBeforeRel + 1, static_cast<int>(kMaxEncoderRingPos)));
+    const auto evRelDown = relSim.applyIncomingMIDI(bytes3(kStatusControlChange, kCcMidiEncoder, 1), 140);
+    QVERIFY(evRelDown.has_value());
+    QCOMPARE(evRelDown->relativeDelta, -1);
+
+    // MIDI-mode encoder ring & meter feedback encoding
+    QCOMPARE(encodeEncoderRingMidi(kMaxEncoderRingPos), bytes3(kStatusControlChange, kCcMidiEncoder, 127));
+    QCOMPARE(encodeMeterMidi(kMaxMeterLevel, false), bytes3(kStatusControlChange, kCcMidiMeter, 127));
 }
 
 void TestDevices::testXTouchOneMotorGateSafetyAndRemoteRefusal()
@@ -518,6 +587,29 @@ void TestDevices::testXTouchCompactFactoryLayerMapAndUnknownLayer()
     const auto allowedDecision = gate.evaluateMotorCommand(1, 80, 1200, false);
     QCOMPARE(allowedDecision.kind, MotorDecisionKind::Allowed);
     QVERIFY(allowedDecision.allowed);
+
+    // Hardware-tolerant ingress: non-Ch1 Standard Mode auto-locks transmitChannel_
+    XTouchCompactSimulator hwSim;
+    const auto ch3Fader = hwSim.ingestHardwareMIDI(bytes3(0xB2, kLayerAFaderCCBase, 96));
+    QVERIFY(ch3Fader.has_value());
+    QCOMPARE(hwSim.transmitChannel(), uint8_t{2});
+    QCOMPARE(hwSim.state().faderValues[0], uint8_t{96});
+    QCOMPARE(hwSim.state().observedLayer, Layer::LayerA);
+
+    // Hardware-tolerant ingress: MC-mode read-only Pitch Bend & Touch observation keeps Layer::Unknown
+    XTouchCompactSimulator mcSim;
+    const auto mcFader = mcSim.ingestHardwareMIDI(bytes3(0xE0, 0x00, 0x40)); // ~50% on fader 1
+    QVERIFY(mcFader.has_value());
+    QCOMPARE(mcFader->kind, ControlKind::Fader);
+    QCOMPARE(mcFader->index, 1);
+    QCOMPARE(mcSim.state().observedLayer, Layer::Unknown);
+    QVERIFY(mcSim.state().faderValues[0] >= 63 && mcSim.state().faderValues[0] <= 64);
+
+    const auto mcTouch = mcSim.ingestHardwareMIDI(bytes3(0x90, 0x68, 127));
+    QVERIFY(mcTouch.has_value());
+    QCOMPARE(mcTouch->kind, ControlKind::FaderTouch);
+    QVERIFY(mcSim.state().faderTouched[0]);
+    QCOMPARE(mcSim.state().observedLayer, Layer::Unknown);
 }
 
 void TestDevices::testXTouchCompactD32TouchReleaseAndLayerMismatch()
@@ -708,6 +800,61 @@ void TestDevices::testBCR2000ProtocolEncodersButtonsSevenSeg()
     QCOMPARE(static_cast<uint8_t>(sysex[3]), kSysExManufacturer2);
     QCOMPARE(static_cast<uint8_t>(sysex[5]), kSysExModelBCR2000);
     QCOMPARE(static_cast<uint8_t>(sysex.back()), uint8_t{0xF7});
+
+    // Real BCR2000 Factory Preset 1 hardware map (multi-channel CC & non-contiguous addresses)
+    const BCR2000HardwareMap p1Map = BCR2000HardwareMap::factoryP1Default();
+    QCOMPARE(p1Map.entries.size(), qsizetype{108});
+
+    BCR2000Simulator hwSim;
+    hwSim.setHardwareMap(p1Map);
+    // Top Push Encoder G1·E1 is Ch 0 CC 8 in Factory P1
+    const auto p1Top1 = hwSim.ingestMIDI(bytes3(0xB0, 8, 90), 100);
+    QVERIFY(p1Top1.has_value());
+    QCOMPARE(p1Top1->section, Section::PushEncoder);
+    QCOMPARE(p1Top1->groupOrRow, 1);
+    QCOMPARE(p1Top1->index, 1);
+    QCOMPARE(hwSim.state().visibleTopEncoderValue(1), uint8_t{90});
+
+    // Top Push Button G1·E1 is Ch 15 CC 0 in Factory P1
+    const auto p1Push1 = hwSim.ingestMIDI(bytes3(0xBF, 0, 127), 120);
+    QVERIFY(p1Push1.has_value());
+    QCOMPARE(p1Push1->section, Section::PushEncoderButton);
+    QVERIFY(hwSim.state().topPushStates[0]);
+
+    // Lower Encoder R3·E8 is Ch 0 CC 90 in Factory P1
+    const auto p1LowerLast = hwSim.ingestMIDI(bytes3(0xB0, 90, 111), 140);
+    QVERIFY(p1LowerLast.has_value());
+    QCOMPARE(p1LowerLast->section, Section::Encoder);
+    QCOMPARE(p1LowerLast->groupOrRow, 3);
+    QCOMPARE(p1LowerLast->index, 8);
+    QCOMPARE(hwSim.state().lowerEncoderValues[23], uint8_t{111});
+
+    // User Button 1 is Ch 15 CC 48 in Factory P1
+    const auto p1User1 = hwSim.ingestMIDI(bytes3(0xBF, 48, 127), 160);
+    QVERIFY(p1User1.has_value());
+    QCOMPARE(p1User1->section, Section::UserButton);
+    QCOMPARE(p1User1->index, 1);
+    QVERIFY(hwSim.state().buttonStates[kTopButtonCount]);
+
+    // BCL Preset -> HardwareMap (including Note button on ch 2)
+    const QString bclNotePreset = QStringLiteral(
+        "$rev R1\n"
+        "$preset\n"
+        "  .name 'NOTE TEST'\n"
+        "$encoder 1\n"
+        "  .easypar CC 2 20 0 127 absolute\n"
+        "$button 33\n"
+        "  .easypar NOTE 2 60 127 toggleon\n"
+        "$end\n");
+    const BCLPreset parsedNote = parseBCLPreset(bclNotePreset);
+    QVERIFY(parsedNote.valid);
+    const auto noteMap = BCR2000HardwareMap::fromBCLPreset(parsedNote);
+    QVERIFY(noteMap.has_value());
+    const auto decNoteBtn = decodeMIDI(bytes3(0x91, 60, 127), *noteMap);
+    QVERIFY(decNoteBtn.has_value());
+    QCOMPARE(decNoteBtn->section, Section::Button);
+    QVERIFY(decNoteBtn->isNote);
+    QCOMPARE(decNoteBtn->isPressed, std::optional<bool>(true));
 }
 
 void TestDevices::testBCR2000D5AgentLedValues()

@@ -65,6 +65,15 @@ public:
     void setConnected(bool connected) noexcept;
     void setListenOnly(bool listenOnly) noexcept;
     void setMotorRecallEnabled(bool enabled) noexcept;
+    void setProtocolMode(XTouchOneProtocolMode mode) noexcept
+    {
+        protocolMode_ = mode;
+        lastMidiEncoderRaw_.reset();
+    }
+    XTouchOneProtocolMode protocolMode() const noexcept
+    {
+        return protocolMode_;
+    }
 
     /// Resets simulated state and motor gate back to safe listen-only defaults.
     void reset();
@@ -115,6 +124,8 @@ private:
 
     XTouchOneState state_;
     XTouchOneMotorGate motorGate_;
+    XTouchOneProtocolMode protocolMode_ = XTouchOneProtocolMode::Auto;
+    std::optional<uint8_t> lastMidiEncoderRaw_;
     quint64 nextSequence_ = 1;
     std::vector<astro::kit::DeviceInputEvent> recentInputEvents_;
 };

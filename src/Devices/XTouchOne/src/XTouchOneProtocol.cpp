@@ -49,6 +49,26 @@ QByteArray padAsciiLine(const QString& text, int width)
 
 } // namespace
 
+QString protocolModeToString(XTouchOneProtocolMode mode)
+{
+    switch (mode)
+    {
+    case XTouchOneProtocolMode::Auto:
+        return QStringLiteral("Auto");
+    case XTouchOneProtocolMode::Mcu:
+        return QStringLiteral("MCU");
+    case XTouchOneProtocolMode::Midi:
+        return QStringLiteral("MIDI");
+    case XTouchOneProtocolMode::MidiRel:
+        return QStringLiteral("MidiRel");
+    case XTouchOneProtocolMode::CChg:
+        return QStringLiteral("CChg");
+    case XTouchOneProtocolMode::CChgRel:
+        return QStringLiteral("CChgRel");
+    }
+    return QStringLiteral("Auto");
+}
+
 QString buttonControlId(XTouchOneButton button)
 {
     return QStringLiteral("button.%1").arg(static_cast<unsigned int>(button));
@@ -120,6 +140,64 @@ std::optional<XTouchOneButton> buttonFromNote(uint8_t note)
     return std::nullopt;
 }
 
+std::optional<XTouchOneButton> buttonFromMidiAddress(uint8_t address)
+{
+    static constexpr std::array<XTouchOneButton, 35> kMidiAddressMap = {
+        XTouchOneButton::EncoderPush, // 0
+        XTouchOneButton::BpmTime,     // 1
+        XTouchOneButton::Master,      // 2
+        XTouchOneButton::Select,      // 3
+        XTouchOneButton::Mute,        // 4
+        XTouchOneButton::Solo,        // 5
+        XTouchOneButton::Rec,         // 6
+        XTouchOneButton::F1,          // 7
+        XTouchOneButton::F2,          // 8
+        XTouchOneButton::F3,          // 9
+        XTouchOneButton::F4,          // 10
+        XTouchOneButton::F5,          // 11
+        XTouchOneButton::F6,          // 12
+        XTouchOneButton::Marker,      // 13
+        XTouchOneButton::Nudge,       // 14
+        XTouchOneButton::Cycle,       // 15
+        XTouchOneButton::Drop,        // 16
+        XTouchOneButton::Replace,     // 17
+        XTouchOneButton::Click,       // 18
+        XTouchOneButton::GlobalSolo,  // 19
+        XTouchOneButton::Rewind,      // 20
+        XTouchOneButton::FastForward, // 21
+        XTouchOneButton::Stop,        // 22
+        XTouchOneButton::Play,        // 23
+        XTouchOneButton::Record,      // 24
+        XTouchOneButton::BankLeft,    // 25
+        XTouchOneButton::BankRight,   // 26
+        XTouchOneButton::ChannelLeft, // 27
+        XTouchOneButton::ChannelRight,// 28
+        XTouchOneButton::Scrub,       // 29
+        XTouchOneButton::Up,          // 30
+        XTouchOneButton::Left,        // 31
+        XTouchOneButton::Zoom,        // 32
+        XTouchOneButton::Right,       // 33
+        XTouchOneButton::Down,        // 34
+    };
+    if (address >= kMidiAddressMap.size())
+    {
+        return std::nullopt;
+    }
+    return kMidiAddressMap[address];
+}
+
+std::optional<uint8_t> midiAddressForButton(XTouchOneButton button)
+{
+    for (uint8_t addr = 0; addr < 35; ++addr)
+    {
+        if (buttonFromMidiAddress(addr) == button)
+        {
+            return addr;
+        }
+    }
+    return std::nullopt;
+}
+
 std::optional<XTouchOneButton> buttonFromId(const QString& id)
 {
     for (const auto& info : buttonCatalog())
@@ -137,7 +215,9 @@ uint16_t decodePitchBend(uint8_t lsb, uint8_t msb) noexcept
     return static_cast<uint16_t>((lsb & 0x7F) | (static_cast<uint16_t>(msb & 0x7F) << 7));
 }
 
-std::optional<XTouchOneDecodedEvent> decodeMIDI(const QByteArray& bytes)
+std::optional<XTouchOneDecodedEvent> decodeMIDI(
+    const QByteArray& bytes,
+    XTouchOneProtocolMode mode)
 {
     if (bytes.size() != 3)
     {
@@ -152,15 +232,17 @@ std::optional<XTouchOneDecodedEvent> decodeMIDI(const QByteArray& bytes)
         return std::nullopt;
     }
 
-    // Mackie Control channel 0 messages.
-    if ((status & 0x0F) != 0)
-    {
-        return std::nullopt;
-    }
-
     const uint8_t kind = status & 0xF0;
+    const uint8_t channel = status & 0x0F;
 
-    if (kind == kStatusPitchBend)
+    const bool allowMcu = (mode == XTouchOneProtocolMode::Auto || mode == XTouchOneProtocolMode::Mcu);
+    const bool allowMidi = (mode != XTouchOneProtocolMode::Mcu);
+    const bool preferMidiButtons = (mode == XTouchOneProtocolMode::Midi || mode == XTouchOneProtocolMode::MidiRel);
+    const bool preferCcButtons = (mode == XTouchOneProtocolMode::CChg || mode == XTouchOneProtocolMode::CChgRel);
+    const bool relativeMidiEncoder = (mode == XTouchOneProtocolMode::MidiRel || mode == XTouchOneProtocolMode::CChgRel);
+
+    // 1. MCU 14-bit Pitch Bend fader (channel 0 = Track 1, channel 8 = Master fader in MC mode).
+    if (allowMcu && kind == kStatusPitchBend && (channel == 0 || channel == 8))
     {
         XTouchOneDecodedEvent event;
         event.kind = XTouchOneDecodedEvent::Kind::FaderMove;
@@ -170,10 +252,117 @@ std::optional<XTouchOneDecodedEvent> decodeMIDI(const QByteArray& bytes)
         return event;
     }
 
+    // 2. Behringer native MIDI / CChg mode Control Change messages (fader CC 70, touch CC 110,
+    //    encoder CC 80, jog CC 88, foot switch CC 64, CChg buttons CC 0..34).
+    if (allowMidi && kind == kStatusControlChange)
+    {
+        if (data1 == kCcMidiFootSwitch)
+        {
+            XTouchOneDecodedEvent event;
+            event.kind = XTouchOneDecodedEvent::Kind::FootSwitch;
+            event.controlId = QStringLiteral("foot-switch");
+            event.pressed = (data2 > 0);
+            return event;
+        }
+        if (data1 == kCcMidiFader)
+        {
+            XTouchOneDecodedEvent event;
+            event.kind = XTouchOneDecodedEvent::Kind::FaderMove;
+            event.controlId = QStringLiteral("fader");
+            event.normalizedValue = static_cast<double>(data2) / 127.0;
+            event.raw14Bit = static_cast<uint16_t>(
+                std::lround(event.normalizedValue * static_cast<double>(kFaderMax14Bit)));
+            return event;
+        }
+        if (data1 == kCcMidiFaderTouch)
+        {
+            XTouchOneDecodedEvent event;
+            event.kind = XTouchOneDecodedEvent::Kind::FaderTouch;
+            event.controlId = QStringLiteral("fader.touch");
+            event.pressed = (data2 > 0);
+            return event;
+        }
+        if (data1 == kCcMidiEncoder)
+        {
+            XTouchOneDecodedEvent event;
+            event.kind = XTouchOneDecodedEvent::Kind::EncoderTurn;
+            event.controlId = QStringLiteral("encoder.turn");
+            if (relativeMidiEncoder)
+            {
+                if (data2 == 65)
+                {
+                    event.relativeDelta = 1;
+                }
+                else if (data2 == 1)
+                {
+                    event.relativeDelta = -1;
+                }
+                else
+                {
+                    const int mag = static_cast<int>(data2 & 0x3F);
+                    if (mag == 0)
+                    {
+                        return std::nullopt;
+                    }
+                    event.relativeDelta = (data2 & 0x40) != 0 ? mag : -mag;
+                }
+            }
+            else
+            {
+                event.isAbsoluteEncoder = true;
+                event.normalizedValue = static_cast<double>(data2) / 127.0;
+            }
+            return event;
+        }
+        if (data1 == kCcMidiJog)
+        {
+            int delta = 0;
+            if (data2 == 65)
+            {
+                delta = 1;
+            }
+            else if (data2 == 1)
+            {
+                delta = -1;
+            }
+            else if (data2 > 64)
+            {
+                delta = static_cast<int>(data2 - 64);
+            }
+            else if (data2 > 0)
+            {
+                delta = -static_cast<int>(data2);
+            }
+            else
+            {
+                return std::nullopt;
+            }
+            XTouchOneDecodedEvent event;
+            event.kind = XTouchOneDecodedEvent::Kind::JogTurn;
+            event.controlId = QStringLiteral("jog");
+            event.relativeDelta = delta;
+            return event;
+        }
+        if ((preferCcButtons || (mode == XTouchOneProtocolMode::Auto && data1 != kCcEncoderTurn))
+            && data1 < 35)
+        {
+            if (const auto btn = buttonFromMidiAddress(data1); btn.has_value())
+            {
+                XTouchOneDecodedEvent event;
+                event.kind = XTouchOneDecodedEvent::Kind::Button;
+                event.button = *btn;
+                event.controlId = buttonControlId(*btn);
+                event.pressed = (data2 > 0);
+                return event;
+            }
+        }
+    }
+
+    // 3. Note On / Note Off: fader touch (MCU Note 0x68/0x70, MIDI Note 110) and buttons.
     if (kind == kStatusNoteOn || kind == kStatusNoteOff)
     {
         const bool pressed = (kind == kStatusNoteOn) && (data2 > 0);
-        if (data1 == kNoteFaderTouch)
+        if (allowMcu && channel == 0 && (data1 == kNoteFaderTouch || data1 == kNoteMasterFaderTouch))
         {
             XTouchOneDecodedEvent event;
             event.kind = XTouchOneDecodedEvent::Kind::FaderTouch;
@@ -181,19 +370,57 @@ std::optional<XTouchOneDecodedEvent> decodeMIDI(const QByteArray& bytes)
             event.pressed = pressed;
             return event;
         }
-        if (const auto btn = buttonFromNote(data1); btn.has_value())
+        if (allowMidi && data1 == kNoteMidiFaderTouch)
         {
             XTouchOneDecodedEvent event;
-            event.kind = XTouchOneDecodedEvent::Kind::Button;
-            event.button = *btn;
-            event.controlId = buttonControlId(*btn);
+            event.kind = XTouchOneDecodedEvent::Kind::FaderTouch;
+            event.controlId = QStringLiteral("fader.touch");
             event.pressed = pressed;
             return event;
+        }
+        if (preferMidiButtons)
+        {
+            if (const auto btn = buttonFromMidiAddress(data1); btn.has_value())
+            {
+                XTouchOneDecodedEvent event;
+                event.kind = XTouchOneDecodedEvent::Kind::Button;
+                event.button = *btn;
+                event.controlId = buttonControlId(*btn);
+                event.pressed = pressed;
+                return event;
+            }
+            return std::nullopt;
+        }
+        if (allowMcu && channel == 0)
+        {
+            if (const auto btn = buttonFromNote(data1); btn.has_value())
+            {
+                XTouchOneDecodedEvent event;
+                event.kind = XTouchOneDecodedEvent::Kind::Button;
+                event.button = *btn;
+                event.controlId = buttonControlId(*btn);
+                event.pressed = pressed;
+                return event;
+            }
+        }
+        if (allowMidi)
+        {
+            if (const auto btn = buttonFromMidiAddress(data1); btn.has_value())
+            {
+                XTouchOneDecodedEvent event;
+                event.kind = XTouchOneDecodedEvent::Kind::Button;
+                event.button = *btn;
+                event.controlId = buttonControlId(*btn);
+                event.pressed = pressed;
+                return event;
+            }
         }
         return std::nullopt;
     }
 
-    if (kind == kStatusControlChange && (data1 == kCcEncoderTurn || data1 == kCcJogWheel))
+    // 4. MCU relative encoder (CC 16) and jog wheel (CC 60) on channel 0.
+    if (allowMcu && channel == 0 && kind == kStatusControlChange
+        && (data1 == kCcEncoderTurn || data1 == kCcJogWheel))
     {
         const int magnitude = static_cast<int>(data2 & 0x3F);
         if (magnitude == 0)
@@ -228,6 +455,19 @@ QByteArray encodeLed(XTouchOneButton button, XTouchOneLedState state)
     return make3ByteMessage(kStatusNoteOn, info->note, static_cast<uint8_t>(state));
 }
 
+QByteArray encodeLedMidi(XTouchOneButton button, XTouchOneLedState state, bool ccMode)
+{
+    const auto addr = midiAddressForButton(button);
+    if (!addr.has_value())
+    {
+        return {};
+    }
+    const uint8_t vel = (state == XTouchOneLedState::On)
+        ? uint8_t{127}
+        : (state == XTouchOneLedState::Flash ? uint8_t{64} : uint8_t{0});
+    return make3ByteMessage(ccMode ? kStatusControlChange : kStatusNoteOn, *addr, vel);
+}
+
 QByteArray encodeEncoderRing(uint8_t position, XTouchOneRingMode mode, bool centerLed)
 {
     const uint8_t clampedPos = std::min<uint8_t>(position, kMaxEncoderRingPos);
@@ -235,6 +475,14 @@ QByteArray encodeEncoderRing(uint8_t position, XTouchOneRingMode mode, bool cent
     const auto centerBit = static_cast<uint8_t>(centerLed ? 0x40 : 0x00);
     const auto value = static_cast<uint8_t>(centerBit | modeBits | clampedPos);
     return make3ByteMessage(kStatusControlChange, kCcEncoderRing, value);
+}
+
+QByteArray encodeEncoderRingMidi(uint8_t position)
+{
+    const uint8_t clampedPos = std::min<uint8_t>(position, kMaxEncoderRingPos);
+    const auto val7 = static_cast<uint8_t>(std::lround(
+        static_cast<double>(clampedPos) * 127.0 / static_cast<double>(kMaxEncoderRingPos)));
+    return make3ByteMessage(kStatusControlChange, kCcMidiEncoder, val7);
 }
 
 QByteArray encodeSevenSegDigit(int digitIndex, char ch, bool dot)
@@ -356,6 +604,16 @@ QByteArray encodeMeter(uint8_t level0to8, bool clip)
     return out;
 }
 
+QByteArray encodeMeterMidi(uint8_t level0to8, bool clip)
+{
+    const uint8_t val7 = clip
+        ? uint8_t{127}
+        : static_cast<uint8_t>(std::lround(
+              static_cast<double>(std::min<uint8_t>(level0to8, kMaxMeterLevel)) * 127.0
+              / static_cast<double>(kMaxMeterLevel)));
+    return make3ByteMessage(kStatusControlChange, kCcMidiMeter, val7);
+}
+
 QByteArray encodeMotorFaderRaw(uint16_t raw14Bit)
 {
     const uint16_t clamped = std::min<uint16_t>(raw14Bit, kFaderMax14Bit);
@@ -374,6 +632,17 @@ QByteArray encodeMotorFader(double normalized01)
     const auto raw = static_cast<uint16_t>(
         std::lround(clamped * static_cast<double>(kFaderMax14Bit)));
     return encodeMotorFaderRaw(raw);
+}
+
+QByteArray encodeMotorFaderMidi(double normalized01)
+{
+    if (!std::isfinite(normalized01))
+    {
+        return {};
+    }
+    const double clamped = std::clamp(normalized01, 0.0, 1.0);
+    const auto val7 = static_cast<uint8_t>(std::lround(clamped * 127.0));
+    return make3ByteMessage(kStatusControlChange, kCcMidiFader, val7);
 }
 
 QByteArray encodeEncoderDelta(int delta)
@@ -413,7 +682,7 @@ QByteArray encodeButtonInput(XTouchOneButton button, bool pressed)
     return make3ByteMessage(kStatusNoteOn, info->note, pressed ? 0x7F : 0x00);
 }
 
-bool isMotorMessage(const QByteArray& bytes) noexcept
+bool isMotorMessage(const QByteArray& bytes, XTouchOneProtocolMode mode) noexcept
 {
     if (bytes.size() != 3)
     {
@@ -422,7 +691,22 @@ bool isMotorMessage(const QByteArray& bytes) noexcept
     const auto status = static_cast<uint8_t>(bytes[0]);
     const auto data1 = static_cast<uint8_t>(bytes[1]);
     const auto data2 = static_cast<uint8_t>(bytes[2]);
-    return status == kStatusPitchBend && data1 < 0x80 && data2 < 0x80;
+    if (data1 >= 0x80 || data2 >= 0x80)
+    {
+        return false;
+    }
+    const uint8_t kind = status & 0xF0;
+    if (kind == kStatusPitchBend)
+    {
+        return true;
+    }
+    if (mode != XTouchOneProtocolMode::Mcu
+        && kind == kStatusControlChange
+        && data1 == kCcMidiFader)
+    {
+        return true;
+    }
+    return false;
 }
 
 astro::midi::DeviceMatchRule matchRule()

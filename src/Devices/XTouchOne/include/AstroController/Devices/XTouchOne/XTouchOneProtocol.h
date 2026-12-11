@@ -20,12 +20,34 @@ inline constexpr uint8_t kStatusControlChange = 0xB0;
 inline constexpr uint8_t kStatusChannelPressure = 0xD0;
 inline constexpr uint8_t kStatusPitchBend = 0xE0;
 
-inline constexpr uint8_t kCcEncoderTurn = 0x10;      // CC 16: V-Pot 1 relative turn
-inline constexpr uint8_t kCcEncoderRing = 0x30;      // CC 48: V-Pot 1 11-segment LED ring
-inline constexpr uint8_t kCcJogWheel = 0x3C;         // CC 60: Jog wheel relative turn
+inline constexpr uint8_t kCcEncoderTurn = 0x10;      // CC 16: V-Pot 1 relative turn (MCU)
+inline constexpr uint8_t kCcEncoderRing = 0x30;      // CC 48: V-Pot 1 11-segment LED ring (MCU)
+inline constexpr uint8_t kCcJogWheel = 0x3C;         // CC 60: Jog wheel relative turn (MCU)
 inline constexpr uint8_t kCcSevenSegFirst = 0x40;    // CC 64: rightmost timecode digit (index 11)
 inline constexpr uint8_t kCcSevenSegLast = 0x4B;     // CC 75: leftmost assignment digit (index 0)
-inline constexpr uint8_t kNoteFaderTouch = 0x68;     // Note 104: capacitive fader touch
+inline constexpr uint8_t kNoteFaderTouch = 0x68;     // Note 104: capacitive fader touch (MCU ch 1)
+inline constexpr uint8_t kNoteMasterFaderTouch = 0x70; // Note 112: master fader touch (MCU)
+
+// Behringer X-Touch One native MIDI / MidiRel / CChg / CChgRel mode addresses (ch 1).
+inline constexpr uint8_t kCcMidiFootSwitch = 64;     // CC 64: foot switch
+inline constexpr uint8_t kCcMidiFader = 70;          // CC 70 (0x46): 7-bit motorized fader
+inline constexpr uint8_t kCcMidiEncoder = 80;        // CC 80 (0x50): encoder abs/rel + ring LED
+inline constexpr uint8_t kCcMidiJog = 88;            // CC 88 (0x58): jog wheel relative
+inline constexpr uint8_t kCcMidiMeter = 90;          // CC 90 (0x5A): 8-segment LED meter
+inline constexpr uint8_t kNoteMidiFaderTouch = 110;  // Note 110 (0x6E): capacitive fader touch
+inline constexpr uint8_t kCcMidiFaderTouch = 110;    // CC 110 (0x6E): capacitive fader touch (CChg)
+
+enum class XTouchOneProtocolMode
+{
+    Auto,
+    Mcu,
+    Midi,
+    MidiRel,
+    CChg,
+    CChgRel
+};
+
+QString protocolModeToString(XTouchOneProtocolMode mode);
 
 inline constexpr uint8_t kLedOff = 0x00;
 inline constexpr uint8_t kLedFlash = 0x01;
@@ -126,7 +148,8 @@ struct XTouchOneDecodedEvent
         FaderTouch,
         FaderMove,
         EncoderTurn,
-        JogTurn
+        JogTurn,
+        FootSwitch
     };
 
     Kind kind = Kind::Unknown;
@@ -136,6 +159,7 @@ struct XTouchOneDecodedEvent
     double normalizedValue = 0.0;
     uint16_t raw14Bit = 0;
     int relativeDelta = 0;
+    bool isAbsoluteEncoder = false;
 
     bool operator==(const XTouchOneDecodedEvent& other) const = default;
 };
@@ -143,27 +167,33 @@ struct XTouchOneDecodedEvent
 /// Returns the complete static catalog of all 35 X-Touch One MC buttons.
 const std::vector<XTouchOneButtonInfo>& buttonCatalog();
 
-/// Lookup helpers by enum, MC note ID, or canonical control ID ("button.<note>").
+/// Lookup helpers by enum, MC note ID, MIDI/CC address (0..34), or canonical control ID ("button.<note>").
 std::optional<XTouchOneButtonInfo> buttonInfo(XTouchOneButton button);
 std::optional<XTouchOneButton> buttonFromNote(uint8_t note);
+std::optional<XTouchOneButton> buttonFromMidiAddress(uint8_t address);
+std::optional<uint8_t> midiAddressForButton(XTouchOneButton button);
 std::optional<XTouchOneButton> buttonFromId(const QString& id);
 
 /// Canonical element identifier for a button (e.g. "button.94" for Play).
 QString buttonControlId(XTouchOneButton button);
 
-/// Decodes one complete 3-byte MIDI 1.0 message received from an X-Touch One in MC mode.
-std::optional<XTouchOneDecodedEvent> decodeMIDI(const QByteArray& bytes);
+/// Decodes one complete 3-byte MIDI 1.0 message received from an X-Touch One (MCU or native MIDI/CChg mode).
+std::optional<XTouchOneDecodedEvent> decodeMIDI(
+    const QByteArray& bytes,
+    XTouchOneProtocolMode mode = XTouchOneProtocolMode::Auto);
 
-/// Encodes a button LED feedback message on channel 0 (0x90, note, vel).
+/// Encodes a button LED feedback message on channel 0 (MCU Note On, or native MIDI/CChg mode).
 QByteArray encodeLed(XTouchOneButton button, bool on);
 QByteArray encodeLed(XTouchOneButton button, XTouchOneLedState state);
+QByteArray encodeLedMidi(XTouchOneButton button, XTouchOneLedState state, bool ccMode = false);
 
-/// Encodes the 11-segment V-Pot LED ring message (CC 48 / 0x30).
+/// Encodes the 11-segment V-Pot LED ring message (CC 48 / 0x30 MCU, or CC 80 MIDI/CChg).
 /// Position is clamped to 0..11 (0 = off, 1..11 = LED segments).
 QByteArray encodeEncoderRing(
     uint8_t position,
     XTouchOneRingMode mode = XTouchOneRingMode::SingleDot,
     bool centerLed = false);
+QByteArray encodeEncoderRingMidi(uint8_t position);
 
 /// Encodes one 7-segment digit (digitIndex 0 = leftmost CC 75 .. 11 = rightmost CC 64).
 QByteArray encodeSevenSegDigit(int digitIndex, char ch, bool dot = false);
@@ -183,13 +213,17 @@ std::vector<QByteArray> encodeScribbleStrip(
     const QString& bottomLine,
     uint8_t colorIndex = static_cast<uint8_t>(XTouchOneLcdColor::White));
 
-/// Encodes the 8-segment LED meter via Channel Pressure (0xD0, value).
+/// Encodes the 8-segment LED meter via Channel Pressure (0xD0 MCU) or CC 90 (MIDI/CChg).
 /// level is clamped to 0..8 and mapped monotonically to MCU meter range 0..12.
 QByteArray encodeMeter(uint8_t level0to8, bool clip = false);
+QByteArray encodeMeterMidi(uint8_t level0to8, bool clip = false);
 
 /// Encodes a 14-bit Pitch Bend motor fader target message on channel 0 (0xE0, lsb, msb).
 /// Non-finite inputs return an empty QByteArray; finite values are clamped to [0.0, 1.0].
 QByteArray encodeMotorFader(double normalized01);
+
+/// Encodes a 7-bit native MIDI-mode motor fader target message (CC 70 / 0xB0 0x46 0..127).
+QByteArray encodeMotorFaderMidi(double normalized01);
 
 /// Encodes a raw 14-bit motor fader target (0..16383) on channel 0.
 QByteArray encodeMotorFaderRaw(uint16_t raw14Bit);
@@ -205,8 +239,11 @@ QByteArray encodeJogDelta(int delta);
 QByteArray encodeFaderTouch(bool touched);
 QByteArray encodeButtonInput(XTouchOneButton button, bool pressed);
 
-/// Returns true iff bytes is a Pitch Bend message on channel 0 (motor fader command).
-bool isMotorMessage(const QByteArray& bytes) noexcept;
+/// Returns true iff bytes is a motor fader command for the given protocol mode
+/// (Pitch Bend in MCU mode; Pitch Bend or CC 70 in native MIDI/CChg modes).
+bool isMotorMessage(
+    const QByteArray& bytes,
+    XTouchOneProtocolMode mode = XTouchOneProtocolMode::Mcu) noexcept;
 
 /// Structured MIDI endpoint matching rule for Behringer X-Touch One hardware.
 astro::midi::DeviceMatchRule matchRule();

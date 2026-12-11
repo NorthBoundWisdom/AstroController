@@ -257,6 +257,69 @@ std::optional<DecodedInput> XTouchCompactSimulator::ingestMIDI(const QByteArray&
     return decoded;
 }
 
+std::optional<DecodedInput> XTouchCompactSimulator::ingestHardwareMIDI(const QByteArray& midiBytes)
+{
+    auto applyMcObservation = [this](const DecodedInput& mc) {
+        if (mc.kind == ControlKind::Fader && mc.index >= 1 && mc.index <= kFaderCount)
+        {
+            state_.faderValues[static_cast<std::size_t>(mc.index - 1)] = mc.value;
+        }
+        else if (mc.kind == ControlKind::FaderTouch && mc.index >= 1 && mc.index <= kFaderCount)
+        {
+            const bool touched = mc.isPressed.value_or(mc.value > 0U);
+            state_.faderTouched[static_cast<std::size_t>(mc.index - 1)] = touched;
+            motorGate_.setTouchState(mc.index, touched, Layer::Unknown);
+        }
+        syncStateFromGate();
+    };
+
+    // Once MC-mode Pitch Bend has been observed, prefer MC observation decoding first so
+    // MC fader touches (Note 0x68..0x70) do not collide with Standard Layer B buttons (Note 71..109).
+    if (mcObserved_)
+    {
+        if (const auto mc = decodeMCObservationMIDI(midiBytes); mc.has_value())
+        {
+            applyMcObservation(*mc);
+            return mc;
+        }
+    }
+
+    if (auto standard = ingestMIDI(midiBytes); standard.has_value())
+    {
+        mcObserved_ = false;
+        return standard;
+    }
+
+    // If hardware global TX channel differs from transmitChannel_, accept Standard Mode on that channel.
+    if (midiBytes.size() == 3)
+    {
+        const auto status = static_cast<uint8_t>(midiBytes[0]);
+        const auto statusType = static_cast<uint8_t>(status & 0xF0U);
+        const auto ch = static_cast<uint8_t>(status & 0x0FU);
+        if ((statusType == 0xB0U || statusType == 0x90U || statusType == 0x80U)
+            && ch != transmitChannel_)
+        {
+            if (auto decodedOther = decodeMIDI(midiBytes, ch); decodedOther.has_value())
+            {
+                transmitChannel_ = ch;
+                mcObserved_ = false;
+                return ingestMIDI(midiBytes);
+            }
+        }
+    }
+
+    // Fallback for read-only observation when a physical unit is booted in MC mode (Pitch Bend / Touch).
+    const auto mc = decodeMCObservationMIDI(midiBytes);
+    if (!mc.has_value())
+    {
+        return std::nullopt;
+    }
+
+    mcObserved_ = true;
+    applyMcObservation(*mc);
+    return mc;
+}
+
 MotorGateDecision XTouchCompactSimulator::requestMotorFader(
     int faderIndex,
     uint8_t targetValue,
@@ -495,6 +558,7 @@ void XTouchCompactSimulator::reset()
 {
     state_ = XTouchCompactState{};
     physicalLayer_ = Layer::LayerA;
+    mcObserved_ = false;
     ignoredMotorCommands_ = 0;
     firmwareFaderCycles_ = 0;
     motorGate_.reset(false);
