@@ -97,6 +97,7 @@ struct DecodedInput
     uint8_t value = 0;
     bool isNote = false;
     std::optional<bool> isPressed;
+    bool isPulse = false;
 
     bool isContinuous() const noexcept;
     QString controlId() const;
@@ -156,6 +157,12 @@ struct BCLPreset
     bool operator==(const BCLPreset& other) const = default;
 };
 
+enum class ButtonPressMode
+{
+    Momentary,
+    Pulse,
+};
+
 struct BCR2000HardwareMapEntry
 {
     Section section = Section::Button;
@@ -165,6 +172,7 @@ struct BCR2000HardwareMapEntry
     uint8_t channel = 0; // 0..15
     uint8_t number = 0;  // 0..127
     std::optional<LedRingMode> ringMode;
+    ButtonPressMode pressMode = ButtonPressMode::Momentary;
 
     bool operator==(const BCR2000HardwareMapEntry& other) const = default;
 };

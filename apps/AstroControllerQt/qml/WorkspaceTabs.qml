@@ -18,8 +18,11 @@ Rectangle {
     readonly property int tabIndex: Math.max(0, tabKeys.indexOf(appController.activeTab))
     readonly property bool canSendOutput: appController.mode === "mock" || !appController.listenOnly
 
-    // Reactive continuous control rows for the "数值" (Values) tab
+    // Reactive continuous control rows for the "数值" (Values) tab (only evaluated when visible)
     readonly property var valueRows: {
+        if (root.tabIndex !== 0) {
+            return []
+        }
         var dev = appController.activeDeviceId
         var rows = []
         if (dev === "faderport") {
@@ -103,14 +106,21 @@ Rectangle {
         return rows
     }
 
-    // Active device button list for the "按键灯" (Lights) tab
+    // Active device button list for the "按键灯" (Lights) tab (only evaluated when visible)
     readonly property var activeButtons: {
+        if (root.tabIndex !== 1) {
+            return []
+        }
         var dev = appController.activeDeviceId
         if (dev === "faderport") return (appController.faderPortState && appController.faderPortState.buttons) ? appController.faderPortState.buttons : []
         if (dev === "xtouch-one") return (appController.xTouchOneState && appController.xTouchOneState.buttons) ? appController.xTouchOneState.buttons : []
         if (dev === "xtouch-compact") return (appController.xTouchCompactState && appController.xTouchCompactState.buttons) ? appController.xTouchCompactState.buttons : []
         return (appController.bcr2000State && appController.bcr2000State.buttons) ? appController.bcr2000State.buttons : []
     }
+
+    // Cached tab-scoped snapshots so hidden tabs never trigger C++ QVariantList copies
+    readonly property var activeMidiLog: (root.tabIndex === 2 && appController.midiLog) ? appController.midiLog : []
+    readonly property var activeParameterList: (root.tabIndex === 3 && appController.parameterList) ? appController.parameterList : []
 
     function agentStateColor(stateStr) {
         var s = String(stateStr || "").toLowerCase()
@@ -189,12 +199,15 @@ Rectangle {
                         spacing: 8
 
                         Repeater {
-                            model: root.valueRows
+                            model: root.tabIndex === 0 ? root.valueRows.length : 0
 
                             delegate: Rectangle {
                                 id: valRow
-                                required property var modelData
-                                readonly property bool isSelected: appController.selectedControlId === modelData.id
+                                required property int index
+                                readonly property var rowData: (index >= 0 && index < root.valueRows.length && root.valueRows[index])
+                                    ? root.valueRows[index]
+                                    : ({ id: "", badge: "", name: "", kind: "", index: index, value01: 0, display: "" })
+                                readonly property bool isSelected: appController.selectedControlId === rowData.id
 
                                 Layout.fillWidth: true
                                 implicitHeight: 46
@@ -207,9 +220,9 @@ Rectangle {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: appController.selectControl(
-                                        valRow.modelData.id,
-                                        valRow.modelData.name,
-                                        valRow.modelData.value01,
+                                        valRow.rowData.id,
+                                        valRow.rowData.name,
+                                        valRow.rowData.value01,
                                         ""
                                     )
                                 }
@@ -233,7 +246,7 @@ Rectangle {
                                         Text {
                                             id: rowBadgeTxt
                                             anchors.centerIn: parent
-                                            text: valRow.modelData.badge
+                                            text: valRow.rowData.badge
                                             color: "#3FD5B8"
                                             font.family: Theme.monoFont.family
                                             font.pixelSize: 12
@@ -246,7 +259,7 @@ Rectangle {
                                         Layout.preferredWidth: 145
                                         Layout.minimumWidth: 96
                                         Layout.alignment: Qt.AlignVCenter
-                                        text: valRow.modelData.name
+                                        text: valRow.rowData.name
                                         color: Theme.textColor
                                         font.pixelSize: 14
                                         font.weight: Font.Medium
@@ -263,7 +276,7 @@ Rectangle {
                                         color: "#2B2927"
 
                                         Rectangle {
-                                            width: parent.width * Math.max(0.0, Math.min(1.0, Number(valRow.modelData.value01 || 0)))
+                                            width: parent.width * Math.max(0.0, Math.min(1.0, Number(valRow.rowData.value01 || 0)))
                                             height: parent.height
                                             radius: 4
                                             color: "#3FD5B8"
@@ -275,7 +288,7 @@ Rectangle {
                                         Layout.preferredWidth: 104
                                         Layout.alignment: Qt.AlignVCenter
                                         horizontalAlignment: Text.AlignRight
-                                        text: valRow.modelData.display
+                                        text: valRow.rowData.display
                                         color: Theme.textColor
                                         font.family: Theme.monoFont.family
                                         font.pixelSize: 13
@@ -291,12 +304,12 @@ Rectangle {
                                         leftPadding: 10
                                         rightPadding: 10
                                         font.pixelSize: 12
-                                        enabled: appController.mode === "mock" && (valRow.modelData.kind === "fader" || valRow.modelData.kind === "encoder")
+                                        enabled: appController.mode === "mock" && (valRow.rowData.kind === "fader" || valRow.rowData.kind === "encoder")
                                         onClicked: {
-                                            if (valRow.modelData.kind === "fader") {
-                                                appController.setFader(valRow.modelData.index, 0.0)
-                                            } else if (valRow.modelData.kind === "encoder") {
-                                                appController.zeroEncoder(valRow.modelData.index)
+                                            if (valRow.rowData.kind === "fader") {
+                                                appController.setFader(valRow.rowData.index, 0.0)
+                                            } else if (valRow.rowData.kind === "encoder") {
+                                                appController.zeroEncoder(valRow.rowData.index)
                                             }
                                         }
                                     }
@@ -417,14 +430,17 @@ Rectangle {
                         columnSpacing: 8
 
                         Repeater {
-                            model: root.activeButtons
+                            model: root.tabIndex === 1 ? root.activeButtons.length : 0
 
                             delegate: Rectangle {
                                 id: ledCard
-                                required property var modelData
-                                readonly property bool isLit: Boolean(modelData.ledOn)
-                                readonly property string ledHex: (modelData.rgbHex && String(modelData.rgbHex).length >= 4)
-                                    ? String(modelData.rgbHex)
+                                required property int index
+                                readonly property var btnData: (index >= 0 && index < root.activeButtons.length && root.activeButtons[index])
+                                    ? root.activeButtons[index]
+                                    : ({ id: "", label: "", ledOn: false, rgbHex: "" })
+                                readonly property bool isLit: Boolean(btnData.ledOn)
+                                readonly property string ledHex: (btnData.rgbHex && String(btnData.rgbHex).length >= 4)
+                                    ? String(btnData.rgbHex)
                                     : "#3FD5B8"
 
                                 Layout.fillWidth: true
@@ -453,7 +469,7 @@ Rectangle {
 
                                     Text {
                                         Layout.fillWidth: true
-                                        text: String(ledCard.modelData.label || ledCard.modelData.id)
+                                        text: String(ledCard.btnData.label || ledCard.btnData.id)
                                         color: ledCard.isLit ? Theme.textColor : "#C1C0BC"
                                         font.pixelSize: 13
                                         font.weight: ledCard.isLit ? Font.Bold : Font.Medium
@@ -468,13 +484,13 @@ Rectangle {
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         appController.selectControl(
-                                            String(ledCard.modelData.id),
-                                            String(ledCard.modelData.label || ledCard.modelData.id),
+                                            String(ledCard.btnData.id),
+                                            String(ledCard.btnData.label || ledCard.btnData.id),
                                             ledCard.isLit ? 1.0 : 0.0,
                                             ""
                                         )
                                         if (root.canSendOutput) {
-                                            appController.toggleButtonLed(String(ledCard.modelData.id))
+                                            appController.toggleButtonLed(String(ledCard.btnData.id))
                                         }
                                     }
                                 }
@@ -496,7 +512,7 @@ Rectangle {
 
                     Text {
                         Layout.fillWidth: true
-                        text: "实时 MIDI 监视 · 共 " + appController.midiLog.length + " 条记录"
+                        text: "实时 MIDI 监视 · 共 " + root.activeMidiLog.length + " 条记录"
                         color: Theme.placeholderTextColor
                         font.pixelSize: 13
                     }
@@ -525,73 +541,74 @@ Rectangle {
                         id: midiScroll
                         anchors.fill: parent
                         anchors.margins: 6
-                        contentWidth: availableWidth
 
-                        ColumnLayout {
-                            width: midiScroll.availableWidth
+                        ListView {
+                            id: midiListView
+                            clip: true
                             spacing: 4
+                            boundsBehavior: Flickable.StopAtBounds
+                            model: root.activeMidiLog.length
 
-                            Repeater {
-                                model: appController.midiLog
+                            delegate: Rectangle {
+                                id: logRow
+                                required property int index
+                                readonly property var entry: (index >= 0 && index < root.activeMidiLog.length)
+                                    ? root.activeMidiLog[index]
+                                    : ({ direction: "", hex: "--", summary: "", time: "" })
+                                readonly property bool isIn: String(entry.direction || "").toLowerCase() === "in"
 
-                                delegate: Rectangle {
-                                    id: logRow
-                                    required property var modelData
-                                    readonly property bool isIn: String(modelData.direction || "").toLowerCase() === "in"
+                                width: midiListView.width
+                                height: 30
+                                radius: 5
+                                color: "#1D1B19"
 
-                                    Layout.fillWidth: true
-                                    implicitHeight: 30
-                                    radius: 5
-                                    color: "#1D1B19"
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 8
+                                    anchors.rightMargin: 8
+                                    spacing: 10
 
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 8
-                                        anchors.rightMargin: 8
-                                        spacing: 10
-
-                                        Rectangle {
-                                            implicitWidth: 38
-                                            implicitHeight: 20
-                                            radius: 4
-                                            color: logRow.isIn
-                                                ? Qt.rgba(63 / 255, 213 / 255, 184 / 255, 0.18)
-                                                : Qt.rgba(245 / 255, 158 / 255, 11 / 255, 0.18)
-
-                                            Text {
-                                                anchors.centerIn: parent
-                                                text: logRow.isIn ? "IN" : "OUT"
-                                                color: logRow.isIn ? "#3FD5B8" : "#F59E0B"
-                                                font.family: Theme.monoFont.family
-                                                font.pixelSize: 11
-                                                font.weight: Font.Bold
-                                            }
-                                        }
+                                    Rectangle {
+                                        implicitWidth: 38
+                                        implicitHeight: 20
+                                        radius: 4
+                                        color: logRow.isIn
+                                            ? Qt.rgba(63 / 255, 213 / 255, 184 / 255, 0.18)
+                                            : Qt.rgba(245 / 255, 158 / 255, 11 / 255, 0.18)
 
                                         Text {
-                                            Layout.preferredWidth: 100
-                                            text: String(logRow.modelData.hex || "--")
-                                            color: "#93C5FD"
+                                            anchors.centerIn: parent
+                                            text: logRow.isIn ? "IN" : "OUT"
+                                            color: logRow.isIn ? "#3FD5B8" : "#F59E0B"
                                             font.family: Theme.monoFont.family
-                                            font.pixelSize: 13
-                                            elide: Text.ElideRight
+                                            font.pixelSize: 11
+                                            font.weight: Font.Bold
                                         }
+                                    }
 
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: String(logRow.modelData.summary || "")
-                                            color: Theme.textColor
-                                            font.family: Theme.monoFont.family
-                                            font.pixelSize: 13
-                                            elide: Text.ElideRight
-                                        }
+                                    Text {
+                                        Layout.preferredWidth: 100
+                                        text: String(logRow.entry.hex || "--")
+                                        color: "#93C5FD"
+                                        font.family: Theme.monoFont.family
+                                        font.pixelSize: 13
+                                        elide: Text.ElideRight
+                                    }
 
-                                        Text {
-                                            text: String(logRow.modelData.time || "")
-                                            color: Theme.placeholderTextColor
-                                            font.family: Theme.monoFont.family
-                                            font.pixelSize: 12
-                                        }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: String(logRow.entry.summary || "")
+                                        color: Theme.textColor
+                                        font.family: Theme.monoFont.family
+                                        font.pixelSize: 13
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Text {
+                                        text: String(logRow.entry.time || "")
+                                        color: Theme.placeholderTextColor
+                                        font.family: Theme.monoFont.family
+                                        font.pixelSize: 12
                                     }
                                 }
                             }
@@ -600,7 +617,7 @@ Rectangle {
 
                     Text {
                         anchors.centerIn: parent
-                        visible: appController.midiLog.length === 0
+                        visible: root.activeMidiLog.length === 0
                         text: "暂无 MIDI 报文。操作面板推子、旋钮或按键即可查看实时报文。"
                         color: Theme.placeholderTextColor
                         font.pixelSize: 13
@@ -616,7 +633,7 @@ Rectangle {
 
                 Text {
                     Layout.fillWidth: true
-                    text: "控制面参数表 (" + appController.parameterList.length + " 项) · 拖动滑块可直接驱动模拟控件"
+                    text: "控制面参数表 (" + root.activeParameterList.length + " 项) · 拖动滑块可直接驱动模拟控件"
                     color: Theme.placeholderTextColor
                     font.pixelSize: 13
                 }
@@ -625,71 +642,72 @@ Rectangle {
                     id: paramsScroll
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    contentWidth: availableWidth
 
-                    ColumnLayout {
-                        width: paramsScroll.availableWidth
+                    ListView {
+                        id: paramsListView
+                        clip: true
                         spacing: 8
+                        boundsBehavior: Flickable.StopAtBounds
+                        model: root.activeParameterList.length
 
-                        Repeater {
-                            model: appController.parameterList
+                        delegate: Rectangle {
+                            id: paramRow
+                            required property int index
+                            readonly property var paramData: (index >= 0 && index < root.activeParameterList.length)
+                                ? root.activeParameterList[index]
+                                : ({ id: "", label: "", value: 0, writable: false })
 
-                            delegate: Rectangle {
-                                id: paramRow
-                                required property var modelData
+                            width: paramsListView.width
+                            height: 46
+                            radius: 8
+                            color: "#191715"
+                            border.color: "#2C2A28"
+                            border.width: 1
 
-                                Layout.fillWidth: true
-                                implicitHeight: 46
-                                radius: 8
-                                color: "#191715"
-                                border.color: "#2C2A28"
-                                border.width: 1
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 12
+                                spacing: 12
 
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 12
-                                    anchors.rightMargin: 12
-                                    spacing: 12
+                                Text {
+                                    Layout.preferredWidth: 160
+                                    Layout.alignment: Qt.AlignVCenter
+                                    text: String(paramRow.paramData.label || paramRow.paramData.id)
+                                    color: Theme.textColor
+                                    font.pixelSize: 14
+                                    font.weight: Font.Medium
+                                    elide: Text.ElideRight
+                                }
 
-                                    Text {
-                                        Layout.preferredWidth: 160
-                                        Layout.alignment: Qt.AlignVCenter
-                                        text: String(paramRow.modelData.label || paramRow.modelData.id)
-                                        color: Theme.textColor
-                                        font.pixelSize: 14
-                                        font.weight: Font.Medium
-                                        elide: Text.ElideRight
+                                CustomSlider {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 100
+                                    showTitle: false
+                                    showValueLabel: false
+                                    showStepButton: false
+                                    from: 0.0
+                                    to: 1.0
+                                    stepSize: 0.01
+                                    enabled: Boolean(paramRow.paramData.writable)
+                                    value: Number(paramRow.paramData.value || 0)
+                                    onValueEdited: function (val) {
+                                        appController.setParameterValue(String(paramRow.paramData.id), val)
                                     }
-
-                                    CustomSlider {
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 100
-                                        showTitle: false
-                                        showValueLabel: false
-                                        showStepButton: false
-                                        from: 0.0
-                                        to: 1.0
-                                        stepSize: 0.01
-                                        enabled: Boolean(paramRow.modelData.writable)
-                                        value: Number(paramRow.modelData.value || 0)
-                                        onValueEdited: function (val) {
-                                            appController.setParameterValue(String(paramRow.modelData.id), val)
-                                        }
-                                        onValueCommitted: function (val) {
-                                            appController.setParameterValue(String(paramRow.modelData.id), val)
-                                        }
+                                    onValueCommitted: function (val) {
+                                        appController.setParameterValue(String(paramRow.paramData.id), val)
                                     }
+                                }
 
-                                    Text {
-                                        Layout.preferredWidth: 56
-                                        Layout.alignment: Qt.AlignVCenter
-                                        horizontalAlignment: Text.AlignRight
-                                        text: Math.round(Number(paramRow.modelData.value || 0) * 100) + "%"
-                                        color: "#3FD5B8"
-                                        font.family: Theme.monoFont.family
-                                        font.pixelSize: 14
-                                        font.weight: Font.Bold
-                                    }
+                                Text {
+                                    Layout.preferredWidth: 56
+                                    Layout.alignment: Qt.AlignVCenter
+                                    horizontalAlignment: Text.AlignRight
+                                    text: Math.round(Number(paramRow.paramData.value || 0) * 100) + "%"
+                                    color: "#3FD5B8"
+                                    font.family: Theme.monoFont.family
+                                    font.pixelSize: 14
+                                    font.weight: Font.Bold
                                 }
                             }
                         }
