@@ -278,6 +278,52 @@ std::optional<DecodedInput> BCR2000Simulator::ingestMIDI(
     return decoded;
 }
 
+bool BCR2000Simulator::clearPulsePress(Section section, int groupOrRow, int index) noexcept
+{
+    if (section == Section::Button)
+    {
+        if (groupOrRow < 1 || groupOrRow > kTopButtonRowCount || index < 1 || index > kTopButtonPerRowCount)
+        {
+            return false;
+        }
+        const int btnIdx = (groupOrRow - 1) * kTopButtonPerRowCount + (index - 1);
+        if (!state_.buttonStates[static_cast<std::size_t>(btnIdx)])
+        {
+            return false;
+        }
+        state_.buttonStates[static_cast<std::size_t>(btnIdx)] = false;
+        return true;
+    }
+    if (section == Section::UserButton)
+    {
+        if (index < 1 || index > kFunctionButtonCount)
+        {
+            return false;
+        }
+        const int btnIdx = kTopButtonCount + (index - 1);
+        if (!state_.buttonStates[static_cast<std::size_t>(btnIdx)])
+        {
+            return false;
+        }
+        state_.buttonStates[static_cast<std::size_t>(btnIdx)] = false;
+        return true;
+    }
+    if (section == Section::PushEncoderButton)
+    {
+        if (index < 1 || index > kTopEncoderPerGroupCount)
+        {
+            return false;
+        }
+        if (!state_.topPushStates[static_cast<std::size_t>(index - 1)])
+        {
+            return false;
+        }
+        state_.topPushStates[static_cast<std::size_t>(index - 1)] = false;
+        return true;
+    }
+    return false;
+}
+
 BCR2000FeedbackController::EnqueueResult BCR2000Simulator::enqueueEncoderFeedback(
     int logicalEncoderIndex,
     uint8_t value,

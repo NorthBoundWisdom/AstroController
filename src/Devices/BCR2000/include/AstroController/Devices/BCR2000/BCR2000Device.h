@@ -76,6 +76,9 @@ public:
     /// Ingests an incoming TX MIDI message, suppressing echoes recorded after accepted sends.
     std::optional<DecodedInput> ingestMIDI(const QByteArray& midiBytes, qint64 receivedAtMs = 0);
 
+    /// Releases the transient visual press state for a pulse/increment button after its flash window.
+    bool clearPulsePress(Section section, int groupOrRow, int index) noexcept;
+
     // Safe feedback enqueueing and flushing.
     BCR2000FeedbackController::EnqueueResult enqueueEncoderFeedback(
         int logicalEncoderIndex,

@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace astro::ui
 {
@@ -229,7 +230,16 @@ ConsoleAppController::ConsoleAppController(
         (void)agentPlugin_->handle(astro::plugins::PluginInput::start(), 0.0);
     }
 
-    // Wire thread-safe background MIDI receive callback onto the Qt main thread
+    // Coalesce high-rate hardware MIDI UI refreshes to ~60 Hz (leading-edge immediate + 16ms trailing)
+    hardwareUiFlushTimer_.setSingleShot(true);
+    hardwareUiFlushTimer_.setInterval(16);
+    connect(&hardwareUiFlushTimer_, &QTimer::timeout, this, &ConsoleAppController::flushHardwareUiUpdates);
+
+    // Release transient visual press state for BCR2000 pulse/increment buttons (no hardware release event)
+    bcrPulseTimer_.setSingleShot(true);
+    connect(&bcrPulseTimer_, &QTimer::timeout, this, &ConsoleAppController::releaseExpiredBcrPulses);
+
+    // Wire thread-safe background MIDI receive callback onto the Qt main thread (batched, max 1 wakeup in flight)
     if (transport_)
     {
         QPointer<ConsoleAppController> self(this);
@@ -238,15 +248,24 @@ ConsoleAppController::ConsoleAppController(
             {
                 return;
             }
-            QMetaObject::invokeMethod(
-                self.data(),
-                [self, msg]() {
-                    if (self)
-                    {
-                        self->handleHardwareMidiMessage(msg);
-                    }
-                },
-                Qt::QueuedConnection);
+            bool needWake = false;
+            {
+                std::lock_guard<std::mutex> lock(self->hardwareRxMutex_);
+                self->hardwareRxQueue_.push_back(msg);
+                needWake = !self->hardwareRxScheduled_.exchange(true, std::memory_order_acq_rel);
+            }
+            if (needWake)
+            {
+                QMetaObject::invokeMethod(
+                    self.data(),
+                    [self]() {
+                        if (self)
+                        {
+                            self->drainHardwareMidiQueue();
+                        }
+                    },
+                    Qt::QueuedConnection);
+            }
         });
     }
 
@@ -264,10 +283,18 @@ ConsoleAppController::ConsoleAppController(
 
 ConsoleAppController::~ConsoleAppController()
 {
+    hardwareUiFlushTimer_.stop();
+    bcrPulseTimer_.stop();
+    pendingBcrPulses_.clear();
     if (transport_)
     {
         transport_->setReceiveCallback(nullptr);
         transport_->closeAll();
+    }
+    {
+        std::lock_guard<std::mutex> lock(hardwareRxMutex_);
+        hardwareRxQueue_.clear();
+        hardwareRxScheduled_.store(false, std::memory_order_release);
     }
     if (captureActive_)
     {
@@ -521,7 +548,7 @@ QString ConsoleAppController::heldControlsSummary() const
         {
             if (st.buttonStates[static_cast<std::size_t>(i)])
             {
-                held.append(i < 16 ? QStringLiteral("B%1").arg(i + 1) : QStringLiteral("F%1").arg(i - 15));
+                held.append(i < 16 ? QStringLiteral("B%1").arg(i + 1) : QStringLiteral("U%1").arg(i - 15));
             }
         }
     }
@@ -725,6 +752,11 @@ void ConsoleAppController::setActiveTab(const QString& tab)
         return;
     }
     activeTab_ = normalized;
+    if (activeTab_ == QStringLiteral("parameters") && parameterListDirty_)
+    {
+        parameterListDirty_ = false;
+        rebuildParameterList();
+    }
     emit activeTabChanged();
 }
 
@@ -1161,7 +1193,7 @@ void ConsoleAppController::rebuildSelectedControlInfo()
             badge = QStringLiteral("BTN");
             const QString lbl = (*idx < 16)
                 ? QStringLiteral("B%1").arg(*idx + 1)
-                : QStringLiteral("F%1").arg(*idx - 15);
+                : QStringLiteral("U%1").arg(*idx - 15);
             title = QStringLiteral("按键 %1").arg(lbl);
             kind = QStringLiteral("button");
             pressed = st.buttonStates[static_cast<std::size_t>(*idx)];
@@ -1320,7 +1352,7 @@ void ConsoleAppController::pressButton(const QString& buttonId, bool pressed)
         const QByteArray tx = bcr2000_.simulateButtonPress(oneBased, pressed);
         const QString label = (*idx < 16)
             ? QStringLiteral("B%1").arg(oneBased)
-            : QStringLiteral("F%1").arg(*idx - 15);
+            : QStringLiteral("U%1").arg(*idx - 15);
         const QString cid = QStringLiteral("button.%1").arg(*idx);
         updateWorkspaceValue(cid, pressed ? 1.0 : 0.0);
         appendMidiLog(
@@ -1331,7 +1363,7 @@ void ConsoleAppController::pressButton(const QString& buttonId, bool pressed)
             cid,
             label,
             pressed ? 1.0 : 0.0,
-            QStringLiteral("BCR2000 · %1").arg(*idx < 16 ? QStringLiteral("Top Button") : QStringLiteral("Function Button")));
+            QStringLiteral("BCR2000 · %1").arg(*idx < 16 ? QStringLiteral("Top Button") : QStringLiteral("User Button")));
         rebuildBcr2000State();
     }
 }
@@ -2239,10 +2271,23 @@ bool ConsoleAppController::autoConnectHardware()
 
 void ConsoleAppController::disconnectHardware()
 {
+    hardwareUiFlushTimer_.stop();
+    bcrPulseTimer_.stop();
+    pendingBcrPulses_.clear();
     if (transport_)
     {
         transport_->closeAll();
     }
+    {
+        std::lock_guard<std::mutex> lock(hardwareRxMutex_);
+        hardwareRxQueue_.clear();
+        hardwareRxScheduled_.store(false, std::memory_order_release);
+    }
+    dirtyDeviceState_ = false;
+    dirtyActiveDevice_ = false;
+    dirtyParameters_ = false;
+    dirtyMidiLog_ = false;
+    dirtyCapture_ = false;
     selectedInputEndpointId_.clear();
     selectedOutputEndpointId_.clear();
     lastConnectionNote_.clear();
@@ -2259,6 +2304,7 @@ void ConsoleAppController::disconnectHardware()
 
 void ConsoleAppController::clearMidiLog()
 {
+    dirtyMidiLog_ = false;
     if (midiLog_.empty())
     {
         return;
@@ -2417,6 +2463,8 @@ void ConsoleAppController::resetDeviceState()
     }
     else if (activeDeviceId_ == QStringLiteral("bcr2000"))
     {
+        bcrPulseTimer_.stop();
+        pendingBcrPulses_.clear();
         bcr2000_.reset();
         bcr2000_.setPresetName(QStringLiteral("AstroController Default"));
         bcr2000_.setSevenSegText(QStringLiteral("P-01"));
@@ -2927,14 +2975,25 @@ void ConsoleAppController::saveDeviceWorkspaceSnapshot()
     savedValues_.insert(activeDeviceId_, workspace_.currentValues());
 }
 
-void ConsoleAppController::updateWorkspaceValue(const QString& key, double value01)
+void ConsoleAppController::updateWorkspaceValue(const QString& key, double value01, bool rebuildParams)
 {
     if (!std::isfinite(value01))
     {
         return;
     }
     (void)workspace_.setValue(key, value01);
-    rebuildParameterList();
+    if (rebuildParams)
+    {
+        if (activeTab_ == QStringLiteral("parameters"))
+        {
+            parameterListDirty_ = false;
+            rebuildParameterList();
+        }
+        else
+        {
+            parameterListDirty_ = true;
+        }
+    }
 }
 
 void ConsoleAppController::rebuildAllDeviceStates()
@@ -3196,7 +3255,7 @@ void ConsoleAppController::rebuildBcr2000State()
         buttons.append(QVariantMap{
             {QStringLiteral("index"), i},
             {QStringLiteral("id"), QStringLiteral("button.%1").arg(i)},
-            {QStringLiteral("label"), i < 16 ? QStringLiteral("B%1").arg(i + 1) : QStringLiteral("F%1").arg(i - 15)},
+            {QStringLiteral("label"), i < 16 ? QStringLiteral("B%1").arg(i + 1) : QStringLiteral("U%1").arg(i - 15)},
             {QStringLiteral("pressed"), st.buttonStates[idx]},
             {QStringLiteral("ledOn"), ledOn}
         });
@@ -3296,6 +3355,7 @@ void ConsoleAppController::rebuildParameterList()
         });
     }
 
+    parameterListDirty_ = false;
     parameterList_ = std::move(params);
     emit parameterListChanged();
 }
@@ -3351,7 +3411,8 @@ void ConsoleAppController::rebuildAgentSlots()
 void ConsoleAppController::appendMidiLog(
     const QString& direction,
     const QByteArray& bytes,
-    const QString& summary)
+    const QString& summary,
+    bool emitSignals)
 {
     const qint64 ts = nowMs();
     const QString hex = bytes.isEmpty()
@@ -3371,14 +3432,28 @@ void ConsoleAppController::appendMidiLog(
     {
         midiLog_.pop_front();
     }
-    emit midiLogChanged();
+    if (emitSignals)
+    {
+        emit midiLogChanged();
+    }
+    else
+    {
+        dirtyMidiLog_ = true;
+    }
 
     if (captureActive_ && !bytes.isEmpty())
     {
         if (captureWriter_.appendMessage(direction, bytes, ts, summary))
         {
             captureRecordCount_ = static_cast<int>(captureWriter_.recordCount());
-            emit captureChanged();
+            if (emitSignals)
+            {
+                emit captureChanged();
+            }
+            else
+            {
+                dirtyCapture_ = true;
+            }
         }
     }
 }
@@ -3437,7 +3512,195 @@ bool ConsoleAppController::sendHardwareBytesIfAllowed(
     return true;
 }
 
-void ConsoleAppController::handleHardwareMidiMessage(const astro::midi::MIDIMessage& message)
+void ConsoleAppController::drainHardwareMidiQueue()
+{
+    std::vector<astro::midi::MIDIMessage> batch;
+    {
+        std::lock_guard<std::mutex> lock(hardwareRxMutex_);
+        batch.swap(hardwareRxQueue_);
+        hardwareRxScheduled_.store(false, std::memory_order_release);
+    }
+    if (batch.empty())
+    {
+        return;
+    }
+
+    for (const auto& msg : batch)
+    {
+        handleHardwareMidiMessage(msg, /*deferUiFlush=*/true);
+    }
+    scheduleHardwareUiFlush();
+}
+
+void ConsoleAppController::scheduleHardwareUiFlush()
+{
+    if (!dirtyDeviceState_ && !dirtyActiveDevice_ && !dirtyParameters_ && !dirtyMidiLog_ && !dirtyCapture_)
+    {
+        return;
+    }
+
+    const qint64 now = nowMs();
+    if (now - lastHardwareUiFlushMs_ >= 16)
+    {
+        hardwareUiFlushTimer_.stop();
+        flushHardwareUiUpdates();
+    }
+    else if (!hardwareUiFlushTimer_.isActive())
+    {
+        const int remaining = static_cast<int>(std::clamp<qint64>(16 - (now - lastHardwareUiFlushMs_), 1, 16));
+        hardwareUiFlushTimer_.start(remaining);
+    }
+}
+
+void ConsoleAppController::flushHardwareUiUpdates()
+{
+    lastHardwareUiFlushMs_ = nowMs();
+
+    const bool flushDevice = dirtyDeviceState_;
+    const bool flushActive = dirtyActiveDevice_;
+    const bool flushParams = dirtyParameters_;
+    const bool flushMidi = dirtyMidiLog_;
+    const bool flushCapture = dirtyCapture_;
+
+    dirtyDeviceState_ = false;
+    dirtyActiveDevice_ = false;
+    dirtyParameters_ = false;
+    dirtyMidiLog_ = false;
+    dirtyCapture_ = false;
+
+    if (flushActive)
+    {
+        emit activeDeviceChanged();
+    }
+    if (flushDevice)
+    {
+        rebuildDeviceState(activeDeviceId_);
+    }
+    if (flushParams)
+    {
+        if (activeTab_ == QStringLiteral("parameters"))
+        {
+            parameterListDirty_ = false;
+            rebuildParameterList();
+        }
+        else
+        {
+            parameterListDirty_ = true;
+        }
+    }
+    if (flushMidi)
+    {
+        emit midiLogChanged();
+    }
+    if (flushCapture)
+    {
+        emit captureChanged();
+    }
+}
+
+void ConsoleAppController::scheduleBcrPulseRelease(
+    astro::devices::bcr2000::Section section,
+    int groupOrRow,
+    int index)
+{
+    static constexpr qint64 kPulseVisualHoldMs = 180;
+    const qint64 now = nowMs();
+    const qint64 releaseAt = now + kPulseVisualHoldMs;
+
+    bool updated = false;
+    for (auto& item : pendingBcrPulses_)
+    {
+        if (item.section == section && item.groupOrRow == groupOrRow && item.index == index)
+        {
+            item.releaseAtMs = releaseAt;
+            updated = true;
+            break;
+        }
+    }
+    if (!updated)
+    {
+        pendingBcrPulses_.append(PendingBcrPulse{section, groupOrRow, index, releaseAt});
+    }
+
+    qint64 earliest = releaseAt;
+    for (const auto& item : pendingBcrPulses_)
+    {
+        earliest = std::min(earliest, item.releaseAtMs);
+    }
+    const int delay = static_cast<int>(std::clamp<qint64>(earliest - now, 10, kPulseVisualHoldMs));
+    bcrPulseTimer_.start(delay);
+}
+
+void ConsoleAppController::releaseExpiredBcrPulses()
+{
+    if (pendingBcrPulses_.isEmpty())
+    {
+        return;
+    }
+
+    const qint64 now = nowMs();
+    bool anyCleared = false;
+    qint64 nextDue = std::numeric_limits<qint64>::max();
+
+    QVector<PendingBcrPulse> remaining;
+    remaining.reserve(pendingBcrPulses_.size());
+    for (const auto& item : pendingBcrPulses_)
+    {
+        if (item.releaseAtMs <= now)
+        {
+            if (bcr2000_.clearPulsePress(item.section, item.groupOrRow, item.index))
+            {
+                anyCleared = true;
+            }
+            if (item.section == astro::devices::bcr2000::Section::Button && item.groupOrRow >= 1 && item.index >= 1)
+            {
+                const int flat = (item.groupOrRow - 1) * astro::devices::bcr2000::kTopButtonPerRowCount
+                    + (item.index - 1);
+                updateWorkspaceValue(QStringLiteral("button.%1").arg(flat), 0.0, false);
+                updateWorkspaceValue(
+                    QStringLiteral("button.%1.%2").arg(item.groupOrRow).arg(item.index), 0.0, false);
+            }
+            else if (item.section == astro::devices::bcr2000::Section::PushEncoderButton
+                     && item.groupOrRow >= 1 && item.index >= 1)
+            {
+                updateWorkspaceValue(
+                    QStringLiteral("pushEncoderButton.%1.%2").arg(item.groupOrRow).arg(item.index),
+                    0.0,
+                    false);
+            }
+        }
+        else
+        {
+            nextDue = std::min(nextDue, item.releaseAtMs);
+            remaining.append(item);
+        }
+    }
+
+    pendingBcrPulses_ = std::move(remaining);
+    if (!pendingBcrPulses_.isEmpty() && nextDue < std::numeric_limits<qint64>::max())
+    {
+        const int delay = static_cast<int>(std::clamp<qint64>(nextDue - now, 10, 180));
+        bcrPulseTimer_.start(delay);
+    }
+
+    if (anyCleared)
+    {
+        rebuildBcr2000State();
+        if (activeTab_ == QStringLiteral("parameters"))
+        {
+            parameterListDirty_ = false;
+            rebuildParameterList();
+        }
+        else
+        {
+            parameterListDirty_ = true;
+        }
+    }
+}
+
+void ConsoleAppController::handleHardwareMidiMessage(
+    const astro::midi::MIDIMessage& message,
+    bool deferUiFlush)
 {
     if (mode_ != QStringLiteral("hardware") || message.data.isEmpty())
     {
@@ -3446,6 +3709,9 @@ void ConsoleAppController::handleHardwareMidiMessage(const astro::midi::MIDIMess
 
     const qint64 ts = message.timestampMs > 0 ? message.timestampMs : nowMs();
     QString summary = QStringLiteral("HW MIDI (%1 bytes)").arg(message.data.size());
+    bool stateChanged = false;
+    bool activeInfoChanged = false;
+    bool workspaceChanged = false;
 
     if (activeDeviceId_ == QStringLiteral("faderport"))
     {
@@ -3455,22 +3721,25 @@ void ConsoleAppController::handleHardwareMidiMessage(const astro::midi::MIDIMess
             {
                 faderPortEncoder01_ = std::clamp(
                     faderPortEncoder01_ + static_cast<double>(ev->relativeDelta) * 0.02, 0.0, 1.0);
-                updateWorkspaceValue(ev->controlId, faderPortEncoder01_);
-                updateWorkspaceValue(QStringLiteral("encoder.0"), faderPortEncoder01_);
+                updateWorkspaceValue(ev->controlId, faderPortEncoder01_, false);
+                updateWorkspaceValue(QStringLiteral("encoder.0"), faderPortEncoder01_, false);
+                workspaceChanged = true;
             }
             else if (ev->kind == astro::devices::faderport::FaderPortDecodedEvent::Kind::FaderMove)
             {
-                updateWorkspaceValue(ev->controlId, ev->normalizedValue);
-                updateWorkspaceValue(QStringLiteral("fader.0"), ev->normalizedValue);
+                updateWorkspaceValue(ev->controlId, ev->normalizedValue, false);
+                updateWorkspaceValue(QStringLiteral("fader.0"), ev->normalizedValue, false);
+                workspaceChanged = true;
             }
             else if (ev->kind == astro::devices::faderport::FaderPortDecodedEvent::Kind::Button
                      || ev->kind == astro::devices::faderport::FaderPortDecodedEvent::Kind::FootSwitch
                      || ev->kind == astro::devices::faderport::FaderPortDecodedEvent::Kind::FaderTouch)
             {
-                updateWorkspaceValue(ev->controlId, ev->pressed ? 1.0 : 0.0);
+                updateWorkspaceValue(ev->controlId, ev->pressed ? 1.0 : 0.0, false);
+                workspaceChanged = true;
             }
             summary = QStringLiteral("FP2 HW %1").arg(ev->controlId);
-            rebuildFaderPortState();
+            stateChanged = true;
         }
     }
     else if (activeDeviceId_ == QStringLiteral("xtouch-one"))
@@ -3486,32 +3755,36 @@ void ConsoleAppController::handleHardwareMidiMessage(const astro::midi::MIDIMess
                 {
                     xTouchOneJogAngle_ += 360.0;
                 }
-                updateWorkspaceValue(ev->controlId, xTouchOneJogAngle_ / 360.0);
+                updateWorkspaceValue(ev->controlId, xTouchOneJogAngle_ / 360.0, false);
+                workspaceChanged = true;
             }
             else if (ev->kind == astro::devices::xtouch_one::XTouchOneDecodedEvent::Kind::EncoderTurn)
             {
                 const double encNorm = static_cast<double>(xTouchOne_.state().encoderRingPos)
                     / static_cast<double>(astro::devices::xtouch_one::kMaxEncoderRingPos);
-                updateWorkspaceValue(ev->controlId, encNorm);
-                updateWorkspaceValue(QStringLiteral("encoder.0"), encNorm);
+                updateWorkspaceValue(ev->controlId, encNorm, false);
+                updateWorkspaceValue(QStringLiteral("encoder.0"), encNorm, false);
+                workspaceChanged = true;
             }
             else if (ev->kind == astro::devices::xtouch_one::XTouchOneDecodedEvent::Kind::FaderMove)
             {
-                updateWorkspaceValue(ev->controlId, ev->normalizedValue);
-                updateWorkspaceValue(QStringLiteral("fader.0"), ev->normalizedValue);
+                updateWorkspaceValue(ev->controlId, ev->normalizedValue, false);
+                updateWorkspaceValue(QStringLiteral("fader.0"), ev->normalizedValue, false);
+                workspaceChanged = true;
             }
             else if (ev->kind == astro::devices::xtouch_one::XTouchOneDecodedEvent::Kind::Button
                      || ev->kind == astro::devices::xtouch_one::XTouchOneDecodedEvent::Kind::FootSwitch
                      || ev->kind == astro::devices::xtouch_one::XTouchOneDecodedEvent::Kind::FaderTouch)
             {
-                updateWorkspaceValue(ev->controlId, ev->pressed ? 1.0 : 0.0);
+                updateWorkspaceValue(ev->controlId, ev->pressed ? 1.0 : 0.0, false);
+                workspaceChanged = true;
             }
             summary = QStringLiteral("XTO HW %1").arg(ev->controlId);
             if (xTouchOne_.protocolMode() != prevProtoMode)
             {
-                emit activeDeviceChanged();
+                activeInfoChanged = true;
             }
-            rebuildXTouchOneState();
+            stateChanged = true;
         }
     }
     else if (activeDeviceId_ == QStringLiteral("xtouch-compact"))
@@ -3521,26 +3794,28 @@ void ConsoleAppController::handleHardwareMidiMessage(const astro::midi::MIDIMess
         {
             const double val01 = static_cast<double>(ev->value) / 127.0;
             summary = QStringLiteral("XTC HW %1").arg(ev->controlId());
-            updateWorkspaceValue(ev->controlId(), val01);
+            updateWorkspaceValue(ev->controlId(), val01, false);
             if (ev->kind == astro::devices::xtouch_compact::ControlKind::Fader && ev->index >= 1)
             {
-                updateWorkspaceValue(QStringLiteral("fader.%1").arg(ev->index - 1), val01);
+                updateWorkspaceValue(QStringLiteral("fader.%1").arg(ev->index - 1), val01, false);
             }
             else if (ev->kind == astro::devices::xtouch_compact::ControlKind::Encoder && ev->index >= 1)
             {
-                updateWorkspaceValue(QStringLiteral("encoder.%1").arg(ev->index - 1), val01);
+                updateWorkspaceValue(QStringLiteral("encoder.%1").arg(ev->index - 1), val01, false);
             }
             else if (ev->kind == astro::devices::xtouch_compact::ControlKind::Button && ev->index >= 1)
             {
                 updateWorkspaceValue(
                     QStringLiteral("button.%1").arg(ev->index - 1),
-                    ev->isPressed.value_or(ev->value > 0U) ? 1.0 : 0.0);
+                    ev->isPressed.value_or(ev->value > 0U) ? 1.0 : 0.0,
+                    false);
             }
             if (xTouchCompact_.transmitChannel() != prevTxCh)
             {
-                emit activeDeviceChanged();
+                activeInfoChanged = true;
             }
-            rebuildXTouchCompactState();
+            workspaceChanged = true;
+            stateChanged = true;
         }
     }
     else if (activeDeviceId_ == QStringLiteral("bcr2000"))
@@ -3549,17 +3824,17 @@ void ConsoleAppController::handleHardwareMidiMessage(const astro::midi::MIDIMess
         {
             const double val01 = static_cast<double>(ev->value) / 127.0;
             summary = QStringLiteral("BCR HW %1").arg(ev->controlId());
-            updateWorkspaceValue(ev->controlId(), val01);
+            updateWorkspaceValue(ev->controlId(), val01, false);
             using astro::devices::bcr2000::Section;
             if (ev->section == Section::PushEncoder && ev->index >= 1)
             {
-                updateWorkspaceValue(QStringLiteral("topEncoder.%1").arg(ev->index - 1), val01);
+                updateWorkspaceValue(QStringLiteral("topEncoder.%1").arg(ev->index - 1), val01, false);
             }
             else if (ev->section == Section::Encoder && ev->groupOrRow >= 1 && ev->index >= 1)
             {
                 const int flat = (ev->groupOrRow - 1) * astro::devices::bcr2000::kLowerEncoderPerRowCount
                     + (ev->index - 1);
-                updateWorkspaceValue(QStringLiteral("lowerEncoder.%1").arg(flat), val01);
+                updateWorkspaceValue(QStringLiteral("lowerEncoder.%1").arg(flat), val01, false);
             }
             else if (ev->section == Section::Button && ev->groupOrRow >= 1 && ev->index >= 1)
             {
@@ -3569,7 +3844,8 @@ void ConsoleAppController::handleHardwareMidiMessage(const astro::midi::MIDIMess
                     QStringLiteral("button.%1").arg(flat),
                     ev->isPressed.value_or(ev->value >= astro::devices::bcr2000::kButtonLedThreshold)
                         ? 1.0
-                        : 0.0);
+                        : 0.0,
+                    false);
             }
             else if (ev->section == Section::UserButton && ev->index >= 1)
             {
@@ -3577,13 +3853,49 @@ void ConsoleAppController::handleHardwareMidiMessage(const astro::midi::MIDIMess
                     QStringLiteral("button.%1").arg(astro::devices::bcr2000::kTopButtonCount + (ev->index - 1)),
                     ev->isPressed.value_or(ev->value >= astro::devices::bcr2000::kButtonLedThreshold)
                         ? 1.0
-                        : 0.0);
+                        : 0.0,
+                    false);
             }
-            rebuildBcr2000State();
+            if (ev->isPulse)
+            {
+                scheduleBcrPulseRelease(ev->section, ev->groupOrRow, ev->index);
+            }
+            workspaceChanged = true;
+            stateChanged = true;
         }
     }
 
-    appendMidiLog(QStringLiteral("in"), message.data, summary);
+    appendMidiLog(QStringLiteral("in"), message.data, summary, /*emitSignals=*/!deferUiFlush);
+
+    if (deferUiFlush)
+    {
+        dirtyDeviceState_ = dirtyDeviceState_ || stateChanged;
+        dirtyActiveDevice_ = dirtyActiveDevice_ || activeInfoChanged;
+        dirtyParameters_ = dirtyParameters_ || workspaceChanged;
+    }
+    else
+    {
+        if (activeInfoChanged)
+        {
+            emit activeDeviceChanged();
+        }
+        if (stateChanged)
+        {
+            rebuildDeviceState(activeDeviceId_);
+        }
+        if (workspaceChanged)
+        {
+            if (activeTab_ == QStringLiteral("parameters"))
+            {
+                parameterListDirty_ = false;
+                rebuildParameterList();
+            }
+            else
+            {
+                parameterListDirty_ = true;
+            }
+        }
+    }
 }
 
 std::optional<astro::devices::faderport::FaderPortButton> ConsoleAppController::resolveFaderPortButton(

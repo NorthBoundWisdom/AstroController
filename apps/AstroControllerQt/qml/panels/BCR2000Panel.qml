@@ -431,14 +431,14 @@ Item {
                 NumberAnimation { duration: 55; easing.type: Easing.OutQuad }
             }
 
-            // Soft warm crimson LED bloom around illuminated keycap
+            // Soft warm crimson LED bloom around illuminated or actively pressed keycap
             Rectangle {
-                visible: btn.ledOn && btn.showLedBar
+                visible: (btn.ledOn || btn.isDown) && btn.showLedBar
                 anchors.fill: parent
                 anchors.margins: -2.5
                 radius: 6.5
                 color: btn.ledColor
-                opacity: 0.22
+                opacity: btn.isDown ? 0.34 : 0.22
             }
 
             // Recessed dark bezel well
@@ -456,8 +456,8 @@ Item {
                 anchors.fill: parent
                 anchors.margins: 1.8
                 radius: 3.2
-                border.width: 0.9
-                border.color: btn.ledOn ? "#8A332D" : "#44413C"
+                border.width: btn.isDown ? 1.2 : 0.9
+                border.color: btn.isDown ? "#FF6B60" : (btn.ledOn ? "#8A332D" : "#44413C")
 
                 gradient: Gradient {
                     GradientStop {
@@ -487,9 +487,9 @@ Item {
                     opacity: btn.isDown ? 0.06 : 0.14
                 }
 
-                // Subtle warm red reflection spill across top half of keycap when LED is lit
+                // Subtle warm red reflection spill across top half of keycap when LED is lit or pressed
                 Rectangle {
-                    visible: btn.ledOn && btn.showLedBar
+                    visible: (btn.ledOn || btn.isDown) && btn.showLedBar
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: parent.top
@@ -497,7 +497,7 @@ Item {
                     height: parent.height * 0.55
                     radius: 2
                     gradient: Gradient {
-                        GradientStop { position: 0.0; color: Qt.rgba(btn.ledColor.r, btn.ledColor.g, btn.ledColor.b, 0.22) }
+                        GradientStop { position: 0.0; color: Qt.rgba(btn.ledColor.r, btn.ledColor.g, btn.ledColor.b, btn.isDown ? 0.32 : 0.22) }
                         GradientStop { position: 1.0; color: "transparent" }
                     }
                 }
@@ -512,13 +512,13 @@ Item {
                     width: Math.max(16, parent.width * (btn.compactBar ? 0.44 : 0.48))
                     height: btn.compactBar ? 3.2 : 3.8
                     radius: height / 2
-                    color: btn.ledOn ? btn.ledColor : btn.unlitLedColor
+                    color: (btn.ledOn || btn.isDown) ? btn.ledColor : btn.unlitLedColor
                     border.width: 0.5
-                    border.color: btn.ledOn ? "#FFA59D" : "#170C0B"
+                    border.color: (btn.ledOn || btn.isDown) ? "#FFA59D" : "#170C0B"
 
-                    // Vivid inner bloom halo when lit
+                    // Vivid inner bloom halo when lit or pressed
                     Rectangle {
-                        visible: btn.ledOn
+                        visible: btn.ledOn || btn.isDown
                         anchors.fill: parent
                         anchors.margins: -2.5
                         radius: height / 2
@@ -528,7 +528,7 @@ Item {
 
                     // Hot filament highlight
                     Rectangle {
-                        visible: btn.ledOn
+                        visible: btn.ledOn || btn.isDown
                         anchors.centerIn: parent
                         width: parent.width * 0.72
                         height: Math.max(1.2, parent.height * 0.42)
@@ -553,7 +553,7 @@ Item {
                     font.pixelSize: 10
                     font.bold: true
                     font.letterSpacing: 0.4
-                    color: btn.ledOn ? "#F7F3EC" : "#C5C0B6"
+                    color: (btn.ledOn || btn.isDown) ? "#FFF6F2" : "#C5C0B6"
                 }
             }
         }
@@ -1157,7 +1157,7 @@ Item {
                     }
                 }
 
-                // RIGHT CONTROL COLUMN (Matching Real BCR2000 Layout: Display, Status LEDs, Encoder Groups, Function, Preset)
+                // RIGHT CONTROL COLUMN (Matching Real BCR2000 Layout: Display, Status LEDs, Encoder Groups, Local Keys, Preset, User 1..4)
                 Rectangle {
                     width: 150
                     height: 392
@@ -1169,17 +1169,17 @@ Item {
                     Column {
                         anchors.fill: parent
                         anchors.margins: 8
-                        spacing: 7
+                        spacing: 5
 
                         // 1. 4-Digit Red 7-Segment LED Display in Glossy Black Recessed Bezel
                         Column {
                             width: parent.width
-                            spacing: 3
+                            spacing: 2
 
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: "DISPLAY"
-                                font.pixelSize: 9
+                                font.pixelSize: 8
                                 font.bold: true
                                 font.letterSpacing: 1.3
                                 color: "#A8A39A"
@@ -1188,7 +1188,7 @@ Item {
                             Rectangle {
                                 objectName: "bcr2000Display"
                                 width: parent.width
-                                height: 46
+                                height: 40
                                 radius: 5
                                 color: "#090807"
                                 border.width: 1
@@ -1219,7 +1219,7 @@ Item {
                                     anchors.right: parent.right
                                     anchors.top: parent.top
                                     anchors.margins: 3
-                                    height: 12
+                                    height: 10
                                     radius: 3
                                     gradient: Gradient {
                                         GradientStop { position: 0.0; color: "#1AFFFFFF" }
@@ -1233,7 +1233,7 @@ Item {
                                 horizontalAlignment: Text.AlignHCenter
                                 elide: Text.ElideRight
                                 text: root.presetName
-                                font.pixelSize: 9
+                                font.pixelSize: 8
                                 font.family: root.monoFamily
                                 color: "#B8B3A9"
                             }
@@ -1252,28 +1252,28 @@ Item {
                                 ]
                                 delegate: Column {
                                     required property var modelData
-                                    spacing: 2.5
+                                    spacing: 2
 
                                     Item {
                                         anchors.horizontalCenter: parent.horizontalCenter
-                                        width: 8
-                                        height: 8
+                                        width: 7
+                                        height: 7
 
                                         Rectangle {
                                             visible: modelData.lit
                                             anchors.centerIn: parent
-                                            width: 10
-                                            height: 10
-                                            radius: 5
+                                            width: 9
+                                            height: 9
+                                            radius: 4.5
                                             color: "#FF3B2F"
                                             opacity: 0.35
                                         }
 
                                         Rectangle {
                                             anchors.centerIn: parent
-                                            width: 5.5
-                                            height: 5.5
-                                            radius: 2.75
+                                            width: 5
+                                            height: 5
+                                            radius: 2.5
                                             color: modelData.lit ? "#FF3B2F" : "#2C1615"
                                             border.width: 0.5
                                             border.color: modelData.lit ? "#FFA098" : "#180C0B"
@@ -1297,12 +1297,12 @@ Item {
                         // 3. ENCODER GROUPS (1..4) 2x2 Dark Square Buttons with Red LED Windows
                         Column {
                             width: parent.width
-                            spacing: 5
+                            spacing: 3
 
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: "ENCODER GROUPS"
-                                font.pixelSize: 9
+                                font.pixelSize: 8
                                 font.bold: true
                                 font.letterSpacing: 0.9
                                 color: "#B2ADA4"
@@ -1312,7 +1312,7 @@ Item {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 columns: 2
                                 columnSpacing: 6
-                                rowSpacing: 6
+                                rowSpacing: 4
 
                                 Repeater {
                                     model: 4
@@ -1320,7 +1320,8 @@ Item {
                                         required property int index
                                         objectName: "bcrGroupButton_" + index
                                         width: 63
-                                        height: 36
+                                        height: 24
+                                        compactBar: true
                                         label: String(index + 1)
                                         ledColor: "#FF3B2F"
                                         ledOn: root.activeGroup === index
@@ -1334,50 +1335,61 @@ Item {
 
                         Rectangle { width: parent.width; height: 1; color: "#2D2A26" }
 
-                        // 4. Function / Programming Buttons (STORE / LEARN / EDIT / EXIT -> buttons 16..19)
+                        // 4. Device-Local Programming Keys (STORE / LEARN / EDIT / EXIT — hardware-only, no MIDI I/O)
                         Column {
                             width: parent.width
-                            spacing: 5
+                            spacing: 3
 
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                text: "EDIT / FUNCTION"
-                                font.pixelSize: 9
+                                text: "EDIT / 设备本地键"
+                                font.pixelSize: 8
                                 font.bold: true
-                                font.letterSpacing: 0.9
-                                color: "#B2ADA4"
+                                font.letterSpacing: 0.7
+                                color: "#7E7A72"
                             }
 
                             Grid {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 columns: 2
                                 columnSpacing: 6
-                                rowSpacing: 6
+                                rowSpacing: 4
 
                                 Repeater {
                                     model: [
-                                        { pos: 16, keyName: "Store", caption: "STORE" },
-                                        { pos: 17, keyName: "Learn", caption: "LEARN" },
-                                        { pos: 18, keyName: "Edit",  caption: "EDIT"  },
-                                        { pos: 19, keyName: "Exit",  caption: "EXIT"  }
+                                        { keyName: "Store", caption: "STORE" },
+                                        { keyName: "Learn", caption: "LEARN" },
+                                        { keyName: "Edit",  caption: "EDIT"  },
+                                        { keyName: "Exit",  caption: "EXIT"  }
                                     ]
-                                    delegate: BcrHardwareButton {
+                                    delegate: Rectangle {
                                         required property var modelData
-                                        readonly property var btnItem: root.buttonAt(modelData.pos, modelData.caption)
-                                        objectName: "bcrFuncButton_" + modelData.keyName
+                                        objectName: "bcrLocalButton_" + modelData.keyName
                                         width: 63
-                                        height: 34
-                                        label: modelData.caption
-                                        ledColor: "#FF3B2F"
-                                        ledOn: Boolean(btnItem.ledOn)
-                                        pressed: Boolean(btnItem.pressed)
-                                        selected: root.selectedControlId === root.buttonIdForPos(modelData.pos, btnItem)
-                                        onPressStateChanged: function(down) {
-                                            var bid = root.buttonIdForPos(modelData.pos, btnItem)
-                                            root.emitSelect(bid, modelData.caption, down ? 1.0 : 0.0, "BCR2000 Function Button")
-                                            if (root.controller && typeof root.controller.pressButton === "function") {
-                                                root.controller.pressButton(bid, down)
-                                            }
+                                        height: 22
+                                        radius: 4
+                                        color: "#151412"
+                                        border.width: 0.9
+                                        border.color: "#2B2926"
+                                        opacity: 0.62
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData.caption
+                                            font.pixelSize: 9
+                                            font.bold: true
+                                            font.letterSpacing: 0.3
+                                            color: "#8E8A82"
+                                        }
+
+                                        Text {
+                                            anchors.right: parent.right
+                                            anchors.top: parent.top
+                                            anchors.rightMargin: 3
+                                            anchors.topMargin: 1
+                                            text: "\u2298"
+                                            font.pixelSize: 7
+                                            color: "#6B6760"
                                         }
                                     }
                                 }
@@ -1386,18 +1398,18 @@ Item {
 
                         Rectangle { width: parent.width; height: 1; color: "#2D2A26" }
 
-                        // 5. PRESET Navigation Keys (◄ / ► Silkscreen & Dark BCR Hardware Styling)
+                        // 5. PRESET Navigation Keys (◄ / ► — device-local preset switch above USER buttons)
                         Column {
                             width: parent.width
-                            spacing: 4
+                            spacing: 3
 
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: "PRESET"
-                                font.pixelSize: 9
+                                font.pixelSize: 8
                                 font.bold: true
                                 font.letterSpacing: 1.2
-                                color: "#B2ADA4"
+                                color: "#8F8A80"
                             }
 
                             Row {
@@ -1407,25 +1419,78 @@ Item {
                                 BcrHardwareButton {
                                     objectName: "bcrPresetPrevButton"
                                     width: 63
-                                    height: 28
+                                    height: 22
                                     compactBar: true
                                     showLedBar: false
                                     label: "\u25C4"
                                     ledOn: false
                                     selected: root.selectedControlId === "preset.prev"
-                                    onClicked: root.emitSelect("preset.prev", "Preset Previous", -1.0, "BCR2000 Preset")
+                                    onClicked: root.emitSelect("preset.prev", "Preset Previous", -1.0, "BCR2000 Preset (Local)")
                                 }
 
                                 BcrHardwareButton {
                                     objectName: "bcrPresetNextButton"
                                     width: 63
-                                    height: 28
+                                    height: 22
                                     compactBar: true
                                     showLedBar: false
                                     label: "\u25BA"
                                     ledOn: false
                                     selected: root.selectedControlId === "preset.next"
-                                    onClicked: root.emitSelect("preset.next", "Preset Next", 1.0, "BCR2000 Preset")
+                                    onClicked: root.emitSelect("preset.next", "Preset Next", 1.0, "BCR2000 Preset (Local)")
+                                }
+                            }
+                        }
+
+                        Rectangle { width: parent.width; height: 1; color: "#2D2A26" }
+
+                        // 6. USER Custom Buttons (U1..U4 -> buttons 16..19 / userButton.1.1..4, MIDI Ch 16 CC 48..51)
+                        Column {
+                            width: parent.width
+                            spacing: 3
+
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: "USER"
+                                font.pixelSize: 8
+                                font.bold: true
+                                font.letterSpacing: 1.2
+                                color: "#B2ADA4"
+                            }
+
+                            Grid {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                columns: 2
+                                columnSpacing: 6
+                                rowSpacing: 4
+
+                                Repeater {
+                                    model: [
+                                        { pos: 16, keyName: "U1", caption: "U1" },
+                                        { pos: 17, keyName: "U2", caption: "U2" },
+                                        { pos: 18, keyName: "U3", caption: "U3" },
+                                        { pos: 19, keyName: "U4", caption: "U4" }
+                                    ]
+                                    delegate: BcrHardwareButton {
+                                        required property var modelData
+                                        readonly property var btnItem: root.buttonAt(modelData.pos, modelData.caption)
+                                        objectName: "bcrUserButton_" + modelData.keyName
+                                        width: 63
+                                        height: 28
+                                        compactBar: true
+                                        label: modelData.caption
+                                        ledColor: "#FF3B2F"
+                                        ledOn: Boolean(btnItem.ledOn)
+                                        pressed: Boolean(btnItem.pressed)
+                                        selected: root.selectedControlId === root.buttonIdForPos(modelData.pos, btnItem)
+                                        onPressStateChanged: function(down) {
+                                            var bid = root.buttonIdForPos(modelData.pos, btnItem)
+                                            root.emitSelect(bid, modelData.caption, down ? 1.0 : 0.0, "BCR2000 User Button")
+                                            if (root.controller && typeof root.controller.pressButton === "function") {
+                                                root.controller.pressButton(bid, down)
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

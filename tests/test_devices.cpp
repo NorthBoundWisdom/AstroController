@@ -854,7 +854,40 @@ void TestDevices::testBCR2000ProtocolEncodersButtonsSevenSeg()
     QCOMPARE(p1User1->index, 1);
     QVERIFY(hwSim.state().buttonStates[kTopButtonCount]);
 
-    // BCL Preset -> HardwareMap (including Note button on ch 2)
+    // B1..B16 in Factory P1 are increment/pulse buttons (CC values 1, 2, ... < 64 with no release)
+    const auto p1B1 = hwSim.ingestMIDI(bytes3(0xB0, 67, 1), 170);
+    QVERIFY(p1B1.has_value());
+    QCOMPARE(p1B1->section, Section::Button);
+    QCOMPARE(p1B1->groupOrRow, 1);
+    QCOMPARE(p1B1->index, 1);
+    QCOMPARE(p1B1->isPressed, std::optional<bool>(true));
+    QVERIFY(p1B1->isPulse);
+    QVERIFY(hwSim.state().buttonStates[0]);
+    QVERIFY(hwSim.clearPulsePress(Section::Button, 1, 1));
+    QVERIFY(!hwSim.state().buttonStates[0]);
+
+    const auto p1B9 = hwSim.ingestMIDI(bytes3(0xB0, 104, 0), 180);
+    QVERIFY(p1B9.has_value());
+    QCOMPARE(p1B9->section, Section::Button);
+    QCOMPARE(p1B9->groupOrRow, 2);
+    QCOMPARE(p1B9->index, 1);
+    QCOMPARE(p1B9->isPressed, std::optional<bool>(true));
+    QVERIFY(p1B9->isPulse);
+    QVERIFY(hwSim.state().buttonStates[8]);
+    QVERIFY(hwSim.clearPulsePress(Section::Button, 2, 1));
+    QVERIFY(!hwSim.state().buttonStates[8]);
+
+    // JSON hardware map preserves pressMode="pulse"
+    const QByteArray pulseJson = QByteArrayLiteral(
+        R"({"version":7,"entries":[{"control":{"index":2,"row":1,"section":"button"},"midi":{"channel":0,"kind":"controlChange","number":68},"pressMode":"pulse"}]})");
+    const auto parsedPulseMap = BCR2000HardwareMap::fromHardwareMapJson(pulseJson);
+    QVERIFY(parsedPulseMap.has_value());
+    const auto decPulseJson = decodeMIDI(bytes3(0xB0, 68, 2), *parsedPulseMap);
+    QVERIFY(decPulseJson.has_value());
+    QCOMPARE(decPulseJson->isPressed, std::optional<bool>(true));
+    QVERIFY(decPulseJson->isPulse);
+
+    // BCL Preset -> HardwareMap (including Note button on ch 2 and increment pulse button)
     const QString bclNotePreset = QStringLiteral(
         "$rev R1\n"
         "$preset\n"
@@ -863,6 +896,8 @@ void TestDevices::testBCR2000ProtocolEncodersButtonsSevenSeg()
         "  .easypar CC 2 20 0 127 absolute\n"
         "$button 33\n"
         "  .easypar NOTE 2 60 127 toggleon\n"
+        "$button 34\n"
+        "  .easypar CC 1 68 127 0 increment 1\n"
         "$end\n");
     const BCLPreset parsedNote = parseBCLPreset(bclNotePreset);
     QVERIFY(parsedNote.valid);
@@ -873,6 +908,13 @@ void TestDevices::testBCR2000ProtocolEncodersButtonsSevenSeg()
     QCOMPARE(decNoteBtn->section, Section::Button);
     QVERIFY(decNoteBtn->isNote);
     QCOMPARE(decNoteBtn->isPressed, std::optional<bool>(true));
+    QVERIFY(!decNoteBtn->isPulse);
+
+    const auto decBclPulse = decodeMIDI(bytes3(0xB0, 68, 3), *noteMap);
+    QVERIFY(decBclPulse.has_value());
+    QCOMPARE(decBclPulse->section, Section::Button);
+    QCOMPARE(decBclPulse->isPressed, std::optional<bool>(true));
+    QVERIFY(decBclPulse->isPulse);
 }
 
 void TestDevices::testBCR2000D5AgentLedValues()

@@ -867,18 +867,21 @@ BCR2000HardwareMap BCR2000HardwareMap::factoryP1Default()
             const int flat = g * 8 + i;
             uint8_t ch = 15U;
             uint8_t cc = static_cast<uint8_t>(flat);
+            ButtonPressMode pressMode = ButtonPressMode::Momentary;
             if (g == 1 && i == 5)
             {
                 ch = 0U;
                 cc = 65U;
+                pressMode = ButtonPressMode::Pulse;
             }
             else if (g == 1 && i == 6)
             {
                 ch = 0U;
                 cc = 66U;
+                pressMode = ButtonPressMode::Pulse;
             }
             map.entries.append(BCR2000HardwareMapEntry{
-                Section::PushEncoderButton, g + 1, i + 1, false, ch, cc, std::nullopt});
+                Section::PushEncoderButton, g + 1, i + 1, false, ch, cc, std::nullopt, pressMode});
         }
     }
 
@@ -891,7 +894,7 @@ BCR2000HardwareMap BCR2000HardwareMap::factoryP1Default()
         for (int i = 0; i < 8; ++i)
         {
             map.entries.append(BCR2000HardwareMapEntry{
-                Section::Button, r + 1, i + 1, false, 0U, kTopBtnCc[r][i], std::nullopt});
+                Section::Button, r + 1, i + 1, false, 0U, kTopBtnCc[r][i], std::nullopt, ButtonPressMode::Pulse});
         }
     }
 
@@ -1002,6 +1005,12 @@ std::optional<BCR2000HardwareMap> BCR2000HardwareMap::fromHardwareMapJson(const 
         {
             entry.ringMode = ledRingModeFromString(obj.value(QStringLiteral("ringMode")).toString());
         }
+        if (obj.value(QStringLiteral("pressMode")).toString().compare(
+                QLatin1String("pulse"), Qt::CaseInsensitive)
+            == 0)
+        {
+            entry.pressMode = ButtonPressMode::Pulse;
+        }
         map.entries.append(entry);
     }
 
@@ -1070,6 +1079,10 @@ std::optional<BCR2000HardwareMap> BCR2000HardwareMap::fromBCLPreset(const BCLPre
         }
         else
         {
+            if (ep.mode == QLatin1String("increment"))
+            {
+                entry.pressMode = ButtonPressMode::Pulse;
+            }
             if (elem.number >= 1 && elem.number <= kTopEncoderLogicalCount)
             {
                 const int offset = elem.number - 1;
@@ -1172,10 +1185,19 @@ std::optional<DecodedInput> decodeMIDI(
 
     const bool continuous =
         (entry->section == Section::PushEncoder || entry->section == Section::Encoder);
+    const bool isPulse = (!continuous && entry->pressMode == ButtonPressMode::Pulse);
     std::optional<bool> pressed;
     if (!continuous)
     {
-        pressed = isNote ? (isNoteOn && data2 > 0U) : (data2 >= kButtonLedThreshold);
+        if (isPulse)
+        {
+            // Increment/pulse buttons emit one value step per press (often < 64) and no release message.
+            pressed = true;
+        }
+        else
+        {
+            pressed = isNote ? (isNoteOn && data2 > 0U) : (data2 >= kButtonLedThreshold);
+        }
     }
 
     return DecodedInput{
@@ -1186,7 +1208,8 @@ std::optional<DecodedInput> decodeMIDI(
         data1,
         isNoteOff ? static_cast<uint8_t>(0U) : data2,
         isNote,
-        pressed};
+        pressed,
+        isPulse};
 }
 
 QByteArray encodeMappedControl(

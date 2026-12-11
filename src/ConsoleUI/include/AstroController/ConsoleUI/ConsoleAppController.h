@@ -13,11 +13,14 @@
 #include <QMap>
 #include <QObject>
 #include <QString>
+#include <QTimer>
 #include <QVariantList>
 #include <QVariantMap>
 
+#include <atomic>
 #include <deque>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <vector>
 
@@ -208,13 +211,25 @@ private:
     void rebuildWorkspaceLists();
     void rebuildAgentSlots();
 
-    void appendMidiLog(const QString& direction, const QByteArray& bytes, const QString& summary);
+    void appendMidiLog(
+        const QString& direction,
+        const QByteArray& bytes,
+        const QString& summary,
+        bool emitSignals = true);
     bool sendHardwareBytesIfAllowed(
         const QByteArray& bytes,
         bool isMotorCommand,
         const QString& summary);
-    void handleHardwareMidiMessage(const astro::midi::MIDIMessage& message);
-    void updateWorkspaceValue(const QString& key, double value01);
+    void handleHardwareMidiMessage(const astro::midi::MIDIMessage& message, bool deferUiFlush = false);
+    void drainHardwareMidiQueue();
+    void scheduleHardwareUiFlush();
+    void flushHardwareUiUpdates();
+    void scheduleBcrPulseRelease(
+        astro::devices::bcr2000::Section section,
+        int groupOrRow,
+        int index);
+    void releaseExpiredBcrPulses();
+    void updateWorkspaceValue(const QString& key, double value01, bool rebuildParams = true);
 
     std::optional<astro::devices::faderport::FaderPortButton> resolveFaderPortButton(
         const QString& buttonId) const;
@@ -268,6 +283,28 @@ private:
 
     std::deque<QVariantMap> midiLog_;
     qint64 midiLogSeq_ = 0;
+
+    struct PendingBcrPulse
+    {
+        astro::devices::bcr2000::Section section = astro::devices::bcr2000::Section::Button;
+        int groupOrRow = 1;
+        int index = 1;
+        qint64 releaseAtMs = 0;
+    };
+
+    std::mutex hardwareRxMutex_;
+    std::vector<astro::midi::MIDIMessage> hardwareRxQueue_;
+    std::atomic<bool> hardwareRxScheduled_{false};
+    QTimer hardwareUiFlushTimer_;
+    QTimer bcrPulseTimer_;
+    QVector<PendingBcrPulse> pendingBcrPulses_;
+    qint64 lastHardwareUiFlushMs_ = -1000;
+    bool dirtyDeviceState_ = false;
+    bool dirtyActiveDevice_ = false;
+    bool dirtyParameters_ = false;
+    bool dirtyMidiLog_ = false;
+    bool dirtyCapture_ = false;
+    bool parameterListDirty_ = false;
 
     QVariantList parameterList_;
     QVariantList agentSlots_;
