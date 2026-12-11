@@ -51,6 +51,16 @@ if(UNIX AND NOT APPLE)
     )
 endif()
 
+if(WIN32)
+    # Keep source-built headless CLIs runnable standalone without requiring Qt bin/ on PATH.
+    add_custom_command(TARGET astro-monitor POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:Qt6::Core>
+            $<TARGET_FILE_DIR:astro-monitor>
+        COMMENT "Copying Qt6Core DLL next to headless CLI binaries"
+    )
+endif()
+
 if(NOT APPLE)
     install(TARGETS astro-surface astro-monitor astro-review
         RUNTIME DESTINATION bin
