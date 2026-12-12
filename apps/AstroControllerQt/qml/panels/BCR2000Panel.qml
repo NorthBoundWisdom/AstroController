@@ -5,8 +5,9 @@ Item {
 
     property var controller: null
 
-    readonly property real naturalWidth: 920
-    readonly property real naturalHeight: 450
+    // Faithful Behringer BCR2000 tabletop proportions (real hardware: 330 x 300 mm)
+    readonly property real naturalWidth: 810
+    readonly property real naturalHeight: 600
     implicitWidth: naturalWidth
     implicitHeight: naturalHeight
 
@@ -33,6 +34,23 @@ Item {
     readonly property string monoFamily: Qt.platform.os === "osx"
         ? "Menlo"
         : (Qt.platform.os === "windows" ? "Consolas" : "monospace")
+
+    // Authentic Behringer BCR2000 powder-coated steel-blue chassis & enamel scribble strip palette
+    readonly property color faceplateTop: "#36455B"
+    readonly property color faceplateMid: "#2D3B4F"
+    readonly property color faceplateLow: "#243042"
+    readonly property color recessedZone: "#232F40"
+    readonly property color silkscreenPrimary: "#ECF1F8"
+    readonly property color silkscreenMuted: "#B7C6DA"
+    readonly property color silkscreenRule: "#A3B4C9"
+    readonly property color scribbleTop: "#F3F5F9"
+    readonly property color scribbleMid: "#EEF1F6"
+    readonly property color scribbleBottom: "#E1E6EE"
+    readonly property color scribbleInk: "#151D29"
+    readonly property color scribbleInkMuted: "#475569"
+    readonly property color bcrLedRed: "#FF3B22"
+    readonly property color bcrLedUnlit: "#421B1F"
+    readonly property color bcrButtonLedUnlit: "#652528"
 
     function topEncoderAt(pos) {
         if (topEncoderList && pos >= 0 && pos < topEncoderList.length && topEncoderList[pos]) {
@@ -78,20 +96,19 @@ Item {
         }
     }
 
-    // Authentic Behringer BCR2000 Fluted Matte-Black Rotary Encoder with 15-Segment Red LED Collar
+    // Authentic Behringer BCR2000 Endless Rotary Encoder:
+    // Jet-black recessed LED collar + 15 red-orange LED segments + fluted matte-black skirt + satin gunmetal concave cap
     component BcrEncoderKnob: Item {
         id: knob
 
         property real value: 0.5
         property int segmentCount: 15
         property string ringMode: "fan"
-        property color ledColor: "#FF3B2F"
-        property color unlitLedColor: "#2C1615"
+        property color ledColor: root.bcrLedRed
+        property color unlitLedColor: root.bcrLedUnlit
         property bool pushable: false
         property bool pushed: false
         property bool selected: false
-        property string label: ""
-        property string valueText: ""
 
         signal deltaMoved(real delta)
         signal pushStateChanged(bool down)
@@ -100,8 +117,7 @@ Item {
         property bool _localPushed: false
         readonly property bool isPushed: pushed || _localPushed
         readonly property real clampedValue: Math.max(0.0, Math.min(1.0, isFinite(value) ? value : 0.0))
-        readonly property real footerHeight: (label.length > 0 || valueText.length > 0) ? 14 : 0
-        readonly property real dialSize: Math.max(28, Math.min(width - 4, height - footerHeight))
+        readonly property real dialSize: Math.max(30, Math.min(width, height))
 
         function isSegmentLit(idx) {
             if (segmentCount <= 0) {
@@ -139,19 +155,26 @@ Item {
             id: dialArea
             width: knob.dialSize
             height: knob.dialSize
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.top: parent.top
+            anchors.centerIn: parent
 
-            // Recessed dark circular LED collar bed
+            // Outer recessed shadow chamfer on steel-blue faceplate
             Rectangle {
                 anchors.fill: parent
                 radius: width / 2
-                color: "#0F0E0D"
-                border.width: knob.selected ? 1.5 : 1
-                border.color: knob.selected ? "#E85D4A" : "#292623"
+                color: "#0A0D12"
+                border.width: knob.selected ? 1.8 : 1.0
+                border.color: knob.selected ? "#FF5D4D" : "#4A5B73"
             }
 
-            // 15-Segment Red LED Collar (-135 deg to +135 deg)
+            // Deep jet-black LED collar housing
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 1.5
+                radius: width / 2
+                color: "#080A0E"
+            }
+
+            // 15-Segment Red-Orange LED Collar (-135 deg to +135 deg)
             Repeater {
                 model: knob.segmentCount
                 delegate: Item {
@@ -166,128 +189,145 @@ Item {
                     height: dialArea.height
                     rotation: angleDeg
 
-                    // Warm crimson bloom halo when lit
+                    // Warm crimson-orange bloom halo when lit
                     Rectangle {
                         visible: ledSeg.lit
                         anchors.horizontalCenter: parent.horizontalCenter
-                        y: Math.max(0.5, dialArea.height * 0.015)
-                        width: Math.max(5.5, dialArea.width * 0.115)
-                        height: Math.max(7.0, dialArea.height * 0.145)
+                        y: Math.max(0.5, dialArea.height * 0.016)
+                        width: Math.max(5.8, dialArea.width * 0.125)
+                        height: Math.max(7.5, dialArea.height * 0.155)
                         radius: width / 2
                         color: knob.ledColor
-                        opacity: 0.42
+                        opacity: 0.48
                     }
 
-                    // Crisp radial LED lens pill (crimson when lit, dark maroon when unlit)
+                    // Crisp radial LED pill lens
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        y: Math.max(1.8, dialArea.height * 0.042)
-                        width: Math.max(2.4, dialArea.width * 0.054)
-                        height: Math.max(4.4, dialArea.height * 0.104)
+                        y: Math.max(1.8, dialArea.height * 0.044)
+                        width: Math.max(2.6, dialArea.width * 0.058)
+                        height: Math.max(4.6, dialArea.height * 0.110)
                         radius: width / 2
                         color: ledSeg.lit ? knob.ledColor : knob.unlitLedColor
-                        border.width: ledSeg.lit ? 0.45 : 0.4
-                        border.color: ledSeg.lit ? "#FFABA3" : "#1D0E0D"
+                        border.width: ledSeg.lit ? 0.5 : 0.35
+                        border.color: ledSeg.lit ? "#FFC0B0" : "#160E11"
                     }
                 }
             }
 
-            // Deep dark shadow recess beneath fluted knob skirt
+            // Deep drop-shadow well beneath rotary skirt
             Rectangle {
                 anchors.centerIn: parent
                 width: dialArea.width * 0.65
                 height: width
                 radius: width / 2
-                color: "#070605"
+                color: "#05070A"
             }
 
-            // Authentic BCR2000 Matte-Black Fluted / Knurled Knob
+            // Authentic Behringer BCR2000 Endless Rotary Cap (fluted black skirt + satin gunmetal concave top)
             Item {
                 id: capBody
                 anchors.centerIn: parent
-                width: dialArea.width * 0.58
+                width: dialArea.width * 0.57
                 height: width
-                scale: knob.isPushed ? 0.92 : 1.0
-                anchors.verticalCenterOffset: knob.isPushed ? 1.2 : 0.0
+                scale: knob.isPushed ? 0.91 : 1.0
+                anchors.verticalCenterOffset: knob.isPushed ? 1.3 : 0.0
 
                 Behavior on scale {
-                    NumberAnimation { duration: 60; easing.type: Easing.OutQuad }
+                    NumberAnimation { duration: 55; easing.type: Easing.OutQuad }
                 }
 
-                // Matte-black outer fluted body
+                // Matte black rubberized fluted outer skirt
                 Rectangle {
                     anchors.fill: parent
                     radius: width / 2
-                    border.width: 1.1
-                    border.color: knob.isPushed ? "#FF6B60" : "#383531"
+                    border.width: 1.0
+                    border.color: knob.isPushed ? "#FF6B5C" : "#38404C"
 
                     gradient: Gradient {
-                        GradientStop { position: 0.00; color: "#2A2826" }
-                        GradientStop { position: 0.45; color: "#1C1B19" }
-                        GradientStop { position: 1.00; color: "#11100F" }
+                        GradientStop { position: 0.00; color: "#2F3540" }
+                        GradientStop { position: 0.42; color: "#1A1E25" }
+                        GradientStop { position: 1.00; color: "#0D0F13" }
                     }
                 }
 
-                // 16 Tactile BCR2000 radial flutes around perimeter
-                Repeater {
-                    model: 16
-                    delegate: Item {
-                        required property int index
-                        anchors.fill: parent
-                        rotation: index * 22.5
+                // 16 Tactile radial rubber grip flutes that rotate subtly with encoder motion
+                Item {
+                    anchors.fill: parent
+                    rotation: knob.clampedValue * 270.0
 
-                        Rectangle {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            y: 1.2
-                            width: Math.max(1.1, capBody.width * 0.042)
-                            height: Math.max(2.6, capBody.height * 0.095)
-                            radius: width / 2
-                            color: (index % 2 === 0) ? "#47443F" : "#0B0A09"
-                            opacity: 0.65
+                    Repeater {
+                        model: 16
+                        delegate: Item {
+                            required property int index
+                            anchors.fill: parent
+                            rotation: index * 22.5
+
+                            Rectangle {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                y: 1.0
+                                width: Math.max(1.2, capBody.width * 0.046)
+                                height: Math.max(2.6, capBody.height * 0.11)
+                                radius: width / 2
+                                color: (index % 2 === 0) ? "#525B6B" : "#080A0D"
+                                opacity: 0.74
+                            }
                         }
                     }
                 }
 
-                // Beveled matte-black inner cap face
+                // Signature BCR2000 beveled bright gunmetal rim ring around the top cap
                 Rectangle {
                     anchors.centerIn: parent
-                    width: parent.width * 0.76
+                    width: parent.width * 0.77
                     height: width
                     radius: width / 2
-                    border.width: 0.85
-                    border.color: knob.isPushed ? "#FF574D" : "#3E3B37"
+                    border.width: 1.15
+                    border.color: knob.isPushed ? "#FF6252" : "#6A7689"
 
                     gradient: Gradient {
-                        GradientStop { position: 0.00; color: "#252422" }
-                        GradientStop { position: 0.55; color: "#191816" }
-                        GradientStop { position: 1.00; color: "#131211" }
+                        GradientStop { position: 0.00; color: "#586375" }
+                        GradientStop { position: 0.36; color: "#323945" }
+                        GradientStop { position: 1.00; color: "#1B2028" }
                     }
                 }
 
-                // Subtle center press glow ring for push encoders
+                // Inner satin concave dished top face
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: parent.width * 0.62
+                    height: width
+                    radius: width / 2
+                    border.width: 0.6
+                    border.color: "#151920"
+
+                    gradient: Gradient {
+                        GradientStop { position: 0.00; color: "#20262F" }
+                        GradientStop { position: 0.52; color: "#313946" }
+                        GradientStop { position: 1.00; color: "#4D5768" }
+                    }
+                }
+
+                // Subtle specular rim catchlight on upper lip
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: parent.height * 0.14
+                    width: parent.width * 0.38
+                    height: 1.4
+                    radius: 0.7
+                    color: "#C4D1E3"
+                    opacity: 0.42
+                }
+
+                // Subtle crimson center glow when a top push-encoder is actively pressed
                 Rectangle {
                     visible: knob.pushable && knob.isPushed
                     anchors.centerIn: parent
-                    width: parent.width * 0.42
+                    width: parent.width * 0.44
                     height: width
                     radius: width / 2
-                    color: "#FF3B2F"
-                    opacity: 0.35
-                }
-
-                // Rotating position pointer notch (-135 deg to +135 deg)
-                Item {
-                    anchors.fill: parent
-                    rotation: -135.0 + knob.clampedValue * 270.0
-
-                    Rectangle {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        y: Math.max(2.4, parent.height * 0.095)
-                        width: Math.max(2.1, parent.width * 0.072)
-                        height: Math.max(5.5, parent.height * 0.24)
-                        radius: width / 2
-                        color: knob.isPushed ? "#FF6B60" : "#EAE6DC"
-                    }
+                    color: knob.ledColor
+                    opacity: 0.38
                 }
             }
 
@@ -374,35 +414,9 @@ Item {
                 }
             }
         }
-
-        // Crisp minimal silkscreen label & numeric value readout
-        Row {
-            visible: knob.label.length > 0 || knob.valueText.length > 0
-            anchors.top: dialArea.bottom
-            anchors.topMargin: 1
-            anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 4
-
-            Text {
-                visible: knob.label.length > 0
-                text: knob.label
-                font.pixelSize: 10
-                font.bold: true
-                font.letterSpacing: 0.3
-                color: knob.selected ? "#FF6E63" : "#C9C4BA"
-            }
-
-            Text {
-                visible: knob.valueText.length > 0
-                text: knob.valueText
-                font.pixelSize: 9
-                font.family: root.monoFamily
-                color: knob.selected ? "#F2ECE1" : "#8F8A80"
-            }
-        }
     }
 
-    // Authentic Behringer BCR2000 Dark Matte Hardware Button with Integrated Red LED Window
+    // Authentic Behringer BCR2000 Sculpted Dark Charcoal Hardware Button with Integrated Red LED Lens Window
     component BcrHardwareButton: Item {
         id: btn
 
@@ -410,10 +424,10 @@ Item {
         property bool ledOn: false
         property bool pressed: false
         property bool selected: false
-        property color ledColor: "#FF3B2F"
-        property color unlitLedColor: "#2C1514"
-        property bool compactBar: false
+        property color ledColor: root.bcrLedRed
+        property color unlitLedColor: root.bcrButtonLedUnlit
         property bool showLedBar: true
+        property bool compactLed: false
 
         signal pressStateChanged(bool down)
         signal clicked()
@@ -428,50 +442,41 @@ Item {
             anchors.verticalCenterOffset: btn.isDown ? 1.0 : 0.0
 
             Behavior on scale {
-                NumberAnimation { duration: 55; easing.type: Easing.OutQuad }
+                NumberAnimation { duration: 50; easing.type: Easing.OutQuad }
             }
 
-            // Soft warm crimson LED bloom around illuminated or actively pressed keycap
+            // Warm red-orange outer bloom when illuminated or pressed
             Rectangle {
                 visible: (btn.ledOn || btn.isDown) && btn.showLedBar
                 anchors.fill: parent
-                anchors.margins: -2.5
-                radius: 6.5
+                anchors.margins: -2.2
+                radius: 5.5
                 color: btn.ledColor
-                opacity: btn.isDown ? 0.34 : 0.22
+                opacity: btn.isDown ? 0.34 : 0.24
             }
 
-            // Recessed dark bezel well
+            // Deep recessed bezel well on steel-blue faceplate
             Rectangle {
                 anchors.fill: parent
-                radius: 4.5
-                color: "#0A0908"
-                border.width: btn.selected ? 1.5 : 1
-                border.color: btn.selected ? "#E85D4A" : "#2D2A26"
+                radius: 4.0
+                color: "#090C11"
+                border.width: btn.selected ? 1.5 : 0.9
+                border.color: btn.selected ? "#FF5D4D" : "#4A5B74"
             }
 
-            // Matte dark-gray sculpted BCR2000 keycap
+            // Dark charcoal rubberized molded BCR2000 keycap
             Rectangle {
                 id: keycap
                 anchors.fill: parent
-                anchors.margins: 1.8
-                radius: 3.2
-                border.width: btn.isDown ? 1.2 : 0.9
-                border.color: btn.isDown ? "#FF6B60" : (btn.ledOn ? "#8A332D" : "#44413C")
+                anchors.margins: 1.6
+                radius: 2.8
+                border.width: btn.isDown ? 1.1 : 0.85
+                border.color: btn.isDown ? "#FF6B5C" : (btn.ledOn ? "#92352C" : "#515A69")
 
                 gradient: Gradient {
-                    GradientStop {
-                        position: 0.00
-                        color: btn.isDown ? "#242220" : "#353330"
-                    }
-                    GradientStop {
-                        position: 0.55
-                        color: btn.isDown ? "#1C1A18" : "#262421"
-                    }
-                    GradientStop {
-                        position: 1.00
-                        color: btn.isDown ? "#151412" : "#1D1B19"
-                    }
+                    GradientStop { position: 0.00; color: btn.isDown ? "#22262E" : "#3B4250" }
+                    GradientStop { position: 0.50; color: btn.isDown ? "#191C22" : "#262B35" }
+                    GradientStop { position: 1.00; color: btn.isDown ? "#12151A" : "#1A1F27" }
                 }
 
                 // Subtle top chamfer specular catchlight
@@ -483,18 +488,25 @@ Item {
                     anchors.rightMargin: 3
                     anchors.topMargin: 1
                     height: 1
-                    color: "#FFFFFF"
-                    opacity: btn.isDown ? 0.06 : 0.14
+                    color: "#DCE6F4"
+                    opacity: btn.isDown ? 0.08 : 0.22
                 }
 
-                // Subtle warm red reflection spill across top half of keycap when LED is lit or pressed
+                // Tactile concave finger dish depression on center of cap
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: parent.width - 6
+                    height: parent.height - 5
+                    radius: 2
+                    color: "#000000"
+                    opacity: 0.16
+                }
+
+                // Subtle crimson light spill across cap surface when LED is lit
                 Rectangle {
                     visible: (btn.ledOn || btn.isDown) && btn.showLedBar
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
+                    anchors.fill: parent
                     anchors.margins: 1
-                    height: parent.height * 0.55
                     radius: 2
                     gradient: Gradient {
                         GradientStop { position: 0.0; color: Qt.rgba(btn.ledColor.r, btn.ledColor.g, btn.ledColor.b, btn.isDown ? 0.32 : 0.22) }
@@ -502,25 +514,39 @@ Item {
                     }
                 }
 
-                // Integrated Behringer BCR2000 Red LED Window / Bar
+                // Integrated Behringer Rectangular Red LED Lens Window
                 Rectangle {
-                    id: ledWindow
                     visible: btn.showLedBar
                     anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.top: parent.top
-                    anchors.topMargin: btn.compactBar ? 3.2 : 4.2
-                    width: Math.max(16, parent.width * (btn.compactBar ? 0.44 : 0.48))
-                    height: btn.compactBar ? 3.2 : 3.8
-                    radius: height / 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.verticalCenterOffset: btn.label.length > 0 ? -4.5 : -1.0
+                    width: Math.max(16, parent.width * (btn.compactLed ? 0.48 : 0.52))
+                    height: btn.compactLed ? 3.8 : 4.4
+                    radius: 1.8
                     color: (btn.ledOn || btn.isDown) ? btn.ledColor : btn.unlitLedColor
-                    border.width: 0.5
-                    border.color: (btn.ledOn || btn.isDown) ? "#FFA59D" : "#170C0B"
+                    border.width: 0.6
+                    border.color: (btn.ledOn || btn.isDown) ? "#FFB8A8" : "#2D1114"
 
-                    // Vivid inner bloom halo when lit or pressed
+                    // Subtle translucent acrylic lens sheen when unlit (clearly off, visibly ruby-red)
+                    Rectangle {
+                        visible: !(btn.ledOn || btn.isDown)
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.leftMargin: 1.5
+                        anchors.rightMargin: 1.5
+                        anchors.topMargin: 0.7
+                        height: 1.1
+                        radius: 0.5
+                        color: "#9E4548"
+                        opacity: 0.45
+                    }
+
+                    // Vivid LED glow halo
                     Rectangle {
                         visible: btn.ledOn || btn.isDown
                         anchors.fill: parent
-                        anchors.margins: -2.5
+                        anchors.margins: -2.6
                         radius: height / 2
                         color: btn.ledColor
                         opacity: 0.50
@@ -530,30 +556,30 @@ Item {
                     Rectangle {
                         visible: btn.ledOn || btn.isDown
                         anchors.centerIn: parent
-                        width: parent.width * 0.72
-                        height: Math.max(1.2, parent.height * 0.42)
+                        width: parent.width * 0.74
+                        height: Math.max(1.3, parent.height * 0.40)
                         radius: height / 2
-                        color: "#FFD2CD"
-                        opacity: 0.85
+                        color: "#FFDDD4"
+                        opacity: 0.90
                     }
                 }
 
-                // Silkscreen keycap legend
+                // Optional cap legend (used for PRESET arrow keys)
                 Text {
+                    visible: btn.label.length > 0
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.leftMargin: 3
                     anchors.rightMargin: 3
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.verticalCenterOffset: btn.showLedBar ? (btn.compactBar ? 3.5 : 4.5) : 0
+                    anchors.verticalCenterOffset: btn.showLedBar ? 4.5 : 0
                     horizontalAlignment: Text.AlignHCenter
                     text: btn.label
                     fontSizeMode: Text.HorizontalFit
                     minimumPixelSize: 8
                     font.pixelSize: 10
                     font.bold: true
-                    font.letterSpacing: 0.4
-                    color: (btn.ledOn || btn.isDown) ? "#FFF6F2" : "#C5C0B6"
+                    color: (btn.ledOn || btn.isDown) ? "#FFF5F0" : "#DCE5F0"
                 }
             }
         }
@@ -586,6 +612,31 @@ Item {
         }
     }
 
+    // Authentic Behringer BCR2000 White Enamel Scribble Strip Bar
+    component BcrScribbleStrip: Rectangle {
+        id: strip
+        radius: 2.0
+        border.width: 0.9
+        border.color: "#141C27"
+
+        gradient: Gradient {
+            GradientStop { position: 0.00; color: root.scribbleTop }
+            GradientStop { position: 0.18; color: root.scribbleMid }
+            GradientStop { position: 1.00; color: root.scribbleBottom }
+        }
+
+        // Subtle inner top recess shadow for crisp enamel depth
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 1
+            height: 1.4
+            color: "#A4B0C0"
+            opacity: 0.36
+        }
+    }
+
     Item {
         id: chassisContainer
         width: root.naturalWidth
@@ -594,310 +645,117 @@ Item {
         transformOrigin: Item.Center
         scale: root.panelScale
 
-        // Authentic Behringer BCR2000 Matte Dark-Charcoal Sculpted Metal Chassis
+        // Outer Behringer BCR2000 Hardware Chassis
         Rectangle {
             id: chassis
             anchors.fill: parent
-            radius: 14
-            border.width: 1.6
-            border.color: "#45423D"
+            radius: 13
+            color: "#1B222C"
+            border.width: 1.4
+            border.color: "#4C5A6E"
+            clip: true
 
-            gradient: Gradient {
-                GradientStop { position: 0.00; color: "#211F1D" }
-                GradientStop { position: 0.09; color: "#1A1917" }
-                GradientStop { position: 0.86; color: "#151412" }
-                GradientStop { position: 1.00; color: "#121110" }
-            }
-
-            // Left Sculpted Aluminum / Gunmetal Side Cheek Trim
+            // Left Molded Charcoal-Slate End Cheek
             Rectangle {
-                anchors.left: parent.left
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                anchors.margins: 2
-                width: 9
-                radius: 11
+                x: 0
+                y: 0
+                width: 15
+                height: parent.height
+                radius: 12
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
-                    GradientStop { position: 0.00; color: "#524F49" }
-                    GradientStop { position: 0.45; color: "#393632" }
-                    GradientStop { position: 0.88; color: "#252320" }
-                    GradientStop { position: 1.00; color: "#0B0A09" }
+                    GradientStop { position: 0.00; color: "#3C4554" }
+                    GradientStop { position: 0.36; color: "#2A313D" }
+                    GradientStop { position: 0.84; color: "#1D222B" }
+                    GradientStop { position: 1.00; color: "#0D1117" }
                 }
             }
 
-            // Right Sculpted Aluminum / Gunmetal Side Cheek Trim
+            // Right Molded Charcoal-Slate End Cheek
             Rectangle {
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                anchors.margins: 2
-                width: 9
-                radius: 11
+                x: parent.width - 15
+                y: 0
+                width: 15
+                height: parent.height
+                radius: 12
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
-                    GradientStop { position: 0.00; color: "#0B0A09" }
-                    GradientStop { position: 0.12; color: "#252320" }
-                    GradientStop { position: 0.55; color: "#393632" }
-                    GradientStop { position: 1.00; color: "#524F49" }
+                    GradientStop { position: 0.00; color: "#0D1117" }
+                    GradientStop { position: 0.16; color: "#1D222B" }
+                    GradientStop { position: 0.64; color: "#2A313D" }
+                    GradientStop { position: 1.00; color: "#3C4554" }
                 }
             }
 
-            // Subtle upper slanted metal faceplate catchlight
-            Rectangle {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.leftMargin: 12
-                anchors.rightMargin: 12
-                anchors.topMargin: 2
-                height: 36
-                radius: 8
-                gradient: Gradient {
-                    GradientStop { position: 0.0; color: "#15FFFFFF" }
-                    GradientStop { position: 1.0; color: "#00FFFFFF" }
-                }
-            }
-
-            // Corner Recessed Hex Chassis Screws
-            Repeater {
-                model: [
-                    { sx: 18, sy: 10 }, { sx: 902, sy: 10 },
-                    { sx: 18, sy: 440 }, { sx: 902, sy: 440 }
-                ]
-                delegate: Rectangle {
-                    required property var modelData
-                    x: modelData.sx - 4
-                    y: modelData.sy - 4
-                    width: 8
-                    height: 8
-                    radius: 4
-                    color: "#282623"
-                    border.width: 0.9
-                    border.color: "#47443F"
-
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: 3
-                        height: 3
-                        radius: 1.5
-                        color: "#0C0B0A"
-                    }
-                }
-            }
-
-            // Top Silkscreen Header: B-CONTROL ROTARY / BCR2000 Branding & Preset / Active Group Indicators
+            // Center Powder-Coated Behringer Steel-Blue Metallic Faceplate Body
             Item {
-                x: 24
-                y: 8
-                width: root.naturalWidth - 48
-                height: 30
+                id: metalBody
+                x: 15
+                y: 1
+                width: root.naturalWidth - 30
+                height: root.naturalHeight - 2
 
-                Row {
-                    anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 10
-
-                    // Signature Behringer crimson accent bar
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 3.5
-                        height: 17
-                        radius: 1.5
-                        color: "#E03A2F"
-                    }
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "B-CONTROL ROTARY"
-                        font.pixelSize: 12
-                        font.bold: true
-                        font.letterSpacing: 1.6
-                        color: "#C4BFB5"
-                    }
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "BCR2000"
-                        font.pixelSize: 17
-                        font.bold: true
-                        font.letterSpacing: 2.2
-                        color: "#F3EFE7"
-                    }
-
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 1
-                        height: 14
-                        color: "#3A3733"
-                    }
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "32 ENCODERS  ·  15-SEG LED COLLARS"
-                        font.pixelSize: 9
-                        font.bold: true
-                        font.letterSpacing: 1.0
-                        color: "#8A857C"
-                    }
-
-                    // Warm gunmetal preset badge (zero cool blue cast)
-                    Rectangle {
-                        objectName: "bcrPresetBadge"
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Math.max(108, presetRow.implicitWidth + 18)
-                        height: 21
-                        radius: 4
-                        color: "#141312"
-                        border.width: 1
-                        border.color: "#3D3A35"
-
-                        Row {
-                            id: presetRow
-                            anchors.centerIn: parent
-                            spacing: 5
-                            Text {
-                                text: "PRESET"
-                                font.pixelSize: 9
-                                font.bold: true
-                                font.letterSpacing: 0.8
-                                color: "#8F8A80"
-                            }
-                            Text {
-                                text: root.presetName
-                                font.pixelSize: 10
-                                font.bold: true
-                                font.family: root.monoFamily
-                                color: "#ECE7DD"
-                            }
-                        }
-                    }
-                }
-
-                // Active Encoder Group 1..4 Hardware Indicator
+                // 1. TOP SLOPED METALLIC HOOD LIP (real BCR2000 angled upper casing)
                 Rectangle {
-                    objectName: "bcrActiveGroupBadge"
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 92
-                    height: 21
-                    radius: 4
-                    color: "#251211"
-                    border.width: 1.1
-                    border.color: "#D9362B"
+                    x: 0
+                    y: 0
+                    width: parent.width
+                    height: 20
+                    gradient: Gradient {
+                        GradientStop { position: 0.00; color: "#687B96" }
+                        GradientStop { position: 0.28; color: "#51637D" }
+                        GradientStop { position: 0.78; color: "#3B4B62" }
+                        GradientStop { position: 1.00; color: "#253143" }
+                    }
 
-                    Row {
-                        anchors.centerIn: parent
-                        spacing: 6
-                        Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 6
-                            height: 6
-                            radius: 3
-                            color: "#FF3B2F"
-                        }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "GROUP " + (root.activeGroup + 1)
-                            font.pixelSize: 10
-                            font.bold: true
-                            font.letterSpacing: 0.7
-                            color: "#FF7B72"
-                        }
+                    // Specular catchlight along top metallic chamfer
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.topMargin: 1.5
+                        height: 1.5
+                        color: "#B4C6DF"
+                        opacity: 0.48
+                    }
+
+                    // Crease shadow separating top hood from upper deck
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        height: 2
+                        color: "#111721"
                     }
                 }
-            }
 
-            // Subtle silkscreen rule under top header
-            Rectangle {
-                x: 20
-                y: 40
-                width: root.naturalWidth - 40
-                height: 1
-                color: "#2C2A26"
-            }
+                // 2. UPPER TILTED DECK SURFACE (continuous Behringer cool steel-blue faceplate)
+                Rectangle {
+                    id: upperDeckSurface
+                    x: 0
+                    y: 20
+                    width: parent.width
+                    height: 214
+                    gradient: Gradient {
+                        GradientStop { position: 0.00; color: root.faceplateTop }
+                        GradientStop { position: 0.18; color: root.faceplateMid }
+                        GradientStop { position: 0.84; color: "#283548" }
+                        GradientStop { position: 1.00; color: root.faceplateLow }
+                    }
 
-            // Main Control Faceplate: Left 8-Column Matrix + Right Utility Column
-            Row {
-                x: 18
-                y: 46
-                spacing: 12
+                    // LEFT 8-COLUMN UPPER MATRIX (x: 9, width: 594)
+                    Item {
+                        id: upperLeftDeck
+                        x: 9
+                        y: 6
+                        width: 594
+                        height: 202
 
-                // Left 8-Column Control Deck (Total width: 722px, height: 392px)
-                Column {
-                    width: 722
-                    spacing: 5
-
-                    // TOP SECTION: 8 Push-Encoders (Active Group P1..P4) with 15-Segment Red LED Collars
-                    Rectangle {
-                        width: 722
-                        height: 98
-                        radius: 6
-                        color: "#141312"
-                        border.width: 1
-                        border.color: "#2F2C28"
-
-                        // Subtle crimson top rule signifying the 4-group push encoder bank
-                        Rectangle {
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.top: parent.top
-                            anchors.leftMargin: 10
-                            anchors.rightMargin: 10
-                            anchors.topMargin: 1
-                            height: 1.5
-                            color: "#7A231E"
-                        }
-
-                        // Subtle vertical column alignment hairlines between the 8 columns
-                        Repeater {
-                            model: 7
-                            delegate: Rectangle {
-                                required property int index
-                                x: 5 + 24 + 4 + (index + 1) * 82 + index * 4 + 1.5
-                                y: 8
-                                width: 1
-                                height: parent.height - 16
-                                color: "#211F1D"
-                            }
-                        }
-
+                        // ROW 1: 8 TOP PUSH-ENCODERS (Active Group 1..4) directly on steel-blue faceplate
                         Row {
-                            anchors.fill: parent
-                            anchors.leftMargin: 5
-                            anchors.rightMargin: 5
-                            anchors.topMargin: 5
-                            anchors.bottomMargin: 4
+                            x: 3
+                            y: 3
                             spacing: 4
-
-                            // Row silkscreen label (P1..P4 + PUSH)
-                            Item {
-                                width: 24
-                                height: parent.height
-
-                                Column {
-                                    anchors.centerIn: parent
-                                    spacing: 3
-
-                                    Text {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        text: "P" + (root.activeGroup + 1)
-                                        font.pixelSize: 12
-                                        font.bold: true
-                                        font.family: root.monoFamily
-                                        color: "#FF574D"
-                                    }
-
-                                    Text {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        text: "PUSH"
-                                        font.pixelSize: 7
-                                        font.bold: true
-                                        font.letterSpacing: 0.4
-                                        color: "#7C776E"
-                                    }
-                                }
-                            }
 
                             Repeater {
                                 model: 8
@@ -906,27 +764,27 @@ Item {
                                     readonly property var encItem: root.topEncoderAt(index)
                                     readonly property string baseLabel: encItem.label
                                         ? String(encItem.label)
-                                        : ("P" + (root.activeGroup + 1) + "." + (index + 1))
+                                        : ("G" + (root.activeGroup + 1) + "\u00B7E" + (index + 1))
                                     readonly property real encValue: Number(encItem.value !== undefined ? encItem.value : 0.5)
+                                    readonly property int midiVal: Math.round(Math.max(0, Math.min(1, encValue)) * 127)
                                     readonly property bool isPushed: Boolean(encItem.pushed)
-                                    width: 82
+                                    readonly property bool isSelected: root.selectedControlId === ("encoder." + encItem.index)
+                                        || root.selectedControlId === ("topEncoder." + index)
+                                    width: 70
                                     spacing: 2
 
                                     BcrEncoderKnob {
                                         objectName: "bcrTopEncoder_" + index
                                         anchors.horizontalCenter: parent.horizontalCenter
-                                        width: 80
-                                        height: 70
+                                        width: 62
+                                        height: 62
                                         segmentCount: 15
                                         value: encValue
                                         ringMode: encItem.ringMode ? String(encItem.ringMode) : "fan"
-                                        ledColor: "#FF3B2F"
+                                        ledColor: root.bcrLedRed
                                         pushable: true
                                         pushed: isPushed
-                                        label: baseLabel
-                                        valueText: String(Math.round(Math.max(0, Math.min(1, encValue)) * 127))
-                                        selected: root.selectedControlId === ("encoder." + encItem.index)
-                                            || root.selectedControlId === ("topEncoder." + index)
+                                        selected: isSelected
                                         onInteracted: root.emitSelect("encoder." + encItem.index, baseLabel, value, "BCR2000 Push Encoder")
                                         onDeltaMoved: function(delta) {
                                             if (root.controller && typeof root.controller.nudgeEncoder === "function") {
@@ -940,39 +798,52 @@ Item {
                                         }
                                     }
 
-                                    // Interactive Push-Click Pill & LED Feedback (mirrors SwiftUI PushButtonCell)
+                                    // Sleek dark silkscreen legend & push-click strip (matches dark band under real top encoders)
                                     Rectangle {
-                                        id: pushPill
+                                        id: topPushStrip
                                         anchors.horizontalCenter: parent.horizontalCenter
-                                        width: 56
-                                        height: 14
-                                        radius: 7
-                                        color: (isPushed || pushPillMouse.pressed) ? "#3A1614" : "#1C1A18"
-                                        border.width: 0.9
-                                        border.color: (isPushed || pushPillMouse.pressed) ? "#FF4A3D" : "#34312D"
+                                        width: 66
+                                        height: 15
+                                        radius: 2.5
+                                        color: (isPushed || topPushMouse.pressed)
+                                            ? "#4E1B1A"
+                                            : (isSelected ? "#1D2838" : "#1C2636")
+                                        border.width: (isPushed || topPushMouse.pressed) ? 0.9 : 0.6
+                                        border.color: (isPushed || topPushMouse.pressed)
+                                            ? "#FF4E3B"
+                                            : (isSelected ? "#A8B8CE" : "#3F4F66")
 
                                         Row {
                                             anchors.centerIn: parent
-                                            spacing: 4
+                                            spacing: 3
+
                                             Rectangle {
                                                 anchors.verticalCenter: parent.verticalCenter
-                                                width: 4.5
-                                                height: 4.5
-                                                radius: 2.25
-                                                color: (isPushed || pushPillMouse.pressed) ? "#FF3B2F" : "#3A1D1B"
+                                                width: 4
+                                                height: 4
+                                                radius: 2
+                                                color: (isPushed || topPushMouse.pressed) ? "#FF3B22" : "#4A2729"
                                             }
+
                                             Text {
                                                 anchors.verticalCenter: parent.verticalCenter
-                                                text: (index + 1) + "·PUSH"
-                                                font.pixelSize: 8
+                                                text: baseLabel
+                                                font.pixelSize: 9
                                                 font.bold: true
-                                                font.letterSpacing: 0.3
-                                                color: (isPushed || pushPillMouse.pressed) ? "#FF9C95" : "#8F8A80"
+                                                color: (isPushed || topPushMouse.pressed) ? "#FFD2CA" : (isSelected ? "#FFFFFF" : "#E0E7F1")
+                                            }
+
+                                            Text {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: String(midiVal)
+                                                font.pixelSize: 8
+                                                font.family: root.monoFamily
+                                                color: (isPushed || topPushMouse.pressed) ? "#FFB4A8" : "#9DB0C8"
                                             }
                                         }
 
                                         MouseArea {
-                                            id: pushPillMouse
+                                            id: topPushMouse
                                             anchors.fill: parent
                                             cursorShape: Qt.PointingHandCursor
                                             onPressed: function(mouse) {
@@ -997,70 +868,123 @@ Item {
                                 }
                             }
                         }
-                    }
 
-                    // MIDDLE SECTION: 2 Rows x 8 Authentic BCR2000 Wide Rectangular Buttons with Red LED Windows
-                    Rectangle {
-                        width: 722
-                        height: 68
-                        radius: 6
-                        color: "#141312"
-                        border.width: 1
-                        border.color: "#2F2C28"
+                        // Authentic Behringer white silkscreen frame enclosing the 2x8 button bank & scribble strips
+                        Rectangle {
+                            x: 0
+                            y: 86
+                            width: parent.width
+                            height: 114
+                            radius: 4
+                            color: "#222E3F"
+                            border.width: 1.0
+                            border.color: root.silkscreenRule
 
-                        Column {
-                            anchors.fill: parent
-                            anchors.leftMargin: 5
-                            anchors.rightMargin: 5
-                            anchors.topMargin: 5
-                            anchors.bottomMargin: 5
-                            spacing: 6
+                            Column {
+                                x: 3
+                                y: 6
+                                spacing: 7
 
-                            Repeater {
-                                model: 2
-                                delegate: Row {
-                                    id: buttonRow
-                                    required property int index
-                                    spacing: 4
+                                Repeater {
+                                    model: 2
+                                    delegate: Column {
+                                        id: btnBankRow
+                                        required property int index
+                                        spacing: 3
 
-                                    Item {
-                                        width: 24
-                                        height: 26
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: "B" + (buttonRow.index + 1)
-                                            font.pixelSize: 10
-                                            font.bold: true
-                                            font.family: root.monoFamily
-                                            color: "#9A958B"
+                                        // 8 Dark Molded Hardware Buttons with Red LED Windows
+                                        Row {
+                                            spacing: 4
+                                            Repeater {
+                                                model: 8
+                                                delegate: Item {
+                                                    required property int index
+                                                    readonly property int btnPos: btnBankRow.index * 8 + index
+                                                    readonly property var btnItem: root.buttonAt(btnPos, "B" + (btnPos + 1))
+                                                    width: 70
+                                                    height: 25
+
+                                                    BcrHardwareButton {
+                                                        objectName: "bcrButton_" + btnPos
+                                                        anchors.centerIn: parent
+                                                        width: 58
+                                                        height: 24
+                                                        showLedBar: true
+                                                        ledColor: root.bcrLedRed
+                                                        ledOn: Boolean(btnItem.ledOn)
+                                                        pressed: Boolean(btnItem.pressed)
+                                                        selected: root.selectedControlId === root.buttonIdForPos(btnPos, btnItem)
+                                                        onPressStateChanged: function(down) {
+                                                            var bid = root.buttonIdForPos(btnPos, btnItem)
+                                                            var lbl = btnItem.label ? String(btnItem.label) : ("B" + (btnPos + 1))
+                                                            root.emitSelect(bid, lbl, down ? 1.0 : 0.0, "BCR2000 Button")
+                                                            if (root.controller && typeof root.controller.pressButton === "function") {
+                                                                root.controller.pressButton(bid, down)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
-                                    }
 
-                                    Repeater {
-                                        model: 8
-                                        delegate: Item {
-                                            required property int index
-                                            readonly property int btnPos: buttonRow.index * 8 + index
-                                            readonly property var btnItem: root.buttonAt(btnPos, "B" + (btnPos + 1))
-                                            width: 82
-                                            height: 26
+                                        // Iconic Continuous White Scribble Strip directly beneath button row
+                                        BcrScribbleStrip {
+                                            width: 588
+                                            height: 19
 
-                                            BcrHardwareButton {
-                                                objectName: "bcrButton_" + btnPos
-                                                anchors.centerIn: parent
-                                                width: 78
-                                                height: 26
-                                                compactBar: true
-                                                label: btnItem.label ? String(btnItem.label) : ("B" + (btnPos + 1))
-                                                ledColor: "#FF3B2F"
-                                                ledOn: Boolean(btnItem.ledOn)
-                                                pressed: Boolean(btnItem.pressed)
-                                                selected: root.selectedControlId === root.buttonIdForPos(btnPos, btnItem)
-                                                onPressStateChanged: function(down) {
-                                                    var bid = root.buttonIdForPos(btnPos, btnItem)
-                                                    root.emitSelect(bid, label, down ? 1.0 : 0.0, "BCR2000 Button")
-                                                    if (root.controller && typeof root.controller.pressButton === "function") {
-                                                        root.controller.pressButton(bid, down)
+                                            Row {
+                                                anchors.fill: parent
+                                                spacing: 4
+
+                                                Repeater {
+                                                    model: 8
+                                                    delegate: Item {
+                                                        required property int index
+                                                        readonly property int btnPos: btnBankRow.index * 8 + index
+                                                        readonly property var btnItem: root.buttonAt(btnPos, "B" + (btnPos + 1))
+                                                        readonly property string btnLabel: btnItem.label ? String(btnItem.label) : ("B" + (btnPos + 1))
+                                                        readonly property bool isSel: root.selectedControlId === root.buttonIdForPos(btnPos, btnItem)
+                                                        readonly property bool isLit: Boolean(btnItem.ledOn) || Boolean(btnItem.pressed)
+                                                        width: 70
+                                                        height: parent.height
+
+                                                        // Subtle divider tick between scribble strip slots
+                                                        Rectangle {
+                                                            visible: index > 0
+                                                            x: -2.5
+                                                            y: 3.5
+                                                            width: 1
+                                                            height: parent.height - 7
+                                                            color: "#CFD7E2"
+                                                            opacity: 0.72
+                                                        }
+
+                                                        // Subtle active/selection underline accent on strip
+                                                        Rectangle {
+                                                            visible: isSel || isLit
+                                                            anchors.left: parent.left
+                                                            anchors.right: parent.right
+                                                            anchors.bottom: parent.bottom
+                                                            anchors.leftMargin: 6
+                                                            anchors.rightMargin: 6
+                                                            anchors.bottomMargin: 1.2
+                                                            height: 2
+                                                            radius: 1
+                                                            color: isSel ? "#D92D20" : "#E05246"
+                                                            opacity: isSel ? 0.95 : 0.65
+                                                        }
+
+                                                        Text {
+                                                            anchors.centerIn: parent
+                                                            width: parent.width - 6
+                                                            horizontalAlignment: Text.AlignHCenter
+                                                            elide: Text.ElideRight
+                                                            text: btnLabel
+                                                            font.pixelSize: 10
+                                                            font.bold: true
+                                                            font.letterSpacing: 0.3
+                                                            color: isSel ? "#C62319" : root.scribbleInk
+                                                        }
                                                     }
                                                 }
                                             }
@@ -1071,83 +995,248 @@ Item {
                         }
                     }
 
-                    // BOTTOM SECTION: 3 Rows x 8 Lower Rotary Encoders (24 Knobs, Aligned with Columns 1..8)
-                    Rectangle {
-                        width: 722
-                        height: 216
-                        radius: 6
-                        color: "#141312"
-                        border.width: 1
-                        border.color: "#2F2C28"
+                    // RIGHT UPPER UTILITY BLOCK: 4-Digit Red LED Display, Encoder Groups (with White Strips), USB/MIDI Status LEDs
+                    Item {
+                        id: upperRightDeck
+                        x: 615
+                        y: 6
+                        width: 156
+                        height: 202
 
-                        // Subtle vertical column alignment hairlines matching top encoders & buttons
-                        Repeater {
-                            model: 7
-                            delegate: Rectangle {
-                                required property int index
-                                x: 5 + 24 + 4 + (index + 1) * 82 + index * 4 + 1.5
-                                y: 8
-                                width: 1
-                                height: parent.height - 16
-                                color: "#1F1D1B"
+                        // 1. 4-Digit Red 7-Segment LED Display in Deep Recessed Smoked Bezel with Crisp White Silkscreen Frame
+                        Rectangle {
+                            objectName: "bcr2000Display"
+                            x: 0
+                            y: 0
+                            width: parent.width
+                            height: 44
+                            radius: 5
+                            color: "#090C11"
+                            border.width: 1.2
+                            border.color: root.silkscreenMuted
+
+                            SevenSegmentDisplay {
+                                id: bcrDisplay
+                                objectName: "bcrSevenSegDisplay"
+                                anchors.fill: parent
+                                anchors.margins: 3
+                                digitCount: 4
+                                text: root.displayText
+                                segmentColor: root.bcrLedRed
+                                bezelColor: "#080A0F"
+                                glassColor: "#140506"
+                                selected: root.selectedControlId === "display"
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.emitSelect("display", "4-Digit LED Display", 0.0, root.displayText)
+                                }
+                            }
+
+                            // Subtle smoked-acrylic lens reflection
+                            Rectangle {
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 4
+                                height: 10
+                                radius: 2
+                                gradient: Gradient {
+                                    GradientStop { position: 0.0; color: "#1CFFFFFF" }
+                                    GradientStop { position: 1.0; color: "#00FFFFFF" }
+                                }
                             }
                         }
 
-                        Column {
-                            anchors.fill: parent
-                            anchors.leftMargin: 5
-                            anchors.rightMargin: 5
-                            anchors.topMargin: 5
-                            anchors.bottomMargin: 5
-                            spacing: 2
+                        // 2. ENCODER GROUPS (1..4) in Crisp White-Outlined Silkscreen Box with White Scribble Strips
+                        Rectangle {
+                            x: 0
+                            y: 54
+                            width: parent.width
+                            height: 101
+                            radius: 4
+                            color: root.recessedZone
+                            border.width: 1.0
+                            border.color: root.silkscreenRule
 
-                            Repeater {
-                                model: 3
-                                delegate: Row {
-                                    id: lowerRow
-                                    required property int index
-                                    spacing: 4
+                            // Section title cleanly embedded along top silkscreen border
+                            Rectangle {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                y: -5
+                                width: encGroupTitle.implicitWidth + 10
+                                height: 10
+                                color: root.faceplateMid
 
-                                    Item {
-                                        width: 24
-                                        height: 67
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: "E" + (lowerRow.index + 1)
-                                            font.pixelSize: 10
-                                            font.bold: true
-                                            font.family: root.monoFamily
-                                            color: "#9A958B"
+                                Text {
+                                    id: encGroupTitle
+                                    anchors.centerIn: parent
+                                    text: "ENCODER GROUPS"
+                                    font.pixelSize: 8
+                                    font.bold: true
+                                    font.letterSpacing: 0.7
+                                    color: root.silkscreenPrimary
+                                }
+                            }
+
+                            Column {
+                                anchors.fill: parent
+                                anchors.leftMargin: 7
+                                anchors.rightMargin: 7
+                                anchors.topMargin: 9
+                                anchors.bottomMargin: 5
+                                spacing: 4
+
+                                Repeater {
+                                    model: 2
+                                    delegate: Column {
+                                        id: grpPairRow
+                                        required property int index
+                                        spacing: 2.5
+
+                                        Row {
+                                            spacing: 8
+                                            Repeater {
+                                                model: 2
+                                                delegate: BcrHardwareButton {
+                                                    required property int index
+                                                    readonly property int groupIdx: grpPairRow.index * 2 + index
+                                                    objectName: "bcrGroupButton_" + groupIdx
+                                                    width: 67
+                                                    height: 22
+                                                    compactLed: true
+                                                    showLedBar: true
+                                                    ledColor: root.bcrLedRed
+                                                    ledOn: root.activeGroup === groupIdx
+                                                    pressed: false
+                                                    selected: root.selectedControlId === ("group." + groupIdx)
+                                                    onClicked: root.emitGroup(groupIdx)
+                                                }
+                                            }
+                                        }
+
+                                        // White scribble strip beneath each Encoder Group pair
+                                        BcrScribbleStrip {
+                                            width: 142
+                                            height: 15
+
+                                            Row {
+                                                anchors.fill: parent
+                                                Repeater {
+                                                    model: 2
+                                                    delegate: Item {
+                                                        required property int index
+                                                        readonly property int groupIdx: grpPairRow.index * 2 + index
+                                                        readonly property bool isActive: root.activeGroup === groupIdx
+                                                        width: 71
+                                                        height: parent.height
+
+                                                        Rectangle {
+                                                            visible: index === 1
+                                                            x: 0
+                                                            y: 3
+                                                            width: 1
+                                                            height: parent.height - 6
+                                                            color: "#CFD7E2"
+                                                            opacity: 0.72
+                                                        }
+
+                                                        Rectangle {
+                                                            visible: isActive
+                                                            anchors.left: parent.left
+                                                            anchors.right: parent.right
+                                                            anchors.bottom: parent.bottom
+                                                            anchors.leftMargin: 10
+                                                            anchors.rightMargin: 10
+                                                            anchors.bottomMargin: 1
+                                                            height: 2
+                                                            radius: 1
+                                                            color: "#D92D20"
+                                                        }
+
+                                                        Text {
+                                                            anchors.centerIn: parent
+                                                            text: "GROUP " + (groupIdx + 1)
+                                                            font.pixelSize: 9
+                                                            font.bold: true
+                                                            font.letterSpacing: 0.4
+                                                            color: isActive ? "#C62319" : root.scribbleInk
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
+                                }
+                            }
+                        }
 
-                                    Repeater {
-                                        model: 8
-                                        delegate: BcrEncoderKnob {
-                                            required property int index
-                                            readonly property int lowerPos: lowerRow.index * 8 + index
-                                            readonly property var encItem: root.lowerEncoderAt(lowerPos)
-                                            readonly property string baseLabel: encItem.label
-                                                ? String(encItem.label)
-                                                : ("E" + (lowerRow.index + 1) + "." + (index + 1))
-                                            readonly property real encValue: Number(encItem.value !== undefined ? encItem.value : 0.5)
-                                            objectName: "bcrLowerEncoder_" + lowerPos
-                                            width: 82
-                                            height: 67
-                                            segmentCount: 15
-                                            value: encValue
-                                            ringMode: encItem.ringMode ? String(encItem.ringMode) : "fan"
-                                            ledColor: "#FF3B2F"
-                                            pushable: false
-                                            label: baseLabel
-                                            valueText: String(Math.round(Math.max(0, Math.min(1, encValue)) * 127))
-                                            selected: root.selectedControlId === ("encoder." + encItem.index)
-                                                || root.selectedControlId === ("lowerEncoder." + lowerPos)
-                                            onInteracted: root.emitSelect("encoder." + encItem.index, baseLabel, value, "BCR2000 Lower Encoder")
-                                            onDeltaMoved: function(delta) {
-                                                if (root.controller && typeof root.controller.nudgeEncoder === "function") {
-                                                    root.controller.nudgeEncoder(encItem.index, delta)
+                        // 3. Real BCR2000 Status LEDs Box: M, A, B, SW1, SW2, MODE
+                        Rectangle {
+                            x: 0
+                            y: 164
+                            width: parent.width
+                            height: 36
+                            radius: 4
+                            color: "#1F2A3A"
+                            border.width: 1.0
+                            border.color: root.silkscreenRule
+
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 0
+
+                                Repeater {
+                                    model: [
+                                        { label: "M",    w: 18, lit: false },
+                                        { label: "A",    w: 18, lit: false },
+                                        { label: "B",    w: 18, lit: false },
+                                        { label: "SW1",  w: 28, lit: false },
+                                        { label: "SW2",  w: 28, lit: false },
+                                        { label: "MODE", w: 34, lit: true  }
+                                    ]
+                                    delegate: Item {
+                                        required property var modelData
+                                        width: modelData.w
+                                        height: 24
+
+                                        Column {
+                                            anchors.centerIn: parent
+                                            spacing: 3
+
+                                            Item {
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                width: 8
+                                                height: 8
+
+                                                Rectangle {
+                                                    visible: modelData.lit
+                                                    anchors.centerIn: parent
+                                                    width: 10
+                                                    height: 10
+                                                    radius: 5
+                                                    color: root.bcrLedRed
+                                                    opacity: 0.38
                                                 }
+
+                                                Rectangle {
+                                                    anchors.centerIn: parent
+                                                    width: 5.5
+                                                    height: 5.5
+                                                    radius: 2.75
+                                                    color: modelData.lit ? root.bcrLedRed : root.bcrButtonLedUnlit
+                                                    border.width: 0.55
+                                                    border.color: modelData.lit ? "#FFB5A6" : "#2D1114"
+                                                }
+                                            }
+
+                                            Text {
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                text: modelData.label
+                                                font.pixelSize: 7
+                                                font.bold: true
+                                                font.letterSpacing: 0.2
+                                                color: root.silkscreenPrimary
                                             }
                                         }
                                     }
@@ -1157,203 +1246,284 @@ Item {
                     }
                 }
 
-                // RIGHT CONTROL COLUMN (Matching Real BCR2000 Layout: Display, Status LEDs, Encoder Groups, Local Keys, Preset, User 1..4)
+                // 3. ICONIC HORIZONTAL STEPPED DECK SEAM / METALLIC RIDGE (separating angled upper deck & lower deck)
+                Item {
+                    x: 0
+                    y: 234
+                    width: parent.width
+                    height: 14
+
+                    // Deep recessed shadow groove at base of upper tilted deck
+                    Rectangle {
+                        x: 0
+                        y: 0
+                        width: parent.width
+                        height: 3
+                        color: "#0E141D"
+                    }
+
+                    // Sculpted raised cool steel-blue metallic bevel ridge
+                    Rectangle {
+                        x: 0
+                        y: 3
+                        width: parent.width
+                        height: 5
+                        gradient: Gradient {
+                            GradientStop { position: 0.00; color: "#7488A4" }
+                            GradientStop { position: 0.45; color: "#556984" }
+                            GradientStop { position: 1.00; color: "#3A495F" }
+                        }
+                    }
+
+                    // Soft transition shadow onto lower deck
+                    Rectangle {
+                        x: 0
+                        y: 8
+                        width: parent.width
+                        height: 6
+                        gradient: Gradient {
+                            GradientStop { position: 0.00; color: "#1B2433" }
+                            GradientStop { position: 1.00; color: "#313F54" }
+                        }
+                    }
+                }
+
+                // 4. LOWER DECK SURFACE (continuous Behringer cool steel-blue faceplate)
                 Rectangle {
-                    width: 150
-                    height: 392
-                    radius: 6
-                    color: "#141312"
-                    border.width: 1
-                    border.color: "#2F2C28"
+                    id: lowerDeckSurface
+                    x: 0
+                    y: 248
+                    width: parent.width
+                    height: 334
+                    gradient: Gradient {
+                        GradientStop { position: 0.00; color: "#313F54" }
+                        GradientStop { position: 0.50; color: "#2A374B" }
+                        GradientStop { position: 1.00; color: "#222E3F" }
+                    }
 
-                    Column {
-                        anchors.fill: parent
-                        anchors.margins: 8
-                        spacing: 5
+                    // LEFT 3 x 8 LOWER ROTARY ENCODERS WITH CONTINUOUS WHITE SCRIBBLE STRIPS
+                    // Encoders sit directly on the brushed steel-blue faceplate (matching real hardware!)
+                    Item {
+                        id: lowerLeftDeck
+                        x: 9
+                        y: 10
+                        width: 594
+                        height: 314
 
-                        // 1. 4-Digit Red 7-Segment LED Display in Glossy Black Recessed Bezel
                         Column {
-                            width: parent.width
-                            spacing: 2
+                            x: 3
+                            y: 9
+                            spacing: 12
 
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: "DISPLAY"
-                                font.pixelSize: 8
-                                font.bold: true
-                                font.letterSpacing: 1.3
-                                color: "#A8A39A"
-                            }
+                            Repeater {
+                                model: 3
+                                delegate: Column {
+                                    id: lowerBankRow
+                                    required property int index
+                                    spacing: 5
 
-                            Rectangle {
-                                objectName: "bcr2000Display"
-                                width: parent.width
-                                height: 40
-                                radius: 5
-                                color: "#090807"
-                                border.width: 1
-                                border.color: "#36332F"
+                                    // 8 Endless Rotary Encoders with 15-Segment Red LED Collars
+                                    Row {
+                                        spacing: 4
+                                        Repeater {
+                                            model: 8
+                                            delegate: Item {
+                                                required property int index
+                                                readonly property int lowerPos: lowerBankRow.index * 8 + index
+                                                readonly property var encItem: root.lowerEncoderAt(lowerPos)
+                                                readonly property string baseLabel: encItem.label
+                                                    ? String(encItem.label)
+                                                    : ("R" + (lowerBankRow.index + 1) + "\u00B7E" + (index + 1))
+                                                readonly property real encValue: Number(encItem.value !== undefined ? encItem.value : 0.5)
+                                                width: 70
+                                                height: 64
 
-                                SevenSegmentDisplay {
-                                    id: bcrDisplay
-                                    objectName: "bcrSevenSegDisplay"
-                                    anchors.fill: parent
-                                    anchors.margins: 2
-                                    digitCount: 4
-                                    text: root.displayText
-                                    segmentColor: "#FF3B2F"
-                                    bezelColor: "#0B0A09"
-                                    glassColor: "#140404"
-                                    selected: root.selectedControlId === "display"
+                                                BcrEncoderKnob {
+                                                    objectName: "bcrLowerEncoder_" + lowerPos
+                                                    anchors.centerIn: parent
+                                                    width: 64
+                                                    height: 64
+                                                    segmentCount: 15
+                                                    value: encValue
+                                                    ringMode: encItem.ringMode ? String(encItem.ringMode) : "fan"
+                                                    ledColor: root.bcrLedRed
+                                                    pushable: false
+                                                    selected: root.selectedControlId === ("encoder." + encItem.index)
+                                                        || root.selectedControlId === ("lowerEncoder." + lowerPos)
+                                                    onInteracted: root.emitSelect("encoder." + encItem.index, baseLabel, value, "BCR2000 Lower Encoder")
+                                                    onDeltaMoved: function(delta) {
+                                                        if (root.controller && typeof root.controller.nudgeEncoder === "function") {
+                                                            root.controller.nudgeEncoder(encItem.index, delta)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
 
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.emitSelect("display", "4-Digit LED Display", 0.0, root.displayText)
+                                    // Iconic Continuous White Scribble Strip directly beneath each encoder row
+                                    BcrScribbleStrip {
+                                        width: 588
+                                        height: 22
+
+                                        Row {
+                                            anchors.fill: parent
+                                            spacing: 4
+
+                                            Repeater {
+                                                model: 8
+                                                delegate: Item {
+                                                    required property int index
+                                                    readonly property int lowerPos: lowerBankRow.index * 8 + index
+                                                    readonly property var encItem: root.lowerEncoderAt(lowerPos)
+                                                    readonly property string baseLabel: encItem.label
+                                                        ? String(encItem.label)
+                                                        : ("R" + (lowerBankRow.index + 1) + "\u00B7E" + (index + 1))
+                                                    readonly property real encValue: Number(encItem.value !== undefined ? encItem.value : 0.5)
+                                                    readonly property int midiVal: Math.round(Math.max(0, Math.min(1, encValue)) * 127)
+                                                    readonly property bool isSel: root.selectedControlId === ("encoder." + encItem.index)
+                                                        || root.selectedControlId === ("lowerEncoder." + lowerPos)
+                                                    width: 70
+                                                    height: parent.height
+
+                                                    Rectangle {
+                                                        visible: index > 0
+                                                        x: -2.5
+                                                        y: 3.5
+                                                        width: 1
+                                                        height: parent.height - 7
+                                                        color: "#CFD7E2"
+                                                        opacity: 0.72
+                                                    }
+
+                                                    Rectangle {
+                                                        visible: isSel
+                                                        anchors.left: parent.left
+                                                        anchors.right: parent.right
+                                                        anchors.bottom: parent.bottom
+                                                        anchors.leftMargin: 5
+                                                        anchors.rightMargin: 5
+                                                        anchors.bottomMargin: 1.2
+                                                        height: 2
+                                                        radius: 1
+                                                        color: "#D92D20"
+                                                    }
+
+                                                    Row {
+                                                        anchors.centerIn: parent
+                                                        spacing: 3.5
+
+                                                        Text {
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                            text: baseLabel
+                                                            font.pixelSize: 10
+                                                            font.bold: true
+                                                            font.letterSpacing: 0.2
+                                                            color: isSel ? "#C62319" : root.scribbleInk
+                                                        }
+
+                                                        Text {
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                            text: String(midiVal)
+                                                            font.pixelSize: 9
+                                                            font.family: root.monoFamily
+                                                            color: isSel ? "#B42318" : root.scribbleInkMuted
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
-
-                                // Subtle glossy acrylic reflection across top of display bezel
-                                Rectangle {
-                                    anchors.left: parent.left
-                                    anchors.right: parent.right
-                                    anchors.top: parent.top
-                                    anchors.margins: 3
-                                    height: 10
-                                    radius: 3
-                                    gradient: Gradient {
-                                        GradientStop { position: 0.0; color: "#1AFFFFFF" }
-                                        GradientStop { position: 1.0; color: "#00FFFFFF" }
-                                    }
-                                }
-                            }
-
-                            Text {
-                                width: parent.width
-                                horizontalAlignment: Text.AlignHCenter
-                                elide: Text.ElideRight
-                                text: root.presetName
-                                font.pixelSize: 8
-                                font.family: root.monoFamily
-                                color: "#B8B3A9"
                             }
                         }
+                    }
 
-                        // 2. USB MODE / MIDI IN / OUT A / OUT B Status LEDs
-                        Row {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            spacing: 9
-                            Repeater {
-                                model: [
-                                    { label: "USB",   lit: true  },
-                                    { label: "IN",    lit: true  },
-                                    { label: "OUT A", lit: false },
-                                    { label: "OUT B", lit: false }
-                                ]
-                                delegate: Column {
-                                    required property var modelData
-                                    spacing: 2
+                    // RIGHT LOWER UTILITY BLOCK: Authentic B-CONTROL ROTARY Silkscreen Branding, EDIT (2x2), PRESET, USER (2x2)
+                    Item {
+                        id: lowerRightDeck
+                        x: 615
+                        y: 6
+                        width: 156
+                        height: 320
 
-                                    Item {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        width: 7
-                                        height: 7
+                        // 1. Authentic Pure White Silkscreen Branding Block (located at top of lower-right on real BCR2000)
+                        Item {
+                            x: 0
+                            y: 3
+                            width: parent.width
+                            height: 36
 
-                                        Rectangle {
-                                            visible: modelData.lit
-                                            anchors.centerIn: parent
-                                            width: 9
-                                            height: 9
-                                            radius: 4.5
-                                            color: "#FF3B2F"
-                                            opacity: 0.35
-                                        }
+                            Column {
+                                anchors.fill: parent
+                                spacing: 2
 
-                                        Rectangle {
-                                            anchors.centerIn: parent
-                                            width: 5
-                                            height: 5
-                                            radius: 2.5
-                                            color: modelData.lit ? "#FF3B2F" : "#2C1615"
-                                            border.width: 0.5
-                                            border.color: modelData.lit ? "#FFA098" : "#180C0B"
-                                        }
+                                Text {
+                                    text: "B-CONTROL"
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                    font.letterSpacing: 1.2
+                                    color: "#F5F8FC"
+                                }
+
+                                Row {
+                                    width: parent.width
+                                    spacing: 6
+
+                                    Text {
+                                        text: "ROTARY"
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                        font.letterSpacing: 1.9
+                                        color: "#C4D2E4"
                                     }
 
                                     Text {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        text: modelData.label
-                                        font.pixelSize: 8
+                                        text: "BCR2000"
+                                        font.pixelSize: 11
                                         font.bold: true
-                                        font.letterSpacing: 0.3
-                                        color: "#9A958B"
+                                        font.letterSpacing: 1.1
+                                        color: "#FFFFFF"
                                     }
                                 }
                             }
                         }
 
-                        Rectangle { width: parent.width; height: 1; color: "#2D2A26" }
-
-                        // 3. ENCODER GROUPS (1..4) 2x2 Dark Square Buttons with Red LED Windows
-                        Column {
+                        // 2. EDIT Block (STORE / LEARN / EDIT / EXIT — Hardware-Local Keys with crisp white silkscreen below caps)
+                        Rectangle {
+                            x: 0
+                            y: 48
                             width: parent.width
-                            spacing: 3
+                            height: 92
+                            radius: 4
+                            color: root.recessedZone
+                            border.width: 1.0
+                            border.color: root.silkscreenRule
 
-                            Text {
+                            Rectangle {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                text: "ENCODER GROUPS"
-                                font.pixelSize: 8
-                                font.bold: true
-                                font.letterSpacing: 0.9
-                                color: "#B2ADA4"
-                            }
+                                y: -5
+                                width: editBoxTitle.implicitWidth + 10
+                                height: 10
+                                color: "#2D3B4F"
 
-                            Grid {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                columns: 2
-                                columnSpacing: 6
-                                rowSpacing: 4
-
-                                Repeater {
-                                    model: 4
-                                    delegate: BcrHardwareButton {
-                                        required property int index
-                                        objectName: "bcrGroupButton_" + index
-                                        width: 63
-                                        height: 24
-                                        compactBar: true
-                                        label: String(index + 1)
-                                        ledColor: "#FF3B2F"
-                                        ledOn: root.activeGroup === index
-                                        pressed: false
-                                        selected: root.selectedControlId === ("group." + index)
-                                        onClicked: root.emitGroup(index)
-                                    }
+                                Text {
+                                    id: editBoxTitle
+                                    anchors.centerIn: parent
+                                    text: "EDIT"
+                                    font.pixelSize: 8
+                                    font.bold: true
+                                    font.letterSpacing: 1.0
+                                    color: root.silkscreenPrimary
                                 }
                             }
-                        }
-
-                        Rectangle { width: parent.width; height: 1; color: "#2D2A26" }
-
-                        // 4. Device-Local Programming Keys (STORE / LEARN / EDIT / EXIT — hardware-only, no MIDI I/O)
-                        Column {
-                            width: parent.width
-                            spacing: 3
-
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: "EDIT / 设备本地键"
-                                font.pixelSize: 8
-                                font.bold: true
-                                font.letterSpacing: 0.7
-                                color: "#7E7A72"
-                            }
 
                             Grid {
-                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.centerIn: parent
+                                anchors.verticalCenterOffset: 2
                                 columns: 2
-                                columnSpacing: 6
-                                rowSpacing: 4
+                                columnSpacing: 12
+                                rowSpacing: 5
 
                                 Repeater {
                                     model: [
@@ -1362,138 +1532,298 @@ Item {
                                         { keyName: "Edit",  caption: "EDIT"  },
                                         { keyName: "Exit",  caption: "EXIT"  }
                                     ]
-                                    delegate: Rectangle {
+                                    delegate: Column {
                                         required property var modelData
                                         objectName: "bcrLocalButton_" + modelData.keyName
-                                        width: 63
-                                        height: 22
-                                        radius: 4
-                                        color: "#151412"
-                                        border.width: 0.9
-                                        border.color: "#2B2926"
-                                        opacity: 0.62
+                                        width: 60
+                                        spacing: 2
 
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: modelData.caption
-                                            font.pixelSize: 9
-                                            font.bold: true
-                                            font.letterSpacing: 0.3
-                                            color: "#8E8A82"
+                                        // Sculpted dark hardware keycap matching real BCR2000 EDIT keys (marked device-local)
+                                        Rectangle {
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            width: 56
+                                            height: 21
+                                            radius: 4
+                                            color: "#090C11"
+                                            border.width: 0.9
+                                            border.color: "#46566E"
+
+                                            Rectangle {
+                                                anchors.fill: parent
+                                                anchors.margins: 1.6
+                                                radius: 2.6
+                                                border.width: 0.8
+                                                border.color: "#4E5766"
+                                                gradient: Gradient {
+                                                    GradientStop { position: 0.0; color: "#363D4A" }
+                                                    GradientStop { position: 0.5; color: "#242932" }
+                                                    GradientStop { position: 1.0; color: "#191D25" }
+                                                }
+
+                                                // Subtle top specular highlight
+                                                Rectangle {
+                                                    anchors.left: parent.left
+                                                    anchors.right: parent.right
+                                                    anchors.top: parent.top
+                                                    anchors.leftMargin: 3
+                                                    anchors.rightMargin: 3
+                                                    anchors.topMargin: 1
+                                                    height: 1
+                                                    color: "#DCE6F4"
+                                                    opacity: 0.16
+                                                }
+
+                                                // Subtle device-local indicator mark
+                                                Text {
+                                                    anchors.right: parent.right
+                                                    anchors.top: parent.top
+                                                    anchors.rightMargin: 3
+                                                    anchors.topMargin: 0.5
+                                                    text: "\u2298"
+                                                    font.pixelSize: 7
+                                                    color: "#7E8DA3"
+                                                }
+                                            }
                                         }
 
                                         Text {
-                                            anchors.right: parent.right
-                                            anchors.top: parent.top
-                                            anchors.rightMargin: 3
-                                            anchors.topMargin: 1
-                                            text: "\u2298"
-                                            font.pixelSize: 7
-                                            color: "#6B6760"
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            text: modelData.caption
+                                            font.pixelSize: 8
+                                            font.bold: true
+                                            font.letterSpacing: 0.6
+                                            color: "#D3DFEE"
                                         }
                                     }
                                 }
                             }
                         }
 
-                        Rectangle { width: parent.width; height: 1; color: "#2D2A26" }
-
-                        // 5. PRESET Navigation Keys (◄ / ► — device-local preset switch above USER buttons)
-                        Column {
+                        // 3. PRESET Block (◄ / ► buttons with crisp white silkscreen legend below)
+                        Rectangle {
+                            x: 0
+                            y: 150
                             width: parent.width
-                            spacing: 3
+                            height: 46
+                            radius: 4
+                            color: root.recessedZone
+                            border.width: 1.0
+                            border.color: root.silkscreenRule
 
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: "PRESET"
-                                font.pixelSize: 8
-                                font.bold: true
-                                font.letterSpacing: 1.2
-                                color: "#8F8A80"
-                            }
+                            Column {
+                                anchors.centerIn: parent
+                                spacing: 3
 
-                            Row {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                spacing: 6
+                                Row {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    spacing: 12
 
-                                BcrHardwareButton {
-                                    objectName: "bcrPresetPrevButton"
-                                    width: 63
-                                    height: 22
-                                    compactBar: true
-                                    showLedBar: false
-                                    label: "\u25C4"
-                                    ledOn: false
-                                    selected: root.selectedControlId === "preset.prev"
-                                    onClicked: root.emitSelect("preset.prev", "Preset Previous", -1.0, "BCR2000 Preset (Local)")
+                                    BcrHardwareButton {
+                                        objectName: "bcrPresetPrevButton"
+                                        width: 56
+                                        height: 21
+                                        showLedBar: false
+                                        label: "\u25C4"
+                                        ledOn: false
+                                        selected: root.selectedControlId === "preset.prev"
+                                        onClicked: root.emitSelect("preset.prev", "Preset Previous", -1.0, "BCR2000 Preset (Local)")
+                                    }
+
+                                    BcrHardwareButton {
+                                        objectName: "bcrPresetNextButton"
+                                        width: 56
+                                        height: 21
+                                        showLedBar: false
+                                        label: "\u25BA"
+                                        ledOn: false
+                                        selected: root.selectedControlId === "preset.next"
+                                        onClicked: root.emitSelect("preset.next", "Preset Next", 1.0, "BCR2000 Preset (Local)")
+                                    }
                                 }
 
-                                BcrHardwareButton {
-                                    objectName: "bcrPresetNextButton"
-                                    width: 63
-                                    height: 22
-                                    compactBar: true
-                                    showLedBar: false
-                                    label: "\u25BA"
-                                    ledOn: false
-                                    selected: root.selectedControlId === "preset.next"
-                                    onClicked: root.emitSelect("preset.next", "Preset Next", 1.0, "BCR2000 Preset (Local)")
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: "PRESET"
+                                    font.pixelSize: 8
+                                    font.bold: true
+                                    font.letterSpacing: 1.2
+                                    color: root.silkscreenPrimary
                                 }
                             }
                         }
 
-                        Rectangle { width: parent.width; height: 1; color: "#2D2A26" }
-
-                        // 6. USER Custom Buttons (U1..U4 -> buttons 16..19 / userButton.1.1..4, MIDI Ch 16 CC 48..51)
-                        Column {
+                        // 4. USER Custom Buttons (U1..U4) in White-Outlined Box with Dual White Scribble Strips
+                        Rectangle {
+                            x: 0
+                            y: 208
                             width: parent.width
-                            spacing: 3
+                            height: 94
+                            radius: 4
+                            color: root.recessedZone
+                            border.width: 1.0
+                            border.color: root.silkscreenRule
 
-                            Text {
+                            Rectangle {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                text: "USER"
-                                font.pixelSize: 8
-                                font.bold: true
-                                font.letterSpacing: 1.2
-                                color: "#B2ADA4"
+                                y: -5
+                                width: userBoxTitle.implicitWidth + 10
+                                height: 10
+                                color: "#263346"
+
+                                Text {
+                                    id: userBoxTitle
+                                    anchors.centerIn: parent
+                                    text: "USER"
+                                    font.pixelSize: 8
+                                    font.bold: true
+                                    font.letterSpacing: 1.0
+                                    color: root.silkscreenPrimary
+                                }
                             }
 
-                            Grid {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                columns: 2
-                                columnSpacing: 6
-                                rowSpacing: 4
+                            Column {
+                                anchors.fill: parent
+                                anchors.leftMargin: 7
+                                anchors.rightMargin: 7
+                                anchors.topMargin: 8
+                                anchors.bottomMargin: 4
+                                spacing: 4
 
                                 Repeater {
                                     model: [
-                                        { pos: 16, keyName: "U1", caption: "U1" },
-                                        { pos: 17, keyName: "U2", caption: "U2" },
-                                        { pos: 18, keyName: "U3", caption: "U3" },
-                                        { pos: 19, keyName: "U4", caption: "U4" }
+                                        [
+                                            { pos: 16, keyName: "U1", caption: "U1" },
+                                            { pos: 17, keyName: "U2", caption: "U2" }
+                                        ],
+                                        [
+                                            { pos: 18, keyName: "U3", caption: "U3" },
+                                            { pos: 19, keyName: "U4", caption: "U4" }
+                                        ]
                                     ]
-                                    delegate: BcrHardwareButton {
+                                    delegate: Column {
+                                        id: userPairRow
                                         required property var modelData
-                                        readonly property var btnItem: root.buttonAt(modelData.pos, modelData.caption)
-                                        objectName: "bcrUserButton_" + modelData.keyName
-                                        width: 63
-                                        height: 28
-                                        compactBar: true
-                                        label: modelData.caption
-                                        ledColor: "#FF3B2F"
-                                        ledOn: Boolean(btnItem.ledOn)
-                                        pressed: Boolean(btnItem.pressed)
-                                        selected: root.selectedControlId === root.buttonIdForPos(modelData.pos, btnItem)
-                                        onPressStateChanged: function(down) {
-                                            var bid = root.buttonIdForPos(modelData.pos, btnItem)
-                                            root.emitSelect(bid, modelData.caption, down ? 1.0 : 0.0, "BCR2000 User Button")
-                                            if (root.controller && typeof root.controller.pressButton === "function") {
-                                                root.controller.pressButton(bid, down)
+                                        spacing: 2.5
+
+                                        Row {
+                                            spacing: 8
+                                            Repeater {
+                                                model: userPairRow.modelData
+                                                delegate: BcrHardwareButton {
+                                                    required property var modelData
+                                                    readonly property var btnItem: root.buttonAt(modelData.pos, modelData.caption)
+                                                    objectName: "bcrUserButton_" + modelData.keyName
+                                                    width: 67
+                                                    height: 20
+                                                    compactLed: true
+                                                    showLedBar: true
+                                                    ledColor: root.bcrLedRed
+                                                    ledOn: Boolean(btnItem.ledOn)
+                                                    pressed: Boolean(btnItem.pressed)
+                                                    selected: root.selectedControlId === root.buttonIdForPos(modelData.pos, btnItem)
+                                                    onPressStateChanged: function(down) {
+                                                        var bid = root.buttonIdForPos(modelData.pos, btnItem)
+                                                        root.emitSelect(bid, modelData.caption, down ? 1.0 : 0.0, "BCR2000 User Button")
+                                                        if (root.controller && typeof root.controller.pressButton === "function") {
+                                                            root.controller.pressButton(bid, down)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // White scribble strip beneath each User button pair
+                                        BcrScribbleStrip {
+                                            width: 142
+                                            height: 15
+
+                                            Row {
+                                                anchors.fill: parent
+                                                Repeater {
+                                                    model: userPairRow.modelData
+                                                    delegate: Item {
+                                                        required property int index
+                                                        required property var modelData
+                                                        readonly property var btnItem: root.buttonAt(modelData.pos, modelData.caption)
+                                                        readonly property bool isSel: root.selectedControlId === root.buttonIdForPos(modelData.pos, btnItem)
+                                                        readonly property bool isLit: Boolean(btnItem.ledOn) || Boolean(btnItem.pressed)
+                                                        width: 71
+                                                        height: parent.height
+
+                                                        Rectangle {
+                                                            visible: index === 1
+                                                            x: 0
+                                                            y: 3
+                                                            width: 1
+                                                            height: parent.height - 6
+                                                            color: "#CFD7E2"
+                                                            opacity: 0.72
+                                                        }
+
+                                                        Rectangle {
+                                                            visible: isSel || isLit
+                                                            anchors.left: parent.left
+                                                            anchors.right: parent.right
+                                                            anchors.bottom: parent.bottom
+                                                            anchors.leftMargin: 10
+                                                            anchors.rightMargin: 10
+                                                            anchors.bottomMargin: 1
+                                                            height: 2
+                                                            radius: 1
+                                                            color: isSel ? "#D92D20" : "#E05246"
+                                                        }
+
+                                                        Text {
+                                                            anchors.centerIn: parent
+                                                            text: modelData.caption
+                                                            font.pixelSize: 9
+                                                            font.bold: true
+                                                            font.letterSpacing: 0.4
+                                                            color: isSel ? "#C62319" : root.scribbleInk
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
                         }
+
+                        // 5. Authentic bottom-right silkscreen footer
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: 308
+                            text: "USB MIDI CONTROLLER"
+                            font.pixelSize: 8
+                            font.bold: true
+                            font.letterSpacing: 1.1
+                            color: root.silkscreenMuted
+                        }
+                    }
+                }
+
+                // 5. BOTTOM SLOPED METALLIC CHIN LIP
+                Rectangle {
+                    x: 0
+                    y: 582
+                    width: parent.width
+                    height: 16
+                    gradient: Gradient {
+                        GradientStop { position: 0.00; color: "#4D5F79" }
+                        GradientStop { position: 0.25; color: "#36465C" }
+                        GradientStop { position: 0.80; color: "#253041" }
+                        GradientStop { position: 1.00; color: "#151C27" }
+                    }
+
+                    // Crisp top highlight along bottom chin edge
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        height: 1.2
+                        color: "#8CA2BE"
+                        opacity: 0.48
                     }
                 }
             }

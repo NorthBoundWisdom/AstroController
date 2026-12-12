@@ -16,7 +16,6 @@ qt_add_qml_module(AstroControllerQt
     QML_FILES
         qml/AppearancePalette.qml
         qml/Main.qml
-        qml/ModeBar.qml
         qml/HeaderBar.qml
         qml/WorkspaceTabs.qml
         qml/InspectorPane.qml

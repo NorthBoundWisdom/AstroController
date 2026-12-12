@@ -1,7 +1,7 @@
 {
   "GeoControls": {
     "remote": "https://github.com/NorthBoundWisdom/GeoControls.git",
-    "commit": "06f79bcc00f9c47e93aa3c67647dd3b863d595a7",
+    "commit": "abddcb457fd2423ac26dba53d116a9aa4d8cd0ad",
     "path": "build/dependencies/GeoControls"
   }
 }

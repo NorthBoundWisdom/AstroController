@@ -491,16 +491,16 @@ Item {
 
                 roundedFaceplatePath(11, 2, 478, 646, 11, 24)
                 var bodyGrad = ctx.createLinearGradient(0, 2, 0, 648)
-                bodyGrad.addColorStop(0.00, "#2C2A28")
-                bodyGrad.addColorStop(0.025, "#383633")
-                bodyGrad.addColorStop(0.06, "#1C1B19")
-                bodyGrad.addColorStop(0.55, "#181715")
-                bodyGrad.addColorStop(0.94, "#131210")
-                bodyGrad.addColorStop(1.00, "#0C0B0A")
+                bodyGrad.addColorStop(0.00, "#3A3937")
+                bodyGrad.addColorStop(0.025, "#474542")
+                bodyGrad.addColorStop(0.06, "#2D2C2A")
+                bodyGrad.addColorStop(0.55, "#272624")
+                bodyGrad.addColorStop(0.94, "#21201E")
+                bodyGrad.addColorStop(1.00, "#191816")
                 ctx.fillStyle = bodyGrad
                 ctx.fill()
 
-                ctx.strokeStyle = "#42403C"
+                ctx.strokeStyle = "#52504C"
                 ctx.lineWidth = 1.4
                 ctx.stroke()
 
@@ -539,15 +539,15 @@ Item {
                 }
 
                 // Top-left V-Pot & Scribble Strip well
-                fillRoundedRect(20, 38, 102, 154, 6, "#131210", "#262421")
+                fillRoundedRect(20, 38, 102, 154, 6, "#1F1E1C", "#383633")
                 // Behringer logo nook
-                fillRoundedRect(126, 128, 56, 64, 6, "#131210", "#22201D")
+                fillRoundedRect(126, 128, 56, 64, 6, "#1F1E1C", "#34322F")
                 // Row 1 well (BPM/TIME + MASTER + CHANNEL)
-                fillRoundedRect(184, 128, 294, 64, 6, "#131210", "#24221F")
+                fillRoundedRect(184, 128, 294, 64, 6, "#1F1E1C", "#363431")
                 // Row 2 well (FUNCTION)
-                fillRoundedRect(184, 198, 294, 64, 6, "#131210", "#24221F")
+                fillRoundedRect(184, 198, 294, 64, 6, "#1F1E1C", "#363431")
                 // Row 3 + Transport well
-                fillRoundedRect(134, 268, 344, 118, 6, "#131210", "#24221F")
+                fillRoundedRect(134, 268, 344, 118, 6, "#1F1E1C", "#363431")
 
                 // L-shaped Fader + X-TOUCH ONE logo header well
                 ctx.beginPath()
@@ -565,9 +565,9 @@ Item {
                 ctx.lineTo(20, 204)
                 ctx.quadraticCurveTo(20, 198, 26, 198)
                 ctx.closePath()
-                ctx.fillStyle = "#131210"
+                ctx.fillStyle = "#1F1E1C"
                 ctx.fill()
-                ctx.strokeStyle = "#262421"
+                ctx.strokeStyle = "#383633"
                 ctx.lineWidth = 1.0
                 ctx.stroke()
 
@@ -991,7 +991,7 @@ Item {
             y: 127
             width: 60
             height: 10
-            color: "#131210"
+            color: "#1F1E1C"
             Text {
                 anchors.centerIn: parent
                 text: "CHANNEL"
@@ -1047,7 +1047,7 @@ Item {
             y: 197
             width: 64
             height: 10
-            color: "#131210"
+            color: "#1F1E1C"
             Text {
                 anchors.centerIn: parent
                 text: "FUNCTION"
@@ -1104,7 +1104,7 @@ Item {
             y: 268
             width: 72
             height: 10
-            color: "#131210"
+            color: "#1F1E1C"
             Text {
                 anchors.centerIn: parent
                 text: "TRANSPORT"
@@ -1586,7 +1586,7 @@ Item {
             width: 138
             height: 94
             radius: 6
-            color: "#131210"
+            color: "#1F1E1C"
             border.width: 1
             border.color: "#575652"
 
