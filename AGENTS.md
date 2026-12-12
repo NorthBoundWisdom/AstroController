@@ -31,7 +31,7 @@
 |reports/|交接报告、监督 REVIEW 及签收|
 |archive/|已结束各轮的计划、规格、记录；非现行，不据此开工|
 
-主工作区在 `ethans-macbook-pro` 的 `~/Documents/AstroController`。禁止读写/搬运 `/Users/ethan/Documents/` 下旧的独立检出。设计基线：`devices/bcr2000/TODO_DOMAIN_INTERFACES.md` 第 2 部分 3/4/7/8 节。
+主工作区在 `ethans-macbook-pro` 的 `~/Documents/AstroController`。禁止读写/搬运 `/Users/ethan/Documents/` 下旧的独立检出。设计基线状态表见 `devices/bcr2000/TODO.md`（历史设计基线正文见其中说明的 `git show 3ef9c2a:TODO_DOMAIN_INTERFACES.md`）。
 
 ## 单仓协作与依赖边界
 
@@ -97,7 +97,7 @@
 
 ## 当前状态
 
-现状和后续计划见 [TODO.md](TODO.md)（已完成的单仓重构任务书已归档至 [archive/REFACTOR_PROMPT_2026-12-10.md](archive/REFACTOR_PROMPT_2026-12-10.md)）。仓库已完成单仓化与 Phase 0–5 全量重构：中层公共包（`ConsoleCoreMIDI`、`ConsoleCapture`、`ConsoleAppKit`、`ConsoleSurfaceHost`）、新设备脚手架 `configs/new_device.py` 与全仓格式化入口 `configs/format_repo.py` 已就位，四台硬件宿主均已收敛接入公共层并通过 `configs/check_boundaries.py` 与全量测试。Pipe 继续固定 F 件；联合实机验收仍由用户另行安排。
+现状和后续计划见 [TODO.md](TODO.md)（已完成的单仓重构任务书已归档至 [archive/REFACTOR_PROMPT_2026-12-10.md](archive/REFACTOR_PROMPT_2026-12-10.md)）。仓库已完成单仓化与 Qt6 C++20 跨平台迁移：共享层（`src/SurfacePlugins`、`src/ControlSurfaceKit`、`src/ConsoleMIDI`、`src/ConsoleCapture`、`src/ConsoleWorkspace`、`src/ConsoleSurfaceHost`、`src/ConsoleUI`）与全仓格式化入口 `configs/format_repo.py` 已就位，四台硬件适配层（`src/Devices/{FaderPort,XTouchOne,XTouchCompact,BCR2000}`）均已收敛接入公共层并通过 `configs/check_boundaries.py` 与全量测试。Pipe 继续固定 F 件；联合实机验收仍由用户另行安排。
 
 ## 文档地图
 
