@@ -23,15 +23,15 @@ ApplicationShell {
 
     function fallbackNaturalWidth(deviceId) {
         if (deviceId === "xtouch-one") return 500
-        if (deviceId === "xtouch-compact") return 940
-        if (deviceId === "bcr2000") return 900
+        if (deviceId === "xtouch-compact") return 820
+        if (deviceId === "bcr2000") return 810
         return 430
     }
 
     function fallbackNaturalHeight(deviceId) {
         if (deviceId === "xtouch-one") return 640
-        if (deviceId === "xtouch-compact") return 430
-        if (deviceId === "bcr2000") return 450
+        if (deviceId === "xtouch-compact") return 610
+        if (deviceId === "bcr2000") return 600
         return 640
     }
 
@@ -54,20 +54,14 @@ ApplicationShell {
         anchors.fill: parent
         spacing: 0
 
-        // 1. Top Mode & Device Switcher Strip
-        ModeBar {
-            id: modeBar
-            Layout.fillWidth: true
-        }
-
-        // 2. Console Title & Hardware Actions Header
+        // 1. Unified Top Mode, Device Switcher & Hardware Actions Bar
         HeaderBar {
             id: headerBar
             Layout.fillWidth: true
             onConnectionsRequested: connectionDialog.openDialog()
         }
 
-        // 3. Adaptive ConsoleSurfaceArea + ConsoleSidePanel Split
+        // 2. Adaptive ConsoleSurfaceArea + ConsoleSidePanel Split
         Item {
             id: workspaceArea
             Layout.fillWidth: true

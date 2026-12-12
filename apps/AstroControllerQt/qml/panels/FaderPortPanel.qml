@@ -1395,13 +1395,13 @@ Item {
             anchors.fill: parent
             radius: 18
             border.width: 2
-            border.color: "#34322F"
+            border.color: "#474541"
 
             gradient: Gradient {
-                GradientStop { position: 0.00; color: "#141312" }
-                GradientStop { position: 0.08; color: "#121110" }
-                GradientStop { position: 0.90; color: "#0F0E0D" }
-                GradientStop { position: 1.00; color: "#0E0D0C" }
+                GradientStop { position: 0.00; color: "#282725" }
+                GradientStop { position: 0.08; color: "#242321" }
+                GradientStop { position: 0.90; color: "#1E1D1B" }
+                GradientStop { position: 1.00; color: "#1A1917" }
             }
 
             // Inner sculpted bezel hairline
@@ -1411,7 +1411,7 @@ Item {
                 radius: 16
                 color: "transparent"
                 border.width: 1
-                border.color: "#22211F"
+                border.color: "#34322E"
             }
 
             // 6 dark recessed Torx/hex perimeter chassis screws
@@ -1634,9 +1634,9 @@ Item {
                             ctx.closePath()
                         }
 
-                        // Dark upper chamber (#1E1D1B)
+                        // Dark upper chamber (#292826)
                         roundedRectPath(0.6, 0.6, w - 1.2, h - 1.2, r)
-                        ctx.fillStyle = "#1E1D1B"
+                        ctx.fillStyle = "#292826"
                         ctx.fill()
 
                         // Warm medium-gray lower chamber (#5B5956) with subtle concave scoop under the blue knob
