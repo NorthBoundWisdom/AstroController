@@ -1,6 +1,6 @@
 # FreeCM development workflow
 
-Open this repository root in VS Code with the recommended `freecm`
+Open this repository root in VS Code with the optional FreeCM
 extension. Open **FreeCM: Show Workflow Panel**, then select **Config → Local
 macOS Swift** once before Build, Run, Test or Package. Linux selects **Linux
 Swift Core** and exposes core builds and tests only.

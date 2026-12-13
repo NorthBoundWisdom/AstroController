@@ -5,9 +5,6 @@
 **本文描述整套控制器工程最终要成为的样子，不是现状，也不是某一轮的目标。** 我们朝这个方向持续重构和开发；
 每一步做到哪里，看 [TODO.md](TODO.md)。本文与 [AGENTS.md](AGENTS.md) 的规则冲突时，以 `AGENTS.md` 为准。
 
-上一版（只描述“把真实控制台接上 ConsumerApp”这一阶段）保存在
-[archive/ARCHITECTURE_E_STAGE_2026-11-15.md](archive/ARCHITECTURE_E_STAGE_2026-11-15.md)。
-
 读法：第 1–3 节讲要做成什么和不能违反什么；第 4–9 节讲结构；第 10–12 节讲安全、时间和资格；
 第 13–15 节讲工程体系、消费方和演进顺序。
 
@@ -573,7 +570,3 @@ ConsumerApp 是第一个消费方，也是需求的来源：平台只为消费�
 | 规则与裁定 | [AGENTS.md](AGENTS.md) |
 | 现状与后续计划 | [TODO.md](TODO.md) |
 | 合同全文、交付与版本约定 | `packages/SurfacePlugins/docs/surface-control.md`、`surface-control-delivery.md`、`versioning.md` |
-| 架构备忘（概念区分、回归场景库 T01–T30） | [reports/ARCH_MEMO_CONTROL_SURFACE_2026-11-14.md](reports/ARCH_MEMO_CONTROL_SURFACE_2026-11-14.md) |
-| 中性设备词汇的纸面验证 | [archive/HARDWARE_CONTRACT_DRAFT.md](archive/HARDWARE_CONTRACT_DRAFT.md) |
-| 实机记录、审查记录 | `reports/FV.md`、`reports/REVIEW.md` |
-| 历史计划与各轮记录 | [archive/](archive/README.md) |

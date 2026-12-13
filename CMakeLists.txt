@@ -19,7 +19,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # macOS .app bundle layout for AstroControllerQt.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
-# Follow SonaFolio/QtApp Qt6 QML plugin pattern: avoid static auto-plugin
+# Follow Qt6 QML plugin pattern: avoid static auto-plugin
 # link explosions and register GeoControls explicitly in GeoControlsSetup.cpp.
 set(QT_SKIP_AUTO_PLUGIN_INCLUSION ON)
 set(QT_SKIP_AUTO_QML_PLUGIN_INCLUSION ON)

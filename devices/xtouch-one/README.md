@@ -29,7 +29,7 @@ swift test --scratch-path build/swiftpm
 
 ## FreeCM
 
-用 VS Code 打开仓库根目录，安装推荐的 `freecm` 扩展，打开 **FreeCM: Show Workflow Panel**。先执行一次 **Config**，之后就可以直接 Build、Run、Test。命令清单是 `configs/freecm.commands.jsonc`（version 2）。
+用 VS Code 打开仓库根目录，安装可选的 FreeCM 扩展，打开 **FreeCM: Show Workflow Panel**。先执行一次 **Config**，之后就可以直接 Build、Run、Test。命令清单是 `configs/freecm.commands.jsonc`（version 2）。
 
 | 动作 | 变体 | 命令 | 结果 |
 |---|---|---|---|

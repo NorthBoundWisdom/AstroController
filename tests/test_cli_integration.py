@@ -519,7 +519,7 @@ def test_astro_monitor(monitor_bin: Path) -> None:
         if rc != 0:
             raise AssertionError(f"hardware session exited {rc}: {stderr_text}")
 
-    # Verify X-Touch One native MidiRel local JSON session (used by ConsumerApp Mock Workbench)
+    # Verify X-Touch One native MidiRel local JSON session (used by external mock workbench)
     proc = JsonLineProcess(
         [
             str(monitor_bin),

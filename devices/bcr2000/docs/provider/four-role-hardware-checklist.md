@@ -63,7 +63,7 @@ The four-role owned-Mock chain plan is prepared using the supplied Pipe `run_tel
 command. Running the same command without `--plan` is reserved for joint acceptance. Pipe must adopt
 the exact candidate manifest, role file and mapping pin first; do not bypass its default-button gate.
 The actual entry uses fresh prompted phases. The agent alone advances the current phase with
-`python3 <ConsumerApp>/configs/attended_chain.py --run-directory <run> --phase <current-prompted-phase> --yes`
+`python3 <consumer-repo>/configs/attended_chain.py --run-directory <run> --phase <current-prompted-phase> --yes`
 only after the operator's answer. Never precreate phase confirmations.
 
 Require double-axis centering before enable; use a small deflection only while enable is held. Then

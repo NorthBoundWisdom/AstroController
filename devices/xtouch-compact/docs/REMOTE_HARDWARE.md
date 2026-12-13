@@ -14,7 +14,7 @@ XTouchCompactApp ⇄ virtual MIDI ports ⇄ XTouchRemoteMIDI client ══ ssh �
 
 - The client starts the bridge over SSH and carries raw MIDI 1.0 packets over the SSH
   session's stdin/stdout. No port is opened on either Mac, and SSH handles
-  authentication, so the existing SSH trust applies.
+  authentication, so existing SSH trust applies.
 - The virtual ports exist only while the bridge reports the controller. Unplugging it,
   losing the network, or stopping the client looks to the app like a USB unplug. The bridge
   and client ping each other every 2 s and drop the link after 6 s of silence. The client

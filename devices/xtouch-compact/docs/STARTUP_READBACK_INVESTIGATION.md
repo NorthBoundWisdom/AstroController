@@ -99,7 +99,7 @@ listed raw. It is a reading aid that assumes the factory preset, not a sign-off.
 
 | Date | Case | Route | Result |
 | --- | --- | --- | --- |
-| 2026-11-12 | C client attach | remote, `<remote-host>` | `source-connected` at 0.585 s, then no message for 12 s. Fader positions were not noted and control case D was not run, so this shows only that this attach produced no unsolicited report; it does not yet prove the route delivers input. |
+| 2026-11-12 | C client attach | remote host | `source-connected` at 0.585 s, then no message for 12 s. Fader positions were not noted and control case D was not run, so this shows only that this attach produced no unsolicited report; it does not yet prove the route delivers input. |
 
 | 2026-11-12 | C client attach | local USB | `source-connected` at 0.020 s, then no message for 15 s. |
 | 2026-11-12 | idle | local USB | A 240 s capture with nobody operating the unit: no message at all, so the idle device sends no periodic or keep-alive traffic that the listener can see. |
