@@ -2,6 +2,7 @@
 
 #include "AstroController/ConsoleMIDI/MIDITransport.h"
 #include "AstroController/ConsoleSurfaceHost/MonitorCLI.h"
+#include "AstroController/Devices/FaderPort/FaderPortNativeSession.h"
 #include "AstroController/Devices/XTouchOne/XTouchOneNativeSession.h"
 #include "AstroController/SurfacePlugins/SurfaceControlSession.h"
 
@@ -31,7 +32,7 @@ void printUsage(std::FILE* stream)
         "  --loopback                                              Use deterministic LoopbackVirtualTransport\n"
         "  --output, --out <path-or-endpoint-id>                   Output JSONL path (record) or MIDI endpoint ID (session)\n"
         "  --input <endpoint-id>                                   Explicit input MIDI endpoint ID\n"
-        "  --mode <mode>                                           Capture mode (record) or Midi|MidiRel|CChg|CChgRel (session)\n"
+        "  --mode <mode>                                           Capture mode (record) or Native|MCU / Midi|MidiRel|CChg|CChgRel (session)\n"
         "  --channel <1-16>                                        MIDI channel for native device session (default: 1)\n"
         "  --include-virtual                                       Include virtual endpoints in probe/record\n"
         "  --write                                                 Allow write / hardware display output in session\n"
@@ -288,6 +289,89 @@ int main(int argc, char* argv[])
     }
     else if (subcommand == QLatin1String("session"))
     {
+        const bool nativeFaderPort = (deviceId == QLatin1String("faderport"))
+            && (useNativeSession || modeSpecified || !inputEndpointId.isEmpty() || !outputPath.isEmpty());
+        if (nativeFaderPort)
+        {
+            using astro::devices::faderport::FaderPortNativeSession;
+            using astro::devices::faderport::FaderPortNativeSessionConfig;
+
+            if (midiChannel != 1)
+            {
+                std::fputs("error: FaderPort v2 native session only supports --channel 1\n", stderr);
+                return 2;
+            }
+
+            FaderPortNativeSessionConfig nativeCfg;
+            nativeCfg.isHardware = hardwareOrigin;
+            nativeCfg.channel = 1;
+            if (modeSpecified)
+            {
+                const auto parsedMode = FaderPortNativeSession::parseNativeMode(recordMode);
+                if (!parsedMode.has_value())
+                {
+                    std::fputs("error: --mode must be Native or MCU for faderport session\n", stderr);
+                    return 2;
+                }
+                nativeCfg.mode = *parsedMode;
+            }
+            else
+            {
+                nativeCfg.mode = astro::devices::faderport::FaderPortProtocolMode::Native;
+            }
+
+            if (!nativeCfg.isHardware)
+            {
+                if (!inputEndpointId.isEmpty() || !outputPath.isEmpty() || allowWrite || allowRecall)
+                {
+                    std::fputs("error: a simulation session takes no MIDI endpoints or --write\n", stderr);
+                    return 2;
+                }
+                nativeCfg.allowDisplayWrite = true;
+                nativeCfg.allowRecall = true;
+            }
+            else
+            {
+                if (inputEndpointId.isEmpty())
+                {
+                    std::fputs("error: hardware session requires --input <endpoint-id>\n", stderr);
+                    return 2;
+                }
+                if (allowWrite && outputPath.isEmpty())
+                {
+                    std::fputs("error: --write requires --output <endpoint-id>\n", stderr);
+                    return 2;
+                }
+                if (!allowWrite && !outputPath.isEmpty())
+                {
+                    std::fputs("error: --output requires --write\n", stderr);
+                    return 2;
+                }
+                if (allowRecall && (!allowWrite || outputPath.isEmpty()))
+                {
+                    std::fputs("error: --allow-recall requires --write and --output\n", stderr);
+                    return 2;
+                }
+                nativeCfg.inputEndpointId = inputEndpointId;
+                nativeCfg.outputEndpointId = outputPath;
+                nativeCfg.allowDisplayWrite = allowWrite;
+                nativeCfg.allowRecall = allowRecall;
+            }
+
+            QString nativeErr;
+            rc = FaderPortNativeSession::runInteractive(
+                nativeCfg,
+                transport.get(),
+                stdin,
+                stdout,
+                &nativeErr);
+            if (!nativeErr.isEmpty())
+            {
+                writeUtf8(stderr, QStringLiteral("error: %1\n").arg(nativeErr));
+            }
+            return rc;
+        }
+
         const bool nativeXTouchOne = (deviceId == QLatin1String("xtouch-one"))
             && (useNativeSession || modeSpecified || !inputEndpointId.isEmpty() || !outputPath.isEmpty());
         if (nativeXTouchOne)

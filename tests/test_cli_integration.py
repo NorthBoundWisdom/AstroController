@@ -562,6 +562,61 @@ def test_astro_monitor(monitor_bin: Path) -> None:
         if rc != 0:
             raise AssertionError(f"xtouch-one native session exited {rc}: {stderr_text}")
 
+    # Verify PreSonus FaderPort v2 native local JSON session (used by external mock workbench)
+    proc = JsonLineProcess(
+        [
+            str(monitor_bin),
+            "session",
+            "--device",
+            "faderport",
+            "--source",
+            "simulation",
+            "--mode",
+            "Native",
+            "--channel",
+            "1",
+        ]
+    )
+    try:
+        st = proc.request({"id": "1", "op": "status"})
+        if (
+            not st.get("ok")
+            or st["result"]["mode"] != "Native"
+            or st["result"]["faderMax"] != 16383
+            or not st["result"]["connected"]
+        ):
+            raise AssertionError(f"faderport native session status failed: {st}")
+        disp = proc.request({"id": "2", "op": "display", "args": ["rgb", "3", "0", "127", "64", "on"]})
+        if not disp.get("ok") or disp["result"]["target"] != "led.3":
+            raise AssertionError(f"faderport native session rgb display failed: {disp}")
+        act = proc.request({"id": "3", "op": "act", "args": ["button", "94", "true"]})
+        if not act.get("ok"):
+            raise AssertionError(f"faderport native session act failed: {act}")
+        enc = proc.request({"id": "4", "op": "act", "args": ["encoder", "-2"]})
+        if not enc.get("ok"):
+            raise AssertionError(f"faderport native session encoder act failed: {enc}")
+        ev = proc.request({"id": "5", "op": "events", "after": 0})
+        details = [entry["detail"] for entry in ev["result"]["entries"]]
+        if (
+            "led.3 accepted" not in details
+            or "button.94 press true" not in details
+            or "encoder.turn relative -2" not in details
+        ):
+            raise AssertionError(f"faderport native session events mismatch: {details}")
+        conf = proc.request({"id": "6", "op": "confirm-fader-released", "args": ["1"]})
+        if not conf.get("ok"):
+            raise AssertionError(f"faderport native session confirm-fader-released failed: {conf}")
+        rec = proc.request({"id": "7", "op": "recall", "args": ["8192"]})
+        if not rec.get("ok") or rec["result"]["state"] != "applied":
+            raise AssertionError(f"faderport native session recall failed: {rec}")
+        q = proc.request({"id": "8", "op": "quit"})
+        if not q.get("ok"):
+            raise AssertionError(f"faderport native session quit failed: {q}")
+    finally:
+        rc, stderr_text = proc.close()
+        if rc != 0:
+            raise AssertionError(f"faderport native session exited {rc}: {stderr_text}")
+
 
 def test_astro_review(review_bin: Path) -> None:
     with tempfile.TemporaryDirectory(prefix="astro_review_test_") as tmp_dir:

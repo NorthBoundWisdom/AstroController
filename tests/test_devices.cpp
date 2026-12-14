@@ -4,6 +4,7 @@
 #include "AstroController/ControlSurfaceKit/FeedbackPlanning.h"
 #include "AstroController/Devices/BCR2000/BCR2000Device.h"
 #include "AstroController/Devices/FaderPort/FaderPortDevice.h"
+#include "AstroController/Devices/FaderPort/FaderPortNativeSession.h"
 #include "AstroController/Devices/XTouchCompact/XTouchCompactDevice.h"
 #include "AstroController/Devices/XTouchOne/XTouchOneDevice.h"
 #include "AstroController/Devices/XTouchOne/XTouchOneNativeSession.h"
@@ -51,6 +52,7 @@ private slots:
     void testFaderPortProtocolDecodeEncode();
     void testFaderPortMotorGateSafetyAndRemoteRefusal();
     void testFaderPortProfilesValid();
+    void testFaderPortNativeSession();
 
     // --- Behringer X-Touch One ---
     void testXTouchOneProtocolDecodeEncode();
@@ -1195,6 +1197,150 @@ void TestDevices::testXTouchOneNativeSession()
             {QStringLiteral("id"), QStringLiteral("1")},
             {QStringLiteral("op"), QStringLiteral("act")},
             {QStringLiteral("args"), QJsonArray{QStringLiteral("button"), QStringLiteral("7"), QStringLiteral("true")}},
+        },
+        0.1,
+        {},
+        quit);
+    QVERIFY(!hwAct.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(
+        hwAct.value(QStringLiteral("error")).toObject().value(QStringLiteral("code")).toString(),
+        QStringLiteral("simulation_only"));
+}
+
+void TestDevices::testFaderPortNativeSession()
+{
+    using namespace astro::devices::faderport;
+
+    FaderPortNativeSessionConfig simCfg;
+    simCfg.isHardware = false;
+    simCfg.mode = FaderPortProtocolMode::Native;
+    simCfg.channel = 1;
+    FaderPortNativeSession sim(simCfg);
+
+    bool quit = false;
+    const auto status0 = sim.handleCommand(
+        QJsonObject{{QStringLiteral("id"), QStringLiteral("1")}, {QStringLiteral("op"), QStringLiteral("status")}},
+        0.0,
+        {},
+        quit);
+    QVERIFY(!quit);
+    QVERIFY(status0.value(QStringLiteral("ok")).toBool());
+    const auto st0 = status0.value(QStringLiteral("result")).toObject();
+    QCOMPARE(st0.value(QStringLiteral("source")).toString(), QStringLiteral("simulation"));
+    QCOMPARE(st0.value(QStringLiteral("mode")).toString(), QStringLiteral("Native"));
+    QCOMPARE(st0.value(QStringLiteral("channel")).toInt(), 1);
+    QCOMPARE(st0.value(QStringLiteral("faderMax")).toInt(), 16383);
+    QVERIFY(st0.value(QStringLiteral("connected")).toBool());
+    QVERIFY(st0.value(QStringLiteral("displayWrite")).toBool());
+    QVERIFY(st0.value(QStringLiteral("faderRecall")).toBool());
+    QVERIFY(!st0.value(QStringLiteral("faderRecallReady")).toBool());
+
+    // RGB + state display coalesces cleanly on led.<note> and deduplicates identical updates
+    const auto rgb1 = sim.handleCommand(
+        QJsonObject{
+            {QStringLiteral("id"), QStringLiteral("2")},
+            {QStringLiteral("op"), QStringLiteral("display")},
+            {QStringLiteral("args"),
+             QJsonArray{QStringLiteral("rgb"), QStringLiteral("3"), QStringLiteral("0"), QStringLiteral("127"), QStringLiteral("64"), QStringLiteral("on")}},
+        },
+        0.05,
+        {},
+        quit);
+    QVERIFY(rgb1.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(
+        rgb1.value(QStringLiteral("result")).toObject().value(QStringLiteral("target")).toString(),
+        QStringLiteral("led.3"));
+    QCOMPARE(
+        rgb1.value(QStringLiteral("result")).toObject().value(QStringLiteral("state")).toString(),
+        QStringLiteral("queued"));
+
+    const auto rgbDup = sim.handleCommand(
+        QJsonObject{
+            {QStringLiteral("id"), QStringLiteral("3")},
+            {QStringLiteral("op"), QStringLiteral("display")},
+            {QStringLiteral("args"),
+             QJsonArray{QStringLiteral("rgb"), QStringLiteral("3"), QStringLiteral("0"), QStringLiteral("127"), QStringLiteral("64"), QStringLiteral("on")}},
+        },
+        0.06,
+        {},
+        quit);
+    QCOMPARE(
+        rgbDup.value(QStringLiteral("result")).toObject().value(QStringLiteral("state")).toString(),
+        QStringLiteral("alreadyAccepted"));
+
+    // Confirm release enables 14-bit recall; touching fader blocks recall
+    const auto confirm = sim.handleCommand(
+        QJsonObject{
+            {QStringLiteral("id"), QStringLiteral("4")},
+            {QStringLiteral("op"), QStringLiteral("confirm-fader-released")},
+            {QStringLiteral("args"), QJsonArray{QStringLiteral("1")}},
+        },
+        0.1,
+        {},
+        quit);
+    QVERIFY(confirm.value(QStringLiteral("ok")).toBool());
+
+    const auto recallOk = sim.handleCommand(
+        QJsonObject{
+            {QStringLiteral("id"), QStringLiteral("5")},
+            {QStringLiteral("op"), QStringLiteral("recall")},
+            {QStringLiteral("args"), QJsonArray{QStringLiteral("8192")}},
+        },
+        0.2,
+        {},
+        quit);
+    QVERIFY(recallOk.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(
+        recallOk.value(QStringLiteral("result")).toObject().value(QStringLiteral("state")).toString(),
+        QStringLiteral("applied"));
+
+    const auto touchOn = sim.handleCommand(
+        QJsonObject{
+            {QStringLiteral("id"), QStringLiteral("6")},
+            {QStringLiteral("op"), QStringLiteral("act")},
+            {QStringLiteral("args"), QJsonArray{QStringLiteral("fader-touch"), QStringLiteral("true")}},
+        },
+        0.35,
+        {},
+        quit);
+    QVERIFY(touchOn.value(QStringLiteral("ok")).toBool());
+
+    const auto recallBlocked = sim.handleCommand(
+        QJsonObject{
+            {QStringLiteral("id"), QStringLiteral("7")},
+            {QStringLiteral("op"), QStringLiteral("recall")},
+            {QStringLiteral("args"), QJsonArray{QStringLiteral("1024")}},
+        },
+        0.5,
+        {},
+        quit);
+    QCOMPARE(
+        recallBlocked.value(QStringLiteral("result")).toObject().value(QStringLiteral("state")).toString(),
+        QStringLiteral("suppressed"));
+
+    // Hardware mode strictly rejects act and blocks motor Pitch Bend as display payload
+    FaderPortNativeSessionConfig hwCfg;
+    hwCfg.isHardware = true;
+    hwCfg.mode = FaderPortProtocolMode::Native;
+    hwCfg.channel = 1;
+    hwCfg.inputEndpointId = QStringLiteral("in-fp");
+    hwCfg.outputEndpointId = QStringLiteral("out-fp");
+    hwCfg.allowDisplayWrite = true;
+    hwCfg.allowRecall = false;
+    FaderPortNativeSession hw(hwCfg);
+    hw.attachHardware(0.0);
+
+    QVERIFY(!hw.isDisplayPayload(bytes3(0xE0, 0x00, 0x40)));
+    QVERIFY(!hw.isDisplayPayload(bytes3(0x90, 0x20, 0x7F))); // EncoderPush has no LED
+    QVERIFY(hw.isDisplayPayload(bytes3(0x90, 0x5E, 0x7F)));  // Play LED on
+    QVERIFY(hw.isDisplayPayload(bytes3(0x91, 0x03, 0x7F)));  // Bypass RGB red channel
+    QVERIFY(!hw.isDisplayPayload(bytes3(0x91, 0x5E, 0x7F))); // Play is monochrome, not RGB
+
+    const auto hwAct = hw.handleCommand(
+        QJsonObject{
+            {QStringLiteral("id"), QStringLiteral("1")},
+            {QStringLiteral("op"), QStringLiteral("act")},
+            {QStringLiteral("args"), QJsonArray{QStringLiteral("button"), QStringLiteral("94"), QStringLiteral("true")}},
         },
         0.1,
         {},
