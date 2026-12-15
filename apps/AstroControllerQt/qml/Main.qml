@@ -26,7 +26,7 @@ ApplicationShell {
         if (deviceId === "xtouch-one") return 500
         if (deviceId === "xtouch-compact") return 820
         if (deviceId === "bcr2000") return 810
-        if (deviceId === "command8") return 940
+        if (deviceId === "command8") return 880
         return 430
     }
 
@@ -34,7 +34,7 @@ ApplicationShell {
         if (deviceId === "xtouch-one") return 640
         if (deviceId === "xtouch-compact") return 610
         if (deviceId === "bcr2000") return 600
-        if (deviceId === "command8") return 610
+        if (deviceId === "command8") return 700
         return 640
     }
 
