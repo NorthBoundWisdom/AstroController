@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Layouts
 
 Item {
     id: root
@@ -34,7 +33,6 @@ Item {
     readonly property color faderBayColor: "#202429"
     readonly property color lcdBgColor: "#142B1E"
     readonly property color lcdGlowText: "#7CFF9B"
-    readonly property color lcdDimText: "#2A583B"
     readonly property color silkscreenLight: "#D0D5DC"
     readonly property color silkscreenMuted: "#8F98A3"
 
@@ -100,7 +98,7 @@ Item {
     component C8Button: Item {
         id: btn
 
-        implicitWidth: 24
+        implicitWidth: 48
         implicitHeight: 24
 
         property string buttonId: ""
@@ -154,6 +152,8 @@ Item {
                 Text {
                     anchors.centerIn: parent
                     anchors.verticalCenterOffset: 2
+                    width: parent.width - 4
+                    horizontalAlignment: Text.AlignHCenter
                     text: btn.label
                     color: btn.ledOn ? "#F8FAFC" : "#C4CBD4"
                     font.pixelSize: btn.fontSize
@@ -261,7 +261,6 @@ Item {
                     radius: 1
                     color: "#B4BCC8"
                     opacity: 0.55
-                    transformOrigin: Item.Bottom
                 }
             }
 
@@ -506,7 +505,7 @@ Item {
         }
     }
 
-    // Scaled outer chassis container
+    // Scaled outer chassis container (pure QtQuick, zero QtQuick.Layouts dependency)
     Item {
         id: chassisContainer
         width: root.naturalWidth
@@ -529,58 +528,65 @@ Item {
         }
 
         // Top Branding & Heartbeat Status Strip
-        RowLayout {
+        Item {
             id: topBrandBar
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.margins: 14
-            anchors.bottomMargin: 0
+            x: 14
+            y: 12
+            width: root.naturalWidth - 28
             height: 28
-            spacing: 12
 
-            Text {
-                text: "DIGIDESIGN"
-                color: "#9AA4B2"
-                font.pixelSize: 11
-                font.bold: true
-                font.letterSpacing: 2.2
+            Row {
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 12
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "DIGIDESIGN"
+                    color: "#9AA4B2"
+                    font.pixelSize: 11
+                    font.bold: true
+                    font.letterSpacing: 2.2
+                }
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "COMMAND|8"
+                    color: "#F1F5F9"
+                    font.pixelSize: 15
+                    font.bold: true
+                    font.letterSpacing: 1.5
+                }
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "8-CHANNEL MOTORIZED CONTROL SURFACE · NATIVE PORT 1"
+                    color: root.silkscreenMuted
+                    font.pixelSize: 10
+                    font.letterSpacing: 0.8
+                }
             }
-
-            Text {
-                text: "COMMAND|8"
-                color: "#F1F5F9"
-                font.pixelSize: 15
-                font.bold: true
-                font.letterSpacing: 1.5
-            }
-
-            Text {
-                text: "8-CHANNEL MOTORIZED CONTROL SURFACE · NATIVE PORT 1"
-                color: root.silkscreenMuted
-                font.pixelSize: 10
-                font.letterSpacing: 0.8
-            }
-
-            Item { Layout.fillWidth: true }
 
             // Online / Offline Heartbeat Status Pill (`90 00 7F`)
             Rectangle {
                 id: onlineBadge
                 objectName: "command8OnlineBadge"
-                implicitHeight: 22
-                implicitWidth: badgeRow.implicitWidth + 16
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                height: 22
+                width: badgeRow.implicitWidth + 18
                 radius: 11
                 color: root.isOnline ? "#133522" : "#2D2514"
                 border.width: 1
                 border.color: root.isOnline ? "#22C55E" : "#F59E0B"
 
-                RowLayout {
+                Row {
                     id: badgeRow
                     anchors.centerIn: parent
                     spacing: 6
 
                     Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
                         width: 7
                         height: 7
                         radius: 3.5
@@ -588,6 +594,7 @@ Item {
                     }
 
                     Text {
+                        anchors.verticalCenter: parent.verticalCenter
                         text: root.isOnline ? "ONLINE (90 00 7F)" : "OFFLINE"
                         color: root.isOnline ? "#86EFAC" : "#FDE68A"
                         font.family: root.monoFontFamily
@@ -608,222 +615,75 @@ Item {
             }
         }
 
-        // Main Split: Left 8-Strip Mixing Bay + Right Control/Transport Section
-        RowLayout {
-            anchors.top: topBrandBar.bottom
-            anchors.bottom: parent.bottom
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.margins: 14
-            anchors.topMargin: 10
-            spacing: 14
+        // === LEFT: 2x56 LCD Scribble Strip + 8 Channel Strips ===
+        Item {
+            id: leftBay
+            x: 14
+            y: 48
+            width: 620
+            height: 548
 
-            // === LEFT: 2x56 LCD Scribble Strip + 8 Channel Strips ===
-            ColumnLayout {
-                Layout.fillHeight: true
-                Layout.fillWidth: false
-                Layout.preferredWidth: 620
-                Layout.minimumWidth: 620
-                Layout.maximumWidth: 620
-                spacing: 8
+            // Authentic 2x56 Backlit Green LCD Scribble Strip
+            Rectangle {
+                id: lcdFrame
+                x: 0
+                y: 0
+                width: parent.width
+                height: 54
+                radius: 6
+                color: "#0C1811"
+                border.width: 1.5
+                border.color: "#434A54"
 
-                // Authentic 2x56 Backlit Green LCD Scribble Strip
                 Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 54
-                    radius: 6
-                    color: "#0C1811"
-                    border.width: 1.5
-                    border.color: "#434A54"
+                    anchors.fill: parent
+                    anchors.margins: 3
+                    radius: 4
+                    color: root.lcdBgColor
+                    border.width: 1
+                    border.color: "#1F4B30"
 
-                    Rectangle {
+                    Row {
                         anchors.fill: parent
-                        anchors.margins: 3
-                        radius: 4
-                        color: root.lcdBgColor
-                        border.width: 1
-                        border.color: "#1F4B30"
+                        anchors.margins: 4
+                        spacing: 4
 
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.margins: 4
-                            spacing: 4
+                        Repeater {
+                            model: 8
+                            delegate: Rectangle {
+                                required property int index
+                                objectName: "command8LcdCell_" + index
+                                readonly property var s: root.stripAt(index)
+                                width: Math.floor((lcdFrame.width - 14 - 28) / 8)
+                                height: parent.height
+                                radius: 2
+                                color: Qt.rgba(0, 0, 0, 0.18)
 
-                            Repeater {
-                                model: 8
-                                delegate: Rectangle {
-                                    required property int index
-                                    objectName: "command8LcdCell_" + index
-                                    readonly property var s: root.stripAt(index)
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    radius: 2
-                                    color: Qt.rgba(0, 0, 0, 0.18)
-
-                                    ColumnLayout {
-                                        anchors.fill: parent
-                                        anchors.margins: 2
-                                        spacing: 1
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            horizontalAlignment: Text.AlignHCenter
-                                            text: String(s.lcdTop || ("CH " + (index + 1)))
-                                            color: root.lcdGlowText
-                                            font.family: root.monoFontFamily
-                                            font.pixelSize: 11
-                                            font.bold: true
-                                            elide: Text.ElideRight
-                                        }
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            horizontalAlignment: Text.AlignHCenter
-                                            text: String(s.lcdBottom || "PAN 0")
-                                            color: "#A7F3C0"
-                                            font.family: root.monoFontFamily
-                                            font.pixelSize: 10
-                                            elide: Text.ElideRight
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // 8 Channel Strips
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    spacing: 6
-
-                    Repeater {
-                        model: 8
-                        delegate: Rectangle {
-                            id: stripCol
-                            required property int index
-                            readonly property var s: root.stripAt(index)
-
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            radius: 6
-                            color: "#262A30"
-                            border.width: 1
-                            border.color: "#383E47"
-
-                            ColumnLayout {
-                                anchors.fill: parent
-                                anchors.margins: 5
-                                spacing: 5
-
-                                // 6-Segment Horizontal Meter Bar
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 8
-                                    spacing: 2
-
-                                    Repeater {
-                                        model: 6
-                                        delegate: Rectangle {
-                                            required property int index
-                                            readonly property bool lit: Number(stripCol.s.meterLevel || 0) > index
-                                            Layout.fillWidth: true
-                                            Layout.fillHeight: true
-                                            radius: 1.5
-                                            color: lit
-                                                ? (index >= 5 ? "#EF4444" : (index >= 3 ? "#FBBF24" : "#22C55E"))
-                                                : "#181C20"
-                                        }
-                                    }
+                                Text {
+                                    anchors.top: parent.top
+                                    anchors.topMargin: 4
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: String(s.lcdTop || ("CH " + (index + 1)))
+                                    color: root.lcdGlowText
+                                    font.family: root.monoFontFamily
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                    elide: Text.ElideRight
                                 }
 
-                                // 11-LED Ring Rotary Encoder
-                                C8EncoderKnob {
-                                    objectName: "command8Encoder_" + stripCol.index
-                                    Layout.alignment: Qt.AlignHCenter
-                                    Layout.preferredWidth: 52
-                                    Layout.preferredHeight: 52
-                                    stripIndex: stripCol.index
-                                    value: Number(stripCol.s.encoderValue || 0.5)
-                                    ringMask: Number(stripCol.s.ringMask || 32)
-                                    selected: root.selectedControlId === ("encoder." + stripCol.index)
-                                }
-
-                                // Output-only Strip Status LEDs (Green Select + Red RecArm)
-                                RowLayout {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    spacing: 10
-
-                                    Rectangle {
-                                        width: 7
-                                        height: 7
-                                        radius: 3.5
-                                        color: stripCol.s.selectGreenLedOn ? "#22C55E" : "#1B241E"
-                                        border.width: 0.7
-                                        border.color: "#3F4752"
-                                    }
-                                    Rectangle {
-                                        width: 7
-                                        height: 7
-                                        radius: 3.5
-                                        color: stripCol.s.recArmLedOn ? "#EF4444" : "#291A1C"
-                                        border.width: 0.7
-                                        border.color: "#3F4752"
-                                    }
-                                }
-
-                                // SELECT button
-                                C8Button {
-                                    objectName: "command8Select_" + stripCol.index
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 24
-                                    buttonId: String(stripCol.s.selectId)
-                                    label: "SEL"
-                                    pressed: Boolean(stripCol.s.selectPressed)
-                                    ledOn: Boolean(stripCol.s.selectLedOn)
-                                    accentColor: "#34D399"
-                                    selected: root.selectedControlId === String(stripCol.s.selectId)
-                                }
-
-                                // SOLO & MUTE row
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 4
-
-                                    C8Button {
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: 24
-                                        buttonId: String(stripCol.s.soloId)
-                                        label: "S"
-                                        pressed: Boolean(stripCol.s.soloPressed)
-                                        ledOn: Boolean(stripCol.s.soloLedOn)
-                                        accentColor: "#FBBF24"
-                                        selected: root.selectedControlId === String(stripCol.s.soloId)
-                                    }
-
-                                    C8Button {
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: 24
-                                        buttonId: String(stripCol.s.muteId)
-                                        label: "M"
-                                        pressed: Boolean(stripCol.s.mutePressed)
-                                        ledOn: Boolean(stripCol.s.muteLedOn)
-                                        accentColor: "#EF4444"
-                                        selected: root.selectedControlId === String(stripCol.s.muteId)
-                                    }
-                                }
-
-                                // 100mm Motorized Touch Fader
-                                C8MotorFader {
-                                    objectName: "command8Fader_" + stripCol.index
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    stripIndex: stripCol.index
-                                    position: Number(stripCol.s.faderPosition || 0.0)
-                                    targetPosition: Number(stripCol.s.faderTarget || 0.0)
-                                    touched: Boolean(stripCol.s.faderTouched)
-                                    selected: root.selectedControlId === ("fader." + stripCol.index)
+                                Text {
+                                    anchors.bottom: parent.bottom
+                                    anchors.bottomMargin: 4
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: String(s.lcdBottom || "PAN 0")
+                                    color: "#A7F3C0"
+                                    font.family: root.monoFontFamily
+                                    font.pixelSize: 10
+                                    elide: Text.ElideRight
                                 }
                             }
                         }
@@ -831,247 +691,398 @@ Item {
                 }
             }
 
-            // === RIGHT: Master Mode, Utility, Function, Navigation & Transport Section ===
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredWidth: 278
-                Layout.minimumWidth: 256
-                Layout.fillHeight: true
-                clip: true
-                radius: 8
-                color: "#25292F"
-                border.width: 1
-                border.color: "#3A4049"
+            // 8 Channel Strips (each 72px wide + 6px gap -> 8*72 + 7*6 = 618px)
+            Row {
+                x: 1
+                y: 62
+                width: parent.width - 2
+                height: parent.height - 62
+                spacing: 6
 
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 10
-                    spacing: 6
+                Repeater {
+                    model: 8
+                    delegate: Rectangle {
+                        id: stripCol
+                        required property int index
+                        readonly property var s: root.stripAt(index)
 
-                    // Section 1: Plug-In / Mode / Console Views
-                    Text {
-                        text: "MODE · PLUG-IN · VIEW"
-                        color: root.silkscreenMuted
-                        font.pixelSize: 9
-                        font.bold: true
-                        font.letterSpacing: 1.0
-                    }
+                        width: 72
+                        height: parent.height
+                        radius: 6
+                        color: "#262A30"
+                        border.width: 1
+                        border.color: "#383E47"
 
-                    GridLayout {
-                        Layout.fillWidth: true
-                        columns: 4
-                        rowSpacing: 5
-                        columnSpacing: 5
+                        // 6-Segment Horizontal Meter Bar
+                        Row {
+                            x: 6
+                            y: 6
+                            width: 60
+                            height: 8
+                            spacing: 2
 
-                        Repeater {
-                            model: [
-                                { id: "mode.pan", label: "PAN", accent: "#38BDF8" },
-                                { id: "mode.send", label: "SEND", accent: "#38BDF8" },
-                                { id: "mode.insert", label: "INSERT", accent: "#38BDF8" },
-                                { id: "plugin.bypass", label: "BYPASS", accent: "#F59E0B" },
-                                { id: "plugin.eq", label: "EQ", accent: "#38BDF8" },
-                                { id: "plugin.dyn", label: "DYN", accent: "#38BDF8" },
-                                { id: "page.prev", label: "PAGE <", accent: "#A78BFA" },
-                                { id: "page.next", label: "PAGE >", accent: "#A78BFA" },
-                                { id: "view.a", label: "VIEW A", accent: "#60A5FA" },
-                                { id: "view.b", label: "VIEW B", accent: "#60A5FA" },
-                                { id: "view.c", label: "VIEW C", accent: "#60A5FA" },
-                                { id: "view.d", label: "VIEW D", accent: "#60A5FA" }
-                            ]
-                            delegate: C8Button {
-                                required property var modelData
-                                readonly property var st: root.buttonById(modelData.id, modelData.label, modelData.accent)
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 25
-                                buttonId: modelData.id
-                                label: modelData.label
-                                pressed: Boolean(st.pressed)
-                                ledOn: Boolean(st.ledOn)
-                                accentColor: modelData.accent
-                                selected: root.selectedControlId === modelData.id
+                            Repeater {
+                                model: 6
+                                delegate: Rectangle {
+                                    required property int index
+                                    readonly property bool lit: Number(stripCol.s.meterLevel || 0) > index
+                                    width: 8
+                                    height: 8
+                                    radius: 1.5
+                                    color: lit
+                                        ? (index >= 5 ? "#EF4444" : (index >= 3 ? "#FBBF24" : "#22C55E"))
+                                        : "#181C20"
+                                }
                             }
                         }
-                    }
 
-                    // Section 2: Utility / Modifiers / Fader Modes
-                    Text {
-                        text: "UTILITY · MODIFIERS · FADER MODE"
-                        color: root.silkscreenMuted
-                        font.pixelSize: 9
-                        font.bold: true
-                        font.letterSpacing: 1.0
-                    }
+                        // 11-LED Ring Rotary Encoder
+                        C8EncoderKnob {
+                            objectName: "command8Encoder_" + stripCol.index
+                            x: 10
+                            y: 20
+                            width: 52
+                            height: 52
+                            stripIndex: stripCol.index
+                            value: Number(stripCol.s.encoderValue || 0.5)
+                            ringMask: Number(stripCol.s.ringMask || 32)
+                            selected: root.selectedControlId === ("encoder." + stripCol.index)
+                        }
 
-                    GridLayout {
-                        Layout.fillWidth: true
-                        columns: 4
-                        rowSpacing: 5
-                        columnSpacing: 5
+                        // Output-only Strip Status LEDs (Green Select + Red RecArm)
+                        Row {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: 77
+                            spacing: 12
 
-                        Repeater {
-                            model: [
-                                { id: "fader.flip", label: "FLIP", accent: "#F59E0B" },
-                                { id: "fader.master_mode", label: "MASTER", accent: "#38BDF8" },
-                                { id: "strip.rec_mode", label: "REC ARM", accent: "#EF4444" },
-                                { id: "mode.standalone", label: "STD ALN", accent: "#38BDF8" },
-                                { id: "mod.shift", label: "SHIFT", accent: "#F59E0B" },
-                                { id: "mod.opt", label: "OPT", accent: "#F59E0B" },
-                                { id: "mod.ctl", label: "CTL", accent: "#F59E0B" },
-                                { id: "mod.cmd", label: "CMD", accent: "#F59E0B" },
-                                { id: "ui.esc", label: "ESC", accent: "#94A3B8" },
-                                { id: "ui.enter", label: "ENTER", accent: "#34D399" },
-                                { id: "edit.undo", label: "UNDO", accent: "#F59E0B" },
-                                { id: "ui.display_mode", label: "DISP", accent: "#34D399" }
-                            ]
-                            delegate: C8Button {
-                                required property var modelData
-                                readonly property var st: root.buttonById(modelData.id, modelData.label, modelData.accent)
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 25
-                                buttonId: modelData.id
-                                label: modelData.label
-                                pressed: Boolean(st.pressed)
-                                ledOn: Boolean(st.ledOn)
-                                accentColor: modelData.accent
-                                selected: root.selectedControlId === modelData.id
+                            Rectangle {
+                                width: 7
+                                height: 7
+                                radius: 3.5
+                                color: stripCol.s.selectGreenLedOn ? "#22C55E" : "#1B241E"
+                                border.width: 0.7
+                                border.color: "#3F4752"
+                            }
+                            Rectangle {
+                                width: 7
+                                height: 7
+                                radius: 3.5
+                                color: stripCol.s.recArmLedOn ? "#EF4444" : "#291A1C"
+                                border.width: 0.7
+                                border.color: "#3F4752"
                             }
                         }
-                    }
 
-                    // Section 3: Function Keys & Navigation
-                    Text {
-                        text: "FUNCTION · BANK · NAVIGATION"
-                        color: root.silkscreenMuted
-                        font.pixelSize: 9
-                        font.bold: true
-                        font.letterSpacing: 1.0
-                    }
+                        // SELECT button
+                        C8Button {
+                            objectName: "command8Select_" + stripCol.index
+                            x: 6
+                            y: 89
+                            width: 60
+                            height: 24
+                            buttonId: String(stripCol.s.selectId)
+                            label: "SEL"
+                            pressed: Boolean(stripCol.s.selectPressed)
+                            ledOn: Boolean(stripCol.s.selectLedOn)
+                            accentColor: "#34D399"
+                            selected: root.selectedControlId === String(stripCol.s.selectId)
+                        }
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 5
+                        // SOLO & MUTE row
+                        Row {
+                            x: 6
+                            y: 118
+                            spacing: 4
 
-                        Repeater {
-                            model: [
-                                { id: "func.f1", label: "F1" },
-                                { id: "func.f2", label: "F2" },
-                                { id: "func.f3", label: "F3" },
-                                { id: "func.f4", label: "F4" },
-                                { id: "func.f5", label: "F5" }
-                            ]
-                            delegate: C8Button {
-                                required property var modelData
-                                readonly property var st: root.buttonById(modelData.id, modelData.label, "#60A5FA")
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 24
-                                buttonId: modelData.id
-                                label: modelData.label
-                                pressed: Boolean(st.pressed)
-                                ledOn: Boolean(st.ledOn)
-                                accentColor: "#60A5FA"
-                                selected: root.selectedControlId === modelData.id
+                            C8Button {
+                                width: 28
+                                height: 24
+                                buttonId: String(stripCol.s.soloId)
+                                label: "S"
+                                pressed: Boolean(stripCol.s.soloPressed)
+                                ledOn: Boolean(stripCol.s.soloLedOn)
+                                accentColor: "#FBBF24"
+                                selected: root.selectedControlId === String(stripCol.s.soloId)
+                            }
+
+                            C8Button {
+                                width: 28
+                                height: 24
+                                buttonId: String(stripCol.s.muteId)
+                                label: "M"
+                                pressed: Boolean(stripCol.s.mutePressed)
+                                ledOn: Boolean(stripCol.s.muteLedOn)
+                                accentColor: "#EF4444"
+                                selected: root.selectedControlId === String(stripCol.s.muteId)
                             }
                         }
-                    }
 
-                    GridLayout {
-                        Layout.fillWidth: true
-                        columns: 4
-                        rowSpacing: 5
-                        columnSpacing: 5
-
-                        Repeater {
-                            model: [
-                                { id: "nav.bank", label: "BANK", accent: "#A78BFA" },
-                                { id: "nav.nudge", label: "NUDGE", accent: "#A78BFA" },
-                                { id: "nav.zoom", label: "ZOOM", accent: "#38BDF8" },
-                                { id: "nav.mem_loc", label: "MEM", accent: "#A78BFA" },
-                                { id: "nav.left", label: "◀", accent: "#CBD5E1" },
-                                { id: "nav.up", label: "▲", accent: "#CBD5E1" },
-                                { id: "nav.down", label: "▼", accent: "#CBD5E1" },
-                                { id: "nav.right", label: "▶", accent: "#CBD5E1" }
-                            ]
-                            delegate: C8Button {
-                                required property var modelData
-                                readonly property var st: root.buttonById(modelData.id, modelData.label, modelData.accent)
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 24
-                                buttonId: modelData.id
-                                label: modelData.label
-                                pressed: Boolean(st.pressed)
-                                ledOn: Boolean(st.ledOn)
-                                accentColor: modelData.accent
-                                selected: root.selectedControlId === modelData.id
-                            }
+                        // 100mm Motorized Touch Fader
+                        C8MotorFader {
+                            objectName: "command8Fader_" + stripCol.index
+                            x: 6
+                            y: 148
+                            width: 60
+                            height: parent.height - 154
+                            stripIndex: stripCol.index
+                            position: Number(stripCol.s.faderPosition || 0.0)
+                            targetPosition: Number(stripCol.s.faderTarget || 0.0)
+                            touched: Boolean(stripCol.s.faderTouched)
+                            selected: root.selectedControlId === ("fader." + stripCol.index)
                         }
                     }
+                }
+            }
+        }
 
-                    Item { Layout.fillHeight: true }
+        // === RIGHT: Master Mode, Utility, Function, Navigation & Transport Section ===
+        Rectangle {
+            id: rightBay
+            x: 648
+            y: 48
+            width: 278
+            height: 548
+            clip: true
+            radius: 8
+            color: "#25292F"
+            border.width: 1
+            border.color: "#3A4049"
 
-                    // Section 4: Window & Transport Bar
-                    Text {
-                        text: "TRANSPORT"
-                        color: root.silkscreenMuted
-                        font.pixelSize: 9
-                        font.bold: true
-                        font.letterSpacing: 1.0
-                    }
+            readonly property real innerW: width - 20
+            readonly property real col4W: Math.floor((innerW - 15) / 4)
+            readonly property real col5W: Math.floor((innerW - 20) / 5)
+            readonly property real col3W: Math.floor((innerW - 12) / 3)
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 5
+            Column {
+                x: 10
+                y: 10
+                width: rightBay.innerW
+                spacing: 6
 
-                        Repeater {
-                            model: [
-                                { id: "win.mix", label: "MIX", accent: "#38BDF8" },
-                                { id: "win.edit", label: "EDIT", accent: "#38BDF8" },
-                                { id: "transport.loop_play", label: "LOOP", accent: "#34D399" },
-                                { id: "transport.quick_punch", label: "PUNCH", accent: "#EF4444" }
-                            ]
-                            delegate: C8Button {
-                                required property var modelData
-                                readonly property var st: root.buttonById(modelData.id, modelData.label, modelData.accent)
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 24
-                                buttonId: modelData.id
-                                label: modelData.label
-                                pressed: Boolean(st.pressed)
-                                ledOn: Boolean(st.ledOn)
-                                accentColor: modelData.accent
-                                selected: root.selectedControlId === modelData.id
-                            }
+                Text {
+                    text: "MODE · PLUG-IN · VIEW"
+                    color: root.silkscreenMuted
+                    font.pixelSize: 9
+                    font.bold: true
+                    font.letterSpacing: 1.0
+                }
+
+                Grid {
+                    columns: 4
+                    rowSpacing: 5
+                    columnSpacing: 5
+
+                    Repeater {
+                        model: [
+                            { id: "mode.pan", label: "PAN", accent: "#38BDF8" },
+                            { id: "mode.send", label: "SEND", accent: "#38BDF8" },
+                            { id: "mode.insert", label: "INSERT", accent: "#38BDF8" },
+                            { id: "plugin.bypass", label: "BYPASS", accent: "#F59E0B" },
+                            { id: "plugin.eq", label: "EQ", accent: "#38BDF8" },
+                            { id: "plugin.dyn", label: "DYN", accent: "#38BDF8" },
+                            { id: "page.prev", label: "PAGE <", accent: "#A78BFA" },
+                            { id: "page.next", label: "PAGE >", accent: "#A78BFA" },
+                            { id: "view.a", label: "VIEW A", accent: "#60A5FA" },
+                            { id: "view.b", label: "VIEW B", accent: "#60A5FA" },
+                            { id: "view.c", label: "VIEW C", accent: "#60A5FA" },
+                            { id: "view.d", label: "VIEW D", accent: "#60A5FA" }
+                        ]
+                        delegate: C8Button {
+                            required property var modelData
+                            readonly property var st: root.buttonById(modelData.id, modelData.label, modelData.accent)
+                            width: rightBay.col4W
+                            height: 25
+                            buttonId: modelData.id
+                            label: modelData.label
+                            pressed: Boolean(st.pressed)
+                            ledOn: Boolean(st.ledOn)
+                            accentColor: modelData.accent
+                            selected: root.selectedControlId === modelData.id
                         }
                     }
+                }
 
-                    GridLayout {
-                        Layout.fillWidth: true
-                        columns: 3
-                        rowSpacing: 6
-                        columnSpacing: 6
+                Item { width: 1; height: 4 }
 
-                        Repeater {
-                            model: [
-                                { id: "transport.rtz", label: "RTZ", accent: "#CBD5E1", objName: "command8RtzButton" },
-                                { id: "transport.rew", label: "REW", accent: "#CBD5E1", objName: "command8RewButton" },
-                                { id: "transport.fwd", label: "FWD", accent: "#CBD5E1", objName: "command8FwdButton" },
-                                { id: "transport.stop", label: "STOP", accent: "#F59E0B", objName: "command8StopButton" },
-                                { id: "transport.play", label: "PLAY", accent: "#22C55E", objName: "command8PlayButton" },
-                                { id: "transport.rec", label: "REC", accent: "#EF4444", objName: "command8RecButton" }
-                            ]
-                            delegate: C8Button {
-                                required property var modelData
-                                objectName: modelData.objName
-                                readonly property var st: root.buttonById(modelData.id, modelData.label, modelData.accent)
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 30
-                                fontSize: 9
-                                buttonId: modelData.id
-                                label: modelData.label
-                                pressed: Boolean(st.pressed)
-                                ledOn: Boolean(st.ledOn)
-                                accentColor: modelData.accent
-                                selected: root.selectedControlId === modelData.id
-                            }
+                Text {
+                    text: "UTILITY · MODIFIERS · FADER MODE"
+                    color: root.silkscreenMuted
+                    font.pixelSize: 9
+                    font.bold: true
+                    font.letterSpacing: 1.0
+                }
+
+                Grid {
+                    columns: 4
+                    rowSpacing: 5
+                    columnSpacing: 5
+
+                    Repeater {
+                        model: [
+                            { id: "fader.flip", label: "FLIP", accent: "#F59E0B" },
+                            { id: "fader.master_mode", label: "MASTER", accent: "#38BDF8" },
+                            { id: "strip.rec_mode", label: "REC ARM", accent: "#EF4444" },
+                            { id: "mode.standalone", label: "STD ALN", accent: "#38BDF8" },
+                            { id: "mod.shift", label: "SHIFT", accent: "#F59E0B" },
+                            { id: "mod.opt", label: "OPT", accent: "#F59E0B" },
+                            { id: "mod.ctl", label: "CTL", accent: "#F59E0B" },
+                            { id: "mod.cmd", label: "CMD", accent: "#F59E0B" },
+                            { id: "ui.esc", label: "ESC", accent: "#94A3B8" },
+                            { id: "ui.enter", label: "ENTER", accent: "#34D399" },
+                            { id: "edit.undo", label: "UNDO", accent: "#F59E0B" },
+                            { id: "ui.display_mode", label: "DISP", accent: "#34D399" }
+                        ]
+                        delegate: C8Button {
+                            required property var modelData
+                            readonly property var st: root.buttonById(modelData.id, modelData.label, modelData.accent)
+                            width: rightBay.col4W
+                            height: 25
+                            buttonId: modelData.id
+                            label: modelData.label
+                            pressed: Boolean(st.pressed)
+                            ledOn: Boolean(st.ledOn)
+                            accentColor: modelData.accent
+                            selected: root.selectedControlId === modelData.id
+                        }
+                    }
+                }
+
+                Item { width: 1; height: 4 }
+
+                Text {
+                    text: "FUNCTION · BANK · NAVIGATION"
+                    color: root.silkscreenMuted
+                    font.pixelSize: 9
+                    font.bold: true
+                    font.letterSpacing: 1.0
+                }
+
+                Row {
+                    spacing: 5
+
+                    Repeater {
+                        model: [
+                            { id: "func.f1", label: "F1" },
+                            { id: "func.f2", label: "F2" },
+                            { id: "func.f3", label: "F3" },
+                            { id: "func.f4", label: "F4" },
+                            { id: "func.f5", label: "F5" }
+                        ]
+                        delegate: C8Button {
+                            required property var modelData
+                            readonly property var st: root.buttonById(modelData.id, modelData.label, "#60A5FA")
+                            width: rightBay.col5W
+                            height: 24
+                            buttonId: modelData.id
+                            label: modelData.label
+                            pressed: Boolean(st.pressed)
+                            ledOn: Boolean(st.ledOn)
+                            accentColor: "#60A5FA"
+                            selected: root.selectedControlId === modelData.id
+                        }
+                    }
+                }
+
+                Grid {
+                    columns: 4
+                    rowSpacing: 5
+                    columnSpacing: 5
+
+                    Repeater {
+                        model: [
+                            { id: "nav.bank", label: "BANK", accent: "#A78BFA" },
+                            { id: "nav.nudge", label: "NUDGE", accent: "#A78BFA" },
+                            { id: "nav.zoom", label: "ZOOM", accent: "#38BDF8" },
+                            { id: "nav.mem_loc", label: "MEM", accent: "#A78BFA" },
+                            { id: "nav.left", label: "◀", accent: "#CBD5E1" },
+                            { id: "nav.up", label: "▲", accent: "#CBD5E1" },
+                            { id: "nav.down", label: "▼", accent: "#CBD5E1" },
+                            { id: "nav.right", label: "▶", accent: "#CBD5E1" }
+                        ]
+                        delegate: C8Button {
+                            required property var modelData
+                            readonly property var st: root.buttonById(modelData.id, modelData.label, modelData.accent)
+                            width: rightBay.col4W
+                            height: 24
+                            buttonId: modelData.id
+                            label: modelData.label
+                            pressed: Boolean(st.pressed)
+                            ledOn: Boolean(st.ledOn)
+                            accentColor: modelData.accent
+                            selected: root.selectedControlId === modelData.id
+                        }
+                    }
+                }
+            }
+
+            // Anchored Transport Section at bottom of right bay
+            Column {
+                x: 10
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 10
+                width: rightBay.innerW
+                spacing: 6
+
+                Text {
+                    text: "TRANSPORT"
+                    color: root.silkscreenMuted
+                    font.pixelSize: 9
+                    font.bold: true
+                    font.letterSpacing: 1.0
+                }
+
+                Row {
+                    spacing: 5
+
+                    Repeater {
+                        model: [
+                            { id: "win.mix", label: "MIX", accent: "#38BDF8" },
+                            { id: "win.edit", label: "EDIT", accent: "#38BDF8" },
+                            { id: "transport.loop_play", label: "LOOP", accent: "#34D399" },
+                            { id: "transport.quick_punch", label: "PUNCH", accent: "#EF4444" }
+                        ]
+                        delegate: C8Button {
+                            required property var modelData
+                            readonly property var st: root.buttonById(modelData.id, modelData.label, modelData.accent)
+                            width: rightBay.col4W
+                            height: 24
+                            buttonId: modelData.id
+                            label: modelData.label
+                            pressed: Boolean(st.pressed)
+                            ledOn: Boolean(st.ledOn)
+                            accentColor: modelData.accent
+                            selected: root.selectedControlId === modelData.id
+                        }
+                    }
+                }
+
+                Grid {
+                    columns: 3
+                    rowSpacing: 6
+                    columnSpacing: 6
+
+                    Repeater {
+                        model: [
+                            { id: "transport.rtz", label: "RTZ", accent: "#CBD5E1", objName: "command8RtzButton" },
+                            { id: "transport.rew", label: "REW", accent: "#CBD5E1", objName: "command8RewButton" },
+                            { id: "transport.fwd", label: "FWD", accent: "#CBD5E1", objName: "command8FwdButton" },
+                            { id: "transport.stop", label: "STOP", accent: "#F59E0B", objName: "command8StopButton" },
+                            { id: "transport.play", label: "PLAY", accent: "#22C55E", objName: "command8PlayButton" },
+                            { id: "transport.rec", label: "REC", accent: "#EF4444", objName: "command8RecButton" }
+                        ]
+                        delegate: C8Button {
+                            required property var modelData
+                            objectName: modelData.objName
+                            readonly property var st: root.buttonById(modelData.id, modelData.label, modelData.accent)
+                            width: rightBay.col3W
+                            height: 32
+                            fontSize: 9
+                            buttonId: modelData.id
+                            label: modelData.label
+                            pressed: Boolean(st.pressed)
+                            ledOn: Boolean(st.ledOn)
+                            accentColor: modelData.accent
+                            selected: root.selectedControlId === modelData.id
                         }
                     }
                 }
