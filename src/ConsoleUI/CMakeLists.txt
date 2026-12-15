@@ -30,6 +30,7 @@ target_link_libraries(ConsoleUI
         Astro::XTouchOne
         Astro::XTouchCompact
         Astro::BCR2000
+        Astro::Command8
         Astro::ConsoleCapture
         Astro::ConsoleMIDI
         Astro::ConsoleWorkspace

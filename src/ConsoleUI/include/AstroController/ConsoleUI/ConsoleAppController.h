@@ -4,6 +4,7 @@
 #include "AstroController/ConsoleMIDI/MIDITransport.h"
 #include "AstroController/ConsoleWorkspace/ConsoleWorkspace.h"
 #include "AstroController/Devices/BCR2000/BCR2000Device.h"
+#include "AstroController/Devices/Command8/Command8Device.h"
 #include "AstroController/Devices/FaderPort/FaderPortDevice.h"
 #include "AstroController/Devices/XTouchCompact/XTouchCompactDevice.h"
 #include "AstroController/Devices/XTouchOne/XTouchOneDevice.h"
@@ -81,6 +82,7 @@ class ConsoleAppController : public QObject
     Q_PROPERTY(QVariantMap xTouchOneState READ xTouchOneState NOTIFY xTouchOneStateChanged)
     Q_PROPERTY(QVariantMap xTouchCompactState READ xTouchCompactState NOTIFY xTouchCompactStateChanged)
     Q_PROPERTY(QVariantMap bcr2000State READ bcr2000State NOTIFY bcr2000StateChanged)
+    Q_PROPERTY(QVariantMap command8State READ command8State NOTIFY command8StateChanged)
 
 public:
     explicit ConsoleAppController(
@@ -131,6 +133,7 @@ public:
     QVariantMap xTouchOneState() const { return xTouchOneState_; }
     QVariantMap xTouchCompactState() const { return xTouchCompactState_; }
     QVariantMap bcr2000State() const { return bcr2000State_; }
+    QVariantMap command8State() const { return command8State_; }
 
     Q_INVOKABLE void selectDevice(const QString& deviceId);
     Q_INVOKABLE void setMode(const QString& mode);
@@ -170,6 +173,8 @@ public:
     Q_INVOKABLE void lightHalfLeds();
     Q_INVOKABLE void zeroEncoder(int index);
     Q_INVOKABLE void setParameterValue(const QString& controlId, double value01);
+    Q_INVOKABLE void sendCommand8Heartbeat();
+    Q_INVOKABLE void setCommand8LcdCell(int row, int stripIndex, const QString& text);
 
 signals:
     void activeDeviceChanged();
@@ -188,6 +193,7 @@ signals:
     void xTouchOneStateChanged();
     void xTouchCompactStateChanged();
     void bcr2000StateChanged();
+    void command8StateChanged();
     void deviceStateChanged();
 
 private:
@@ -207,6 +213,8 @@ private:
     void rebuildXTouchOneState();
     void rebuildXTouchCompactState();
     void rebuildBcr2000State();
+    void rebuildCommand8State();
+    void updateCommand8HeartbeatTimer();
     void rebuildParameterList();
     void rebuildWorkspaceLists();
     void rebuildAgentSlots();
@@ -265,6 +273,7 @@ private:
     astro::devices::xtouch_one::XTouchOneSimulator xTouchOne_;
     astro::devices::xtouch_compact::XTouchCompactSimulator xTouchCompact_;
     astro::devices::bcr2000::BCR2000Simulator bcr2000_;
+    astro::devices::command8::Command8Simulator command8_;
 
     double faderPortEncoder01_ = 0.5;
     double xTouchOneJogAngle_ = 0.0;
@@ -297,6 +306,7 @@ private:
     std::atomic<bool> hardwareRxScheduled_{false};
     QTimer hardwareUiFlushTimer_;
     QTimer bcrPulseTimer_;
+    QTimer command8HeartbeatTimer_;
     QVector<PendingBcrPulse> pendingBcrPulses_;
     qint64 lastHardwareUiFlushMs_ = -1000;
     bool dirtyDeviceState_ = false;
@@ -315,6 +325,7 @@ private:
     QVariantMap xTouchOneState_;
     QVariantMap xTouchCompactState_;
     QVariantMap bcr2000State_;
+    QVariantMap command8State_;
 };
 
 } // namespace astro::ui

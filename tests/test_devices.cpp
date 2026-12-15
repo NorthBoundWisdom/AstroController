@@ -3,6 +3,8 @@
 #include "AstroController/ConsoleWorkspace/WorkspaceModels.h"
 #include "AstroController/ControlSurfaceKit/FeedbackPlanning.h"
 #include "AstroController/Devices/BCR2000/BCR2000Device.h"
+#include "AstroController/Devices/Command8/Command8Device.h"
+#include "AstroController/Devices/Command8/Command8NativeSession.h"
 #include "AstroController/Devices/FaderPort/FaderPortDevice.h"
 #include "AstroController/Devices/FaderPort/FaderPortNativeSession.h"
 #include "AstroController/Devices/XTouchCompact/XTouchCompactDevice.h"
@@ -72,6 +74,12 @@ private slots:
     void testBCR2000BCLPresetAndAlignmentPreview();
     void testBCR2000CoalescingD33EchoWindowAndD35DualGate();
     void testBCR2000ProfilesValid();
+
+    // --- Avid / Digidesign Command|8 ---
+    void testCommand8ProtocolDecodeEncode();
+    void testCommand8MotorGateSafetyAndRemoteRefusal();
+    void testCommand8ProfilesValid();
+    void testCommand8NativeSession();
 };
 
 void TestDevices::testFaderPortProtocolDecodeEncode()
@@ -1341,6 +1349,324 @@ void TestDevices::testFaderPortNativeSession()
             {QStringLiteral("id"), QStringLiteral("1")},
             {QStringLiteral("op"), QStringLiteral("act")},
             {QStringLiteral("args"), QJsonArray{QStringLiteral("button"), QStringLiteral("94"), QStringLiteral("true")}},
+        },
+        0.1,
+        {},
+        quit);
+    QVERIFY(!hwAct.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(
+        hwAct.value(QStringLiteral("error")).toObject().value(QStringLiteral("code")).toString(),
+        QStringLiteral("simulation_only"));
+}
+
+void TestDevices::testCommand8ProtocolDecodeEncode()
+{
+    using namespace astro::devices::command8;
+
+    const auto& catalog = buttonCatalog();
+    QCOMPARE(static_cast<int>(catalog.size()), 81);
+
+    // Heartbeat (`90 00 7F`) round-trip and non-collision with Select buttons
+    const QByteArray hb = encodeHeartbeat();
+    QCOMPARE(hb, bytes3(0x90, 0x00, 0x7F));
+    QVERIFY(isHeartbeatMessage(hb));
+    QVERIFY(!isMotorMessage(hb));
+    QVERIFY(isSafeDisplayMessage(hb));
+    const auto decHb = decodeMIDI(hb);
+    QVERIFY(decHb.has_value());
+    QCOMPARE(decHb->kind, Command8DecodedEvent::Kind::Heartbeat);
+
+    // Every physical button round-trips cleanly (press & release)
+    for (const auto& info : catalog)
+    {
+        const QByteArray pressMsg = encodeButtonInput(info.id, true);
+        QCOMPARE(pressMsg.size(), 3);
+        QVERIFY(!isHeartbeatMessage(pressMsg));
+        const auto decPress = decodeMIDI(pressMsg);
+        QVERIFY(decPress.has_value());
+        QCOMPARE(decPress->kind, Command8DecodedEvent::Kind::Button);
+        QCOMPARE(decPress->controlId, info.id);
+        QVERIFY(decPress->pressed);
+
+        const QByteArray relMsg = encodeButtonInput(info.id, false);
+        const auto decRel = decodeMIDI(relMsg);
+        QVERIFY(decRel.has_value());
+        QCOMPARE(decRel->kind, Command8DecodedEvent::Kind::Button);
+        QCOMPARE(decRel->controlId, info.id);
+        QVERIFY(!decRel->pressed);
+    }
+
+    // Specific hardware-confirmed wire vector: transport REC = `90 0B 4E` / `90 0B 0E`
+    QCOMPARE(encodeButtonInput(QStringLiteral("transport.rec"), true), bytes3(0x90, 0x0B, 0x4E));
+    QCOMPARE(encodeButtonInput(QStringLiteral("transport.rec"), false), bytes3(0x90, 0x0B, 0x0E));
+
+    // 8 motorized faders: 10-bit CC 0..63 round-trip across extremes & midpoints
+    for (int strip = 0; strip < kStripCount; ++strip)
+    {
+        for (uint16_t raw : {uint16_t{0}, uint16_t{7}, uint16_t{512}, uint16_t{777}, kFaderMax10Bit})
+        {
+            const QByteArray msg = encodeMotorFaderRaw(strip, raw);
+            QCOMPARE(msg.size(), 3);
+            QVERIFY(isMotorMessage(msg));
+            QVERIFY(!isSafeDisplayMessage(msg));
+            const auto dec = decodeMIDI(msg);
+            QVERIFY(dec.has_value());
+            QCOMPARE(dec->kind, Command8DecodedEvent::Kind::FaderMove);
+            QCOMPARE(dec->stripIndex, strip);
+            QCOMPARE(dec->raw10Bit, raw);
+        }
+
+        // Touch (`90 05 40..47` / `90 05 00..07`)
+        const QByteArray touchOn = encodeFaderTouch(strip, true);
+        QCOMPARE(touchOn, bytes3(0x90, 0x05, static_cast<uint8_t>(0x40 | strip)));
+        const auto decTouch = decodeMIDI(touchOn);
+        QVERIFY(decTouch.has_value());
+        QCOMPARE(decTouch->kind, Command8DecodedEvent::Kind::FaderTouch);
+        QCOMPARE(decTouch->stripIndex, strip);
+        QVERIFY(decTouch->pressed);
+
+        // Relative encoders (`B0 40..47 41/3F`)
+        const QByteArray cw = encodeEncoderDelta(strip, 1);
+        QCOMPARE(cw, bytes3(0xB0, static_cast<uint8_t>(0x40 + strip), 0x41));
+        const auto decCw = decodeMIDI(cw);
+        QVERIFY(decCw.has_value());
+        QCOMPARE(decCw->kind, Command8DecodedEvent::Kind::EncoderTurn);
+        QCOMPARE(decCw->stripIndex, strip);
+        QCOMPARE(decCw->relativeDelta, 1);
+
+        const QByteArray ccw = encodeEncoderDelta(strip, -1);
+        QCOMPARE(ccw, bytes3(0xB0, static_cast<uint8_t>(0x40 + strip), 0x3F));
+        const auto decCcw = decodeMIDI(ccw);
+        QVERIFY(decCcw.has_value());
+        QCOMPARE(decCcw->relativeDelta, -1);
+    }
+
+    // 11-LED encoder ring SysEx (`F0 13 01 00 aa ll F7`): center LED = bit 5 (0x20)
+    const QByteArray ringCenter = encodeEncoderRingMask(0, kEncoderRingCenterBit);
+    QCOMPARE(ringCenter.size(), 7);
+    QCOMPARE(static_cast<uint8_t>(ringCenter[0]), uint8_t{0xF0});
+    QCOMPARE(static_cast<uint8_t>(ringCenter[1]), uint8_t{0x13});
+    QCOMPARE(static_cast<uint8_t>(ringCenter[2]), uint8_t{0x01});
+    QCOMPARE(static_cast<uint8_t>(ringCenter[3]), uint8_t{0x00});
+    QCOMPARE(static_cast<uint8_t>(ringCenter[4]), uint8_t{0x00});
+    QCOMPARE(static_cast<uint8_t>(ringCenter[5]), uint8_t{0x20});
+    QCOMPARE(static_cast<uint8_t>(ringCenter[6]), uint8_t{0xF7});
+    QVERIFY(isSafeDisplayMessage(ringCenter));
+
+    // LCD 2x8x7 SysEx (`F0 13 01 40 cell 7F 00 c1..c7 F7`)
+    const QByteArray lcdTop0 = encodeLcdCell(0, 0, QStringLiteral("AstroC8"));
+    QCOMPARE(lcdTop0.size(), 15);
+    QCOMPARE(static_cast<uint8_t>(lcdTop0[4]), uint8_t{0x00});
+    QCOMPARE(lcdTop0.mid(7, 7), QByteArray("AstroC8"));
+    QVERIFY(isSafeDisplayMessage(lcdTop0));
+
+    const QByteArray lcdBot7 = encodeLcdCell(1, 7, QStringLiteral("MIX"));
+    QCOMPARE(lcdBot7.size(), 15);
+    QCOMPARE(static_cast<uint8_t>(lcdBot7[4]), uint8_t{0x17});
+    QCOMPARE(lcdBot7.mid(7, 7), QByteArray("MIX    "));
+
+    // Endpoint matching: matches Port 1, excludes rear DIN Port 2 / Port 3 and foreign devices
+    const auto rule = matchRule();
+    astro::midi::MIDIEndpointInfo port1;
+    port1.id = QStringLiteral("c8-p1");
+    port1.name = QStringLiteral("Command8 Port 1");
+    port1.manufacturer = QStringLiteral("Digidesign Inc");
+    port1.model = QStringLiteral("Command8");
+    port1.isHardware = true;
+    port1.isVirtual = false;
+    QVERIFY(astro::midi::DeviceMatcher::matches(port1, rule));
+
+    astro::midi::MIDIEndpointInfo port2 = port1;
+    port2.name = QStringLiteral("Command8 Port 2");
+    QVERIFY(!astro::midi::DeviceMatcher::matches(port2, rule));
+
+    astro::midi::MIDIEndpointInfo port3 = port1;
+    port3.name = QStringLiteral("Command8 Port 3");
+    QVERIFY(!astro::midi::DeviceMatcher::matches(port3, rule));
+}
+
+void TestDevices::testCommand8MotorGateSafetyAndRemoteRefusal()
+{
+    using namespace astro::devices::command8;
+
+    Command8Simulator sim;
+    QVERIFY(sim.state().listenOnly);
+    QVERIFY(!sim.state().motorRecallEnabled);
+
+    // 1. Default recall disabled blocks motor output
+    const auto blockedDisabled = sim.requestLocalRecall(0, 0.5, 100);
+    QCOMPARE(blockedDisabled.decision, MotorGateDecision::BlockedDisabled);
+    QVERIFY(!blockedDisabled.allowed());
+
+    // 2. Enable recall, touch fader 0 -> blocked on fader 0, allowed on fader 1
+    sim.setMotorRecallEnabled(true);
+    (void)sim.touchFader(0, true, 200);
+    const auto blockedTouched = sim.requestLocalRecall(0, 0.75, 250);
+    QCOMPARE(blockedTouched.decision, MotorGateDecision::BlockedTouched);
+    QVERIFY(!blockedTouched.allowed());
+
+    const auto allowedOtherStrip = sim.requestLocalRecall(1, 0.75, 250);
+    QCOMPARE(allowedOtherStrip.decision, MotorGateDecision::Allowed);
+    QVERIFY(allowedOtherStrip.allowed());
+    QVERIFY(isMotorMessage(allowedOtherStrip.midiBytes));
+
+    // 3. Release touch -> local recall succeeds, rate limit blocks immediate duplicate
+    (void)sim.touchFader(0, false, 300);
+    const auto allowed0 = sim.requestLocalRecall(0, 0.75, 400);
+    QVERIFY(allowed0.allowed());
+
+    const auto rateLimited = sim.requestLocalRecall(0, 0.25, 420);
+    QCOMPARE(rateLimited.decision, MotorGateDecision::SuppressedRateLimit);
+
+    // 4. Deadband suppresses tiny move after rate limit expires
+    const auto deadband = sim.requestLocalRecall(0, 0.752, 600);
+    QCOMPARE(deadband.decision, MotorGateDecision::SuppressedDeadband);
+
+    // 5. INV-03 / D35: remote motor commands & raw motor CC 0..63 are UNCONDITIONALLY refused
+    const auto remoteMotor = sim.applyFeedback(
+        Command8FeedbackCommand::makeMotorFader(0, 0.25),
+        /*isRemote=*/true,
+        1000);
+    QCOMPARE(remoteMotor.decision, MotorGateDecision::BlockedRemoteForbidden);
+    QVERIFY(!remoteMotor.allowed());
+
+    const auto remoteRawMotor = sim.applyFeedback(
+        Command8FeedbackCommand::makeRawMidi(encodeMotorFaderRaw(3, 512)),
+        /*isRemote=*/true,
+        1100);
+    QCOMPARE(remoteRawMotor.decision, MotorGateDecision::BlockedRemoteForbidden);
+    QVERIFY(!remoteRawMotor.allowed());
+
+    // Remote safe display feedback (LED, LCD, Ring, Meter) IS allowed
+    const auto remoteLcd = sim.applyFeedback(
+        Command8FeedbackCommand::makeLcdCell(0, 2, QStringLiteral("VOX")),
+        /*isRemote=*/true,
+        1200);
+    QVERIFY(remoteLcd.allowed());
+    QCOMPARE(sim.state().lcdTopCells[2], QStringLiteral("VOX    "));
+}
+
+void TestDevices::testCommand8ProfilesValid()
+{
+    using namespace astro::devices::command8;
+
+    const auto simProfile = makeCommand8ControlProfile(/*hardwareOrigin=*/false);
+    QCOMPARE(simProfile.version, QStringLiteral("1.3"));
+    QVERIFY(simProfile.capabilities.contains(QStringLiteral("simulation")));
+    QVERIFY(simProfile.validate().isOk());
+
+    const auto hwProfile = makeCommand8ControlProfile(/*hardwareOrigin=*/true);
+    QCOMPARE(hwProfile.version, QStringLiteral("1.4"));
+    QVERIFY(hwProfile.capabilities.contains(QStringLiteral("hardware")));
+    QVERIFY(hwProfile.validate().isOk());
+    for (const auto& ctrl : hwProfile.controls)
+    {
+        QCOMPARE(ctrl.acceptsInput.value_or(true), false);
+    }
+
+    const auto wsProfile = makeCommand8WorkspaceProfile();
+    QVERIFY(wsProfile.isValid());
+    QCOMPARE(wsProfile.deviceId, QStringLiteral("command8"));
+    QVERIFY(wsProfile.defaultBindings.size() >= 19);
+}
+
+void TestDevices::testCommand8NativeSession()
+{
+    using namespace astro::devices::command8;
+
+    Command8NativeSessionConfig simCfg;
+    simCfg.isHardware = false;
+    simCfg.allowDisplayWrite = true;
+    simCfg.allowRecall = true;
+    Command8NativeSession sim(simCfg);
+
+    bool quit = false;
+    const auto st = sim.handleCommand(
+        QJsonObject{{QStringLiteral("id"), QStringLiteral("1")}, {QStringLiteral("op"), QStringLiteral("status")}},
+        0.0,
+        {},
+        quit);
+    QVERIFY(st.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(st.value(QStringLiteral("result")).toObject().value(QStringLiteral("device")).toString(),
+             QStringLiteral("command8"));
+
+    // Display LCD, ring, meter, LED
+    const auto lcd = sim.handleCommand(
+        QJsonObject{
+            {QStringLiteral("id"), QStringLiteral("2")},
+            {QStringLiteral("op"), QStringLiteral("display")},
+            {QStringLiteral("args"), QJsonArray{QStringLiteral("lcd"), QStringLiteral("top"), QStringLiteral("1"), QStringLiteral("DRUMS")}},
+        },
+        0.1,
+        {},
+        quit);
+    QVERIFY(lcd.value(QStringLiteral("ok")).toBool());
+
+    // Simulate fader touch -> release -> recall
+    const auto actTouch = sim.handleCommand(
+        QJsonObject{
+            {QStringLiteral("id"), QStringLiteral("3")},
+            {QStringLiteral("op"), QStringLiteral("act")},
+            {QStringLiteral("args"), QJsonArray{QStringLiteral("touch"), QStringLiteral("1"), QStringLiteral("on")}},
+        },
+        0.2,
+        {},
+        quit);
+    QVERIFY(actTouch.value(QStringLiteral("ok")).toBool());
+
+    const auto blockedRecall = sim.handleCommand(
+        QJsonObject{
+            {QStringLiteral("id"), QStringLiteral("4")},
+            {QStringLiteral("op"), QStringLiteral("recall")},
+            {QStringLiteral("args"), QJsonArray{QStringLiteral("1"), QStringLiteral("512")}},
+        },
+        0.3,
+        {},
+        quit);
+    QVERIFY(!blockedRecall.value(QStringLiteral("ok")).toBool());
+
+    const auto actRel = sim.handleCommand(
+        QJsonObject{
+            {QStringLiteral("id"), QStringLiteral("5")},
+            {QStringLiteral("op"), QStringLiteral("act")},
+            {QStringLiteral("args"), QJsonArray{QStringLiteral("touch"), QStringLiteral("1"), QStringLiteral("off")}},
+        },
+        0.35,
+        {},
+        quit);
+    QVERIFY(actRel.value(QStringLiteral("ok")).toBool());
+
+    const auto okRecall = sim.handleCommand(
+        QJsonObject{
+            {QStringLiteral("id"), QStringLiteral("6")},
+            {QStringLiteral("op"), QStringLiteral("recall")},
+            {QStringLiteral("args"), QJsonArray{QStringLiteral("1"), QStringLiteral("512")}},
+        },
+        0.5,
+        {},
+        quit);
+    QVERIFY(okRecall.value(QStringLiteral("ok")).toBool());
+
+    // Hardware mode strictly forbids `act` and blocks motor CC 0..63 as display payload
+    Command8NativeSessionConfig hwCfg;
+    hwCfg.isHardware = true;
+    hwCfg.inputEndpointId = QStringLiteral("c8-in");
+    hwCfg.outputEndpointId = QStringLiteral("c8-out");
+    hwCfg.allowDisplayWrite = true;
+    hwCfg.allowRecall = false;
+    Command8NativeSession hw(hwCfg);
+    hw.attachHardware(0.0);
+
+    QVERIFY(!hw.isDisplayPayload(encodeMotorFaderRaw(0, 512)));
+    QVERIFY(hw.isDisplayPayload(encodeHeartbeat()));
+    QVERIFY(hw.isDisplayPayload(encodeLcdCell(0, 0, QStringLiteral("CH 1"))));
+    QVERIFY(hw.isDisplayPayload(encodeEncoderRingMask(0, kEncoderRingCenterBit)));
+
+    const auto hwAct = hw.handleCommand(
+        QJsonObject{
+            {QStringLiteral("id"), QStringLiteral("1")},
+            {QStringLiteral("op"), QStringLiteral("act")},
+            {QStringLiteral("args"), QJsonArray{QStringLiteral("button"), QStringLiteral("transport.play"), QStringLiteral("down")}},
         },
         0.1,
         {},

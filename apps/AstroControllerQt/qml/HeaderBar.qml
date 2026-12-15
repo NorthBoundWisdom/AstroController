@@ -28,8 +28,8 @@ Rectangle {
            ? "硬件只监听模式：显示与电机请求全部被拒绝，不向设备发送任何数据。"
            : "硬件允许发送模式：仅输出授权灯效与本地显式电机召回。")
 
-    readonly property var deviceIds: ["faderport", "xtouch-one", "xtouch-compact", "bcr2000"]
-    readonly property var deviceNames: ["FaderPort v2", "X-Touch One", "X-Touch Compact", "BCR2000"]
+    readonly property var deviceIds: ["faderport", "xtouch-one", "xtouch-compact", "bcr2000", "command8"]
+    readonly property var deviceNames: ["FaderPort v2", "X-Touch One", "X-Touch Compact", "BCR2000", "Command|8"]
 
     property string motorUnlockHint: ""
 
@@ -179,13 +179,13 @@ Rectangle {
             }
         }
 
-        // 4. Primary 4-Device Surface Switcher
+        // 4. Primary 5-Device Surface Switcher
         SegmentedControl {
             id: deviceSeg
             Layout.alignment: Qt.AlignVCenter
-            Layout.preferredWidth: 448
-            Layout.minimumWidth: 380
-            Layout.maximumWidth: 460
+            Layout.preferredWidth: 530
+            Layout.minimumWidth: 440
+            Layout.maximumWidth: 550
             implicitHeight: 32
             radius: 7
             color: Qt.rgba(0, 0, 0, 0.36)

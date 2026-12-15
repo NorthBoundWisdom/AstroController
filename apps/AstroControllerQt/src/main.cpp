@@ -82,7 +82,7 @@ int main(int argc, char* argv[])
 
     QCommandLineOption deviceOpt(
         QStringLiteral("device"),
-        QStringLiteral("Initial active hardware surface (faderport, xtouch-one, xtouch-compact, bcr2000)."),
+        QStringLiteral("Initial active hardware surface (faderport, xtouch-one, xtouch-compact, bcr2000, command8)."),
         QStringLiteral("id"),
         QStringLiteral("faderport"));
     QCommandLineOption modeOpt(

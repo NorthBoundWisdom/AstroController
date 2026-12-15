@@ -2,6 +2,7 @@
 
 #include "AstroController/ConsoleMIDI/MIDITransport.h"
 #include "AstroController/ConsoleSurfaceHost/MonitorCLI.h"
+#include "AstroController/Devices/Command8/Command8NativeSession.h"
 #include "AstroController/Devices/FaderPort/FaderPortNativeSession.h"
 #include "AstroController/Devices/XTouchOne/XTouchOneNativeSession.h"
 #include "AstroController/SurfacePlugins/SurfaceControlSession.h"
@@ -27,7 +28,7 @@ void printUsage(std::FILE* stream)
         "  record   Record read-only incoming MIDI capture to JSONL\n"
         "  session  Run interactive line-delimited JSON control session over stdin/stdout\n"
         "options:\n"
-        "  --device <faderport|xtouch-one|xtouch-compact|bcr2000>  Target surface (default: faderport)\n"
+        "  --device <faderport|xtouch-one|xtouch-compact|bcr2000|command8>  Target surface (default: faderport)\n"
         "  --origin, --source <simulation|hardware>                Session origin (default: simulation)\n"
         "  --loopback                                              Use deterministic LoopbackVirtualTransport\n"
         "  --output, --out <path-or-endpoint-id>                   Output JSONL path (record) or MIDI endpoint ID (session)\n"
@@ -439,6 +440,85 @@ int main(int argc, char* argv[])
 
             QString nativeErr;
             rc = XTouchOneNativeSession::runInteractive(
+                nativeCfg,
+                transport.get(),
+                stdin,
+                stdout,
+                &nativeErr);
+            if (!nativeErr.isEmpty())
+            {
+                writeUtf8(stderr, QStringLiteral("error: %1\n").arg(nativeErr));
+            }
+            return rc;
+        }
+
+        const bool nativeCommand8 = (deviceId == QLatin1String("command8"))
+            && (useNativeSession || modeSpecified || !inputEndpointId.isEmpty() || !outputPath.isEmpty());
+        if (nativeCommand8)
+        {
+            using astro::devices::command8::Command8NativeSession;
+            using astro::devices::command8::Command8NativeSessionConfig;
+
+            if (midiChannel != 1)
+            {
+                std::fputs("error: Command|8 native session only supports --channel 1\n", stderr);
+                return 2;
+            }
+
+            Command8NativeSessionConfig nativeCfg;
+            nativeCfg.isHardware = hardwareOrigin;
+            nativeCfg.channel = 1;
+            if (modeSpecified)
+            {
+                const auto parsedMode = Command8NativeSession::parseNativeMode(recordMode);
+                if (!parsedMode.has_value())
+                {
+                    std::fputs("error: --mode must be Native for command8 session\n", stderr);
+                    return 2;
+                }
+                nativeCfg.mode = *parsedMode;
+            }
+
+            if (!nativeCfg.isHardware)
+            {
+                if (!inputEndpointId.isEmpty() || !outputPath.isEmpty() || allowWrite || allowRecall)
+                {
+                    std::fputs("error: a simulation session takes no MIDI endpoints or --write\n", stderr);
+                    return 2;
+                }
+                nativeCfg.allowDisplayWrite = true;
+                nativeCfg.allowRecall = true;
+            }
+            else
+            {
+                if (inputEndpointId.isEmpty())
+                {
+                    std::fputs("error: hardware session requires --input <endpoint-id>\n", stderr);
+                    return 2;
+                }
+                if (allowWrite && outputPath.isEmpty())
+                {
+                    std::fputs("error: --write requires --output <endpoint-id>\n", stderr);
+                    return 2;
+                }
+                if (!allowWrite && !outputPath.isEmpty())
+                {
+                    std::fputs("error: --output requires --write\n", stderr);
+                    return 2;
+                }
+                if (allowRecall && (!allowWrite || outputPath.isEmpty()))
+                {
+                    std::fputs("error: --allow-recall requires --write and --output\n", stderr);
+                    return 2;
+                }
+                nativeCfg.inputEndpointId = inputEndpointId;
+                nativeCfg.outputEndpointId = outputPath;
+                nativeCfg.allowDisplayWrite = allowWrite;
+                nativeCfg.allowRecall = allowRecall;
+            }
+
+            QString nativeErr;
+            rc = Command8NativeSession::runInteractive(
                 nativeCfg,
                 transport.get(),
                 stdin,

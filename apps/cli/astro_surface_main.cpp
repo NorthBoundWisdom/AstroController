@@ -18,7 +18,7 @@ void printUsage(std::FILE* stream)
     static constexpr const char* kUsage =
         "usage: astro-surface [options]\n"
         "options:\n"
-        "  --device <faderport|xtouch-one|xtouch-compact|bcr2000>  Target surface (default: faderport)\n"
+        "  --device <faderport|xtouch-one|xtouch-compact|bcr2000|command8>  Target surface (default: faderport)\n"
         "  --origin <simulation|hardware>                          Session origin (default: simulation)\n"
         "  --write                                                 Enable write tools in simulation mode (default: off)\n"
         "  --admin                                                 Enable admin reset in simulation mode (default: off)\n"

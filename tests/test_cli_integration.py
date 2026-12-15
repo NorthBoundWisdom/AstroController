@@ -44,6 +44,12 @@ DEVICES: list[dict[str, Any]] = [
         "encoding": "scalar",
         "value": 72,
     },
+    {
+        "id": "command8",
+        "control_id": "fader.1",
+        "encoding": "scalar",
+        "value": 512,
+    },
 ]
 
 
@@ -617,6 +623,56 @@ def test_astro_monitor(monitor_bin: Path) -> None:
         if rc != 0:
             raise AssertionError(f"faderport native session exited {rc}: {stderr_text}")
 
+    # Command|8 native JSON session (simulation mode): heartbeat, LCD, ring, touch-gated recall
+    c8_proc = JsonLineProcess(
+        [
+            str(monitor_bin),
+            "session",
+            "--device",
+            "command8",
+            "--source",
+            "simulation",
+            "--mode",
+            "Native",
+            "--channel",
+            "1",
+        ]
+    )
+    try:
+        st = c8_proc.request({"id": "1", "op": "status"})
+        if (
+            not st.get("ok")
+            or st["result"]["device"] != "command8"
+            or st["result"]["mode"] != "Native"
+            or not st["result"]["connected"]
+        ):
+            raise AssertionError(f"command8 native session status failed: {st}")
+        hb = c8_proc.request({"id": "2", "op": "heartbeat"})
+        if not hb.get("ok") or hb["result"]["sent"] != "90 00 7F":
+            raise AssertionError(f"command8 native session heartbeat failed: {hb}")
+        disp = c8_proc.request({"id": "3", "op": "display", "args": ["lcd", "top", "1", "AstroC8"]})
+        if not disp.get("ok") or disp["result"]["target"] != "lcd.top.1":
+            raise AssertionError(f"command8 native session lcd display failed: {disp}")
+        ring = c8_proc.request({"id": "4", "op": "display", "args": ["ring", "1", "50"]})
+        if not ring.get("ok") or ring["result"]["target"] != "ring.1":
+            raise AssertionError(f"command8 native session ring display failed: {ring}")
+        act = c8_proc.request({"id": "5", "op": "act", "args": ["button", "transport.play", "down"]})
+        if not act.get("ok"):
+            raise AssertionError(f"command8 native session act failed: {act}")
+        conf = c8_proc.request({"id": "6", "op": "confirm-fader-released", "args": ["1"]})
+        if not conf.get("ok"):
+            raise AssertionError(f"command8 native session confirm-fader-released failed: {conf}")
+        rec = c8_proc.request({"id": "7", "op": "recall", "args": ["1", "512"]})
+        if not rec.get("ok") or rec["result"]["value"] != 512:
+            raise AssertionError(f"command8 native session recall failed: {rec}")
+        q = c8_proc.request({"id": "8", "op": "quit"})
+        if not q.get("ok"):
+            raise AssertionError(f"command8 native session quit failed: {q}")
+    finally:
+        rc, stderr_text = c8_proc.close()
+        if rc != 0:
+            raise AssertionError(f"command8 native session exited {rc}: {stderr_text}")
+
 
 def test_astro_review(review_bin: Path) -> None:
     with tempfile.TemporaryDirectory(prefix="astro_review_test_") as tmp_dir:
@@ -720,6 +776,44 @@ def test_astro_review(review_bin: Path) -> None:
         motor_report = json.loads(motor_res.stdout)
         if motor_report.get("valid") or not motor_report.get("unauthorizedMotorOutputDetected"):
             raise AssertionError(f"Expected unauthorizedMotorOutputDetected=true, got: {motor_report}")
+
+        # 3. Command|8 capture containing unauthorized outgoing motor CC (B0 00 40) -> non-zero exit!
+        c8_motor_path = tmp_path / "unauthorized_c8_motor.jsonl"
+        c8_motor_lines = [
+            {
+                "device": "command8",
+                "sessionId": "test-c8-motor",
+                "startedAtIso": "2026-12-15T00:00:00Z",
+                "mode": "observe",
+                "endpointNames": ["Command8 Port 1"],
+                "formatVersion": 1,
+            },
+            {
+                "seq": 1,
+                "timestampMs": 100,
+                "direction": "out",
+                "rawHex": "B0 00 40",
+                "summary": "unauthorized.c8.motor",
+                "isMotorCommand": False,
+            },
+        ]
+        c8_motor_path.write_text(
+            "\n".join(json.dumps(row, separators=(",", ":")) for row in c8_motor_lines) + "\n",
+            encoding="utf-8",
+        )
+        c8_res = subprocess.run(
+            [str(review_bin), str(c8_motor_path), "--device", "command8", "--json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=10,
+            check=False,
+        )
+        if c8_res.returncode == 0:
+            raise AssertionError(f"astro-review FAILED TO REJECT Command8 motor CC! stdout={c8_res.stdout}")
+        c8_report = json.loads(c8_res.stdout)
+        if c8_report.get("valid") or not c8_report.get("unauthorizedMotorOutputDetected"):
+            raise AssertionError(f"Expected Command8 unauthorizedMotorOutputDetected=true, got: {c8_report}")
 
 
 def main() -> int:

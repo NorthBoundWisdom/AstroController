@@ -2,6 +2,7 @@
 
 #include "AstroController/ConsoleCapture/CaptureSession.h"
 #include "AstroController/Devices/BCR2000/BCR2000Device.h"
+#include "AstroController/Devices/Command8/Command8Device.h"
 #include "AstroController/Devices/FaderPort/FaderPortDevice.h"
 #include "AstroController/Devices/XTouchCompact/XTouchCompactDevice.h"
 #include "AstroController/Devices/XTouchOne/XTouchOneDevice.h"
@@ -1116,6 +1117,318 @@ private:
     quint64 nextHardwareSeq_ = 1;
 };
 
+class Command8DeviceAdapter final : public ISurfaceDeviceAdapter
+{
+public:
+    explicit Command8DeviceAdapter(bool hardwareOrigin)
+        : hardwareOrigin_(hardwareOrigin)
+    {
+    }
+
+    DeviceDescriptor descriptor() const override
+    {
+        DeviceDescriptor desc;
+        desc.id = QStringLiteral("command8");
+        desc.displayName = QStringLiteral("Avid / Digidesign Command|8");
+        desc.matchRule = astro::devices::command8::matchRule();
+        desc.controlProfile = astro::devices::command8::makeCommand8ControlProfile(hardwareOrigin_);
+        desc.workspaceProfile = astro::devices::command8::makeCommand8WorkspaceProfile();
+        return desc;
+    }
+
+    QJsonObject stateSnapshot() const override
+    {
+        using namespace astro::devices::command8;
+        const auto& st = sim_.state();
+
+        QJsonArray faders;
+        QJsonArray touches;
+        QJsonArray encoders;
+        QJsonArray meters;
+        QJsonArray lcdTop;
+        QJsonArray lcdBottom;
+        for (int s = 0; s < kStripCount; ++s)
+        {
+            const auto idx = static_cast<std::size_t>(s);
+            faders.append(st.faderPositions01[idx]);
+            touches.append(st.faderTouched[idx]);
+            encoders.append(st.encoderValues01[idx]);
+            meters.append(static_cast<int>(st.meterLevels[idx]));
+            lcdTop.append(st.lcdTopCells[idx]);
+            lcdBottom.append(st.lcdBottomCells[idx]);
+        }
+
+        QJsonArray pressedButtons;
+        for (auto it = st.buttonStates.cbegin(); it != st.buttonStates.cend(); ++it)
+        {
+            if (it.value())
+            {
+                pressedButtons.append(it.key());
+            }
+        }
+
+        QJsonArray litLeds;
+        for (auto it = st.buttonLedStates.cbegin(); it != st.buttonLedStates.cend(); ++it)
+        {
+            if (it.value())
+            {
+                litLeds.append(it.key());
+            }
+        }
+
+        return QJsonObject{
+            {QStringLiteral("deviceId"), QStringLiteral("command8")},
+            {QStringLiteral("online"), st.online},
+            {QStringLiteral("connected"), st.connected},
+            {QStringLiteral("listenOnly"), st.listenOnly},
+            {QStringLiteral("motorRecallEnabled"), st.motorRecallEnabled},
+            {QStringLiteral("faderPositions01"), faders},
+            {QStringLiteral("faderTouched"), touches},
+            {QStringLiteral("encoderValues01"), encoders},
+            {QStringLiteral("meterLevels"), meters},
+            {QStringLiteral("lcdTopCells"), lcdTop},
+            {QStringLiteral("lcdBottomCells"), lcdBottom},
+            {QStringLiteral("pressedButtons"), pressedButtons},
+            {QStringLiteral("litLeds"), litLeds},
+        };
+    }
+
+    bool applyLocalSimulatedInput(const QString& controlId, const QJsonValue& value) override
+    {
+        using namespace astro::devices::command8;
+
+        if (const auto strip = parseStripIndexFromId(controlId, QStringLiteral("fader.")); strip.has_value())
+        {
+            if (!value.isDouble() || !std::isfinite(value.toDouble()))
+            {
+                return false;
+            }
+            const double norm = std::clamp(
+                value.toDouble() / static_cast<double>(kFaderMax10Bit),
+                0.0,
+                1.0);
+            return !sim_.moveFader(*strip, norm).isEmpty();
+        }
+        if (const auto strip = parseStripIndexFromId(controlId, QStringLiteral("fader.touch.")); strip.has_value())
+        {
+            if (!value.isBool())
+            {
+                return false;
+            }
+            return !sim_.touchFader(*strip, value.toBool()).isEmpty();
+        }
+        if (const auto strip = parseStripIndexFromId(controlId, QStringLiteral("encoder.")); strip.has_value())
+        {
+            if (!value.isDouble() || !std::isfinite(value.toDouble()))
+            {
+                return false;
+            }
+            const int delta = static_cast<int>(std::lround(value.toDouble()));
+            if (delta == 0)
+            {
+                return true;
+            }
+            return !sim_.turnEncoder(*strip, delta).isEmpty();
+        }
+        if (controlId == QLatin1String("foot-switch"))
+        {
+            if (!value.isBool())
+            {
+                return false;
+            }
+            return !sim_.pressFootSwitch(value.toBool()).isEmpty();
+        }
+        if (buttonInfoById(controlId).has_value())
+        {
+            if (!value.isBool())
+            {
+                return false;
+            }
+            return !sim_.pressButton(controlId, value.toBool()).isEmpty();
+        }
+        return false;
+    }
+
+    std::optional<DeviceInputEvent> handleIncomingHardwareMIDI(
+        const QByteArray& bytes,
+        qint64 nowMs) override
+    {
+        using namespace astro::devices::command8;
+
+        const auto decoded = sim_.applyIncomingMIDI(bytes, nowMs);
+        if (!decoded.has_value() || decoded->kind == Command8DecodedEvent::Kind::Heartbeat)
+        {
+            return std::nullopt;
+        }
+
+        DeviceInputEvent event;
+        event.source = DeviceSource::Hardware;
+        event.deviceId = QStringLiteral("command8");
+        event.controlId = decoded->controlId;
+        event.timestampMs = nowMs;
+        event.sequence = nextHardwareSeq_++;
+
+        switch (decoded->kind)
+        {
+        case Command8DecodedEvent::Kind::Button:
+            event.kind = InputKind::Button;
+            event.value = DeviceValue::fromBoolean(decoded->pressed);
+            return event;
+        case Command8DecodedEvent::Kind::FootSwitch:
+            event.kind = InputKind::Switch;
+            event.value = DeviceValue::fromBoolean(decoded->pressed);
+            return event;
+        case Command8DecodedEvent::Kind::FaderTouch:
+            event.kind = InputKind::Touch;
+            event.value = DeviceValue::fromBoolean(decoded->pressed);
+            return event;
+        case Command8DecodedEvent::Kind::FaderMove:
+            event.kind = InputKind::Fader;
+            event.value = DeviceValue::fromRaw(static_cast<qint64>(decoded->raw10Bit));
+            return event;
+        case Command8DecodedEvent::Kind::EncoderTurn:
+            event.kind = InputKind::Encoder;
+            event.value = DeviceValue::fromDelta(static_cast<double>(decoded->relativeDelta));
+            return event;
+        case Command8DecodedEvent::Kind::Heartbeat:
+        case Command8DecodedEvent::Kind::Unknown:
+            break;
+        }
+        return std::nullopt;
+    }
+
+    std::optional<QByteArray> encodeRemoteSafeFeedback(
+        const QString& controlId,
+        const QJsonValue& value,
+        bool allowDisplay) const override
+    {
+        using namespace astro::devices::command8;
+
+        if (!allowDisplay)
+        {
+            return std::nullopt;
+        }
+
+        // Strict D32/D35 guard: remote feedback NEVER emits motor fader CC 0..63 or Pitch Bend.
+        if (controlId.startsWith(QLatin1String("fader.")))
+        {
+            return std::nullopt;
+        }
+
+        QByteArray encoded;
+        if (buttonInfoById(controlId).has_value())
+        {
+            bool on = false;
+            if (value.isBool())
+            {
+                on = value.toBool();
+            }
+            else if (value.isString())
+            {
+                const QString m = value.toString().trimmed().toLower();
+                if (m == QLatin1String("on") || m == QLatin1String("flash") || m == QLatin1String("blink"))
+                {
+                    on = true;
+                }
+                else if (m == QLatin1String("off"))
+                {
+                    on = false;
+                }
+                else
+                {
+                    return std::nullopt;
+                }
+            }
+            else if (value.isDouble() && std::isfinite(value.toDouble()))
+            {
+                on = value.toDouble() > 0.0;
+            }
+            else
+            {
+                return std::nullopt;
+            }
+            encoded = encodeButtonLed(controlId, on);
+        }
+        else if (const auto strip = parseStripIndexFromId(controlId, QStringLiteral("meter.")); strip.has_value())
+        {
+            if (!value.isDouble() || !std::isfinite(value.toDouble()))
+            {
+                return std::nullopt;
+            }
+            const auto lvl = static_cast<uint8_t>(std::clamp(
+                std::lround(value.toDouble()),
+                0L,
+                static_cast<long>(kMaxMeterLevel)));
+            encoded = encodeMeter(*strip, lvl);
+        }
+        else if (const auto strip = parseStripIndexFromId(controlId, QStringLiteral("ring.")); strip.has_value())
+        {
+            if (!value.isDouble() || !std::isfinite(value.toDouble()))
+            {
+                return std::nullopt;
+            }
+            const auto mask = static_cast<uint16_t>(std::clamp(
+                std::lround(value.toDouble()),
+                0L,
+                static_cast<long>(kEncoderRingMaskMax)));
+            encoded = encodeEncoderRingMask(*strip, mask);
+        }
+        else if (const auto strip = parseStripIndexFromId(controlId, QStringLiteral("lcd.top.")); strip.has_value())
+        {
+            if (!value.isString())
+            {
+                return std::nullopt;
+            }
+            encoded = encodeLcdCell(0, *strip, value.toString());
+        }
+        else if (const auto strip = parseStripIndexFromId(controlId, QStringLiteral("lcd.bottom.")); strip.has_value())
+        {
+            if (!value.isString())
+            {
+                return std::nullopt;
+            }
+            encoded = encodeLcdCell(1, *strip, value.toString());
+        }
+        else if (controlId.startsWith(QLatin1String("strip.")) && controlId.endsWith(QLatin1String(".select_green")))
+        {
+            const QStringList parts = controlId.split(QLatin1Char('.'));
+            bool ok = false;
+            const int n = parts.size() == 3 ? parts.at(1).toInt(&ok) : 0;
+            if (!ok || n < 1 || n > kStripCount || !value.isBool())
+            {
+                return std::nullopt;
+            }
+            encoded = encodeStripSelectGreenLed(n - 1, value.toBool());
+        }
+        else if (controlId.startsWith(QLatin1String("strip.")) && controlId.endsWith(QLatin1String(".rec_arm")))
+        {
+            const QStringList parts = controlId.split(QLatin1Char('.'));
+            bool ok = false;
+            const int n = parts.size() == 3 ? parts.at(1).toInt(&ok) : 0;
+            if (!ok || n < 1 || n > kStripCount || !value.isBool())
+            {
+                return std::nullopt;
+            }
+            encoded = encodeStripRecArmLed(n - 1, value.toBool());
+        }
+        else
+        {
+            return std::nullopt;
+        }
+
+        if (encoded.isEmpty() || isForbiddenMotorByteStream(encoded) || isMotorMessage(encoded))
+        {
+            return std::nullopt;
+        }
+        return encoded;
+    }
+
+private:
+    bool hardwareOrigin_ = false;
+    astro::devices::command8::Command8Simulator sim_;
+    quint64 nextHardwareSeq_ = 1;
+};
+
 } // namespace
 
 QStringList supportedDeviceIds()
@@ -1125,6 +1438,7 @@ QStringList supportedDeviceIds()
         QStringLiteral("xtouch-one"),
         QStringLiteral("xtouch-compact"),
         QStringLiteral("bcr2000"),
+        QStringLiteral("command8"),
     };
 }
 
@@ -1150,6 +1464,12 @@ QString normalizeDeviceId(const QString& deviceId)
     {
         return QStringLiteral("bcr2000");
     }
+    if (lowered == QLatin1String("command8") || lowered == QLatin1String("command-8")
+        || lowered == QLatin1String("command|8") || lowered == QLatin1String("c8")
+        || lowered == QLatin1String("avid-command8") || lowered == QLatin1String("digidesign-command8"))
+    {
+        return QStringLiteral("command8");
+    }
     return {};
 }
 
@@ -1173,6 +1493,10 @@ std::unique_ptr<ISurfaceDeviceAdapter> createDeviceAdapter(
     if (canonical == QLatin1String("bcr2000"))
     {
         return std::make_unique<BCR2000DeviceAdapter>(hardwareOrigin);
+    }
+    if (canonical == QLatin1String("command8"))
+    {
+        return std::make_unique<Command8DeviceAdapter>(hardwareOrigin);
     }
     return nullptr;
 }
@@ -1215,6 +1539,12 @@ astro::midi::MIDIEndpointInfo makeLoopbackEndpoint(
         info.name = QStringLiteral("BCR2000 Loopback");
         info.manufacturer = QStringLiteral("Behringer");
         info.model = QStringLiteral("BCR2000");
+    }
+    else if (canonical == QLatin1String("command8"))
+    {
+        info.name = QStringLiteral("Command8 Port 1 Loopback");
+        info.manufacturer = QStringLiteral("Digidesign Inc");
+        info.model = QStringLiteral("Command8");
     }
     else
     {

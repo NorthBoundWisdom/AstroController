@@ -270,6 +270,21 @@
         ]
       },
       {
+        "id": "mac-command8",
+        "label": "Command|8",
+        "command": "python3",
+        "args": [
+          "-B",
+          "configs/qt_workflow.py",
+          "run",
+          "--device",
+          "command8"
+        ],
+        "configurations": [
+          "mac-qt"
+        ]
+      },
+      {
         "id": "linux-faderport",
         "label": "FaderPort v2",
         "command": "python3",

@@ -82,7 +82,7 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/ConsoleSurfaceHost/CMakeLists.txt")
 endif()
 
 # Strictly isolated hardware device adapters (ZERO cross-device dependencies)
-foreach(_device_dir IN ITEMS FaderPort XTouchOne XTouchCompact BCR2000)
+foreach(_device_dir IN ITEMS FaderPort XTouchOne XTouchCompact BCR2000 Command8)
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/Devices/${_device_dir}/CMakeLists.txt")
         add_subdirectory("src/Devices/${_device_dir}")
     endif()

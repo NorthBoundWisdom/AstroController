@@ -78,6 +78,29 @@ Rectangle {
                     value01: ev, display: String(Math.round(ev * 127)) + "  (" + Math.round(ev * 100) + "%)"
                 })
             }
+        } else if (dev === "command8") {
+            var c8 = appController.command8State || ({})
+            var strips = c8.strips || []
+            for (var si = 0; si < strips.length; ++si) {
+                var st = strips[si]
+                var fv = Number(st.faderPosition || 0)
+                rows.push({
+                    id: "fader." + si, badge: "F" + (si + 1),
+                    name: "推子 CH " + (si + 1) + " (10-bit)",
+                    kind: "fader", index: si,
+                    value01: fv, display: String(Math.round(fv * 1023)) + "  (" + Math.round(fv * 100) + "%)"
+                })
+            }
+            for (var ci = 0; ci < strips.length; ++ci) {
+                var st2 = strips[ci]
+                var ev2 = Number(st2.encoderValue || 0.5)
+                rows.push({
+                    id: "encoder." + ci, badge: "E" + (ci + 1),
+                    name: "通道旋钮 CH " + (ci + 1),
+                    kind: "encoder", index: ci,
+                    value01: ev2, display: String(Math.round(ev2 * 127)) + "  (" + Math.round(ev2 * 100) + "%)"
+                })
+            }
         } else {
             var bcr = appController.bcr2000State || ({})
             var tops = bcr.topEncoders || []
@@ -115,6 +138,7 @@ Rectangle {
         if (dev === "faderport") return (appController.faderPortState && appController.faderPortState.buttons) ? appController.faderPortState.buttons : []
         if (dev === "xtouch-one") return (appController.xTouchOneState && appController.xTouchOneState.buttons) ? appController.xTouchOneState.buttons : []
         if (dev === "xtouch-compact") return (appController.xTouchCompactState && appController.xTouchCompactState.buttons) ? appController.xTouchCompactState.buttons : []
+        if (dev === "command8") return (appController.command8State && appController.command8State.buttons) ? appController.command8State.buttons : []
         return (appController.bcr2000State && appController.bcr2000State.buttons) ? appController.bcr2000State.buttons : []
     }
 

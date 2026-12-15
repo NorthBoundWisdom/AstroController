@@ -12,14 +12,14 @@ namespace astro::cli
 {
 
 /// Returns canonical supported device IDs:
-/// {"faderport", "xtouch-one", "xtouch-compact", "bcr2000"}.
+/// {"faderport", "xtouch-one", "xtouch-compact", "bcr2000", "command8"}.
 QStringList supportedDeviceIds();
 
 /// Normalizes a device identifier (case-insensitive, supports common aliases).
 /// Returns an empty QString if unrecognized.
 QString normalizeDeviceId(const QString& deviceId);
 
-/// Factory creating a concrete ISurfaceDeviceAdapter for any of the 4 supported consoles.
+/// Factory creating a concrete ISurfaceDeviceAdapter for any of the 5 supported consoles.
 /// Returns nullptr if deviceId is unrecognized.
 std::unique_ptr<astro::host::ISurfaceDeviceAdapter> createDeviceAdapter(
     const QString& deviceId,

@@ -14,7 +14,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-ALL_DEVICES = ("faderport", "xtouch-one", "xtouch-compact", "bcr2000")
+ALL_DEVICES = ("faderport", "xtouch-one", "xtouch-compact", "bcr2000", "command8")
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 

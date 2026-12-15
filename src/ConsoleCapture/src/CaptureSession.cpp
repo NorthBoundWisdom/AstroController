@@ -751,6 +751,11 @@ CaptureAuditReport reviewCaptureFile(
                 .arg(expectedDevice, header->device));
     }
 
+    const bool isCommand8Capture =
+        header->device.compare(QLatin1String("command8"), Qt::CaseInsensitive) == 0
+        || header->device.compare(QLatin1String("command-8"), Qt::CaseInsensitive) == 0
+        || header->device.compare(QLatin1String("command|8"), Qt::CaseInsensitive) == 0;
+
     MIDIFramer inputFramer;
     MIDIFramer outputFramer;
     std::optional<CaptureRecord> previous;
@@ -826,7 +831,15 @@ CaptureAuditReport reviewCaptureFile(
             bool matchedMotorInFrame = false;
             for (const QByteArray& msg : framed)
             {
-                switch (classifyMotorOutput(msg))
+                MotorOutputKind motorKind = classifyMotorOutput(msg);
+                // Command|8 Native Mode motorized faders use channel-1 CC 0..63 (`B0 00..3F vv`).
+                if (motorKind == MotorOutputKind::None && isCommand8Capture
+                    && msg.size() == 3 && static_cast<uint8_t>(msg[0]) == 0xB0U
+                    && static_cast<uint8_t>(msg[1]) <= 0x3FU)
+                {
+                    motorKind = MotorOutputKind::MotorControlChange;
+                }
+                switch (motorKind)
                 {
                 case MotorOutputKind::MotorControlChange:
                     ++report.motorControlChangeCount;

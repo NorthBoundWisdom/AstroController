@@ -535,7 +535,8 @@ astro::midi::DeviceMatchRule matchRule()
         QStringLiteral("X-TOUCH MINI"),
         QStringLiteral("X-TOUCH EXTENDER"),
         QStringLiteral("BCR2000"),
-        QStringLiteral("FADERPORT")};
+        QStringLiteral("FADERPORT"),
+        QStringLiteral("COMMAND8")};
     rule.excludeVirtual = true;
     rule.requireHardware = true;
     rule.excludeOffline = true;

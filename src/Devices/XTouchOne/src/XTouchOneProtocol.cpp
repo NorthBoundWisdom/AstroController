@@ -719,6 +719,7 @@ astro::midi::DeviceMatchRule matchRule()
         QStringLiteral("X-Touch Extender"),
         QStringLiteral("FaderPort"),
         QStringLiteral("BCR2000"),
+        QStringLiteral("Command8"),
     };
     rule.excludeVirtual = true;
     rule.requireHardware = true;

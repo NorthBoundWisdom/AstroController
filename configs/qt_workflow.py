@@ -25,7 +25,7 @@ DEFAULT_BUILD_DIR = REPO_ROOT / "build" / "qt"
 DEFAULT_PACKAGE_DIR = REPO_ROOT / "build" / "package"
 DEFAULT_PACKAGE_STAGING_DIR = REPO_ROOT / "build" / "package-staging"
 PRODUCT_NAME = "AstroControllerQt"
-ALL_DEVICES = ("faderport", "xtouch-one", "xtouch-compact", "bcr2000")
+ALL_DEVICES = ("faderport", "xtouch-one", "xtouch-compact", "bcr2000", "command8")
 
 
 def _display_command(cmd: list[str]) -> str:

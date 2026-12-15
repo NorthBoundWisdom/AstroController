@@ -18,6 +18,7 @@ target_link_libraries(AstroDeviceRegistry
         Astro::XTouchOne
         Astro::XTouchCompact
         Astro::BCR2000
+        Astro::Command8
 )
 
 add_executable(astro-surface

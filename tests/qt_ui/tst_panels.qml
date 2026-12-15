@@ -58,6 +58,7 @@ Item {
 
         property var xTouchCompactState: _makeCompactState("A", false)
         property var bcr2000State: _makeBcrState(0)
+        property var command8State: _makeCommand8State(true)
 
         function _makeCompactState(layer, mismatch) {
             var faders = []
@@ -136,6 +137,49 @@ Item {
             }
         }
 
+        function _makeCommand8State(online) {
+            var strips = []
+            for (var s = 0; s < 8; ++s) {
+                strips.push({
+                    index: s,
+                    label: "CH " + (s + 1),
+                    faderPosition: 0.2 + s * 0.08,
+                    faderTarget: 0.5,
+                    faderTouched: false,
+                    encoderValue: 0.5,
+                    ringMask: 32,
+                    meterLevel: s % 6,
+                    lcdTop: "CH " + (s + 1) + "   ",
+                    lcdBottom: "PAN 0  ",
+                    selectId: "strip." + (s + 1) + ".select",
+                    soloId: "strip." + (s + 1) + ".solo",
+                    muteId: "strip." + (s + 1) + ".mute",
+                    selectPressed: false,
+                    selectLedOn: s === 0,
+                    selectGreenLedOn: s === 0,
+                    soloPressed: false,
+                    soloLedOn: false,
+                    mutePressed: false,
+                    muteLedOn: false,
+                    recArmLedOn: false
+                })
+            }
+            return {
+                online: online,
+                connected: true,
+                strips: strips,
+                buttons: [
+                    { id: "transport.play", label: "PLAY", pressed: false, ledOn: true, accentHex: "#22C55E" },
+                    { id: "transport.stop", label: "STOP", pressed: false, ledOn: false, accentHex: "#F59E0B" },
+                    { id: "transport.rec",  label: "REC",  pressed: false, ledOn: false, accentHex: "#EF4444" }
+                ]
+            }
+        }
+
+        function sendCommand8Heartbeat() {
+            calls.push({ fn: "sendCommand8Heartbeat" })
+        }
+
         function resetCalls() {
             calls = []
         }
@@ -209,6 +253,13 @@ Item {
         controller: mockController
     }
 
+    Command8Panel {
+        id: command8Panel
+        anchors.fill: parent
+        visible: false
+        controller: mockController
+    }
+
     // Standalone null-controller panel instances to verify zero TypeErrors when controller === null
     Item {
         id: nullPanelsContainer
@@ -220,6 +271,7 @@ Item {
         XTouchOnePanel { id: nullXto; anchors.fill: parent; controller: null }
         XTouchCompactPanel { id: nullXtc; anchors.fill: parent; controller: null }
         BCR2000Panel { id: nullBcr; anchors.fill: parent; controller: null }
+        Command8Panel { id: nullC8; anchors.fill: parent; controller: null }
     }
 
     TestCase {
@@ -232,6 +284,7 @@ Item {
             xTouchOnePanel.visible = (panel === xTouchOnePanel)
             xTouchCompactPanel.visible = (panel === xTouchCompactPanel)
             bcr2000Panel.visible = (panel === bcr2000Panel)
+            command8Panel.visible = (panel === command8Panel)
             waitForRendering(panel)
         }
 
@@ -250,12 +303,14 @@ Item {
             verify(xTouchOnePanel.width > 0 && xTouchOnePanel.height > 0)
             verify(xTouchCompactPanel.width > 0 && xTouchCompactPanel.height > 0)
             verify(bcr2000Panel.width > 0 && bcr2000Panel.height > 0)
+            verify(command8Panel.width > 0 && command8Panel.height > 0)
 
             // Verify null-controller standalone panels have positive geometry and safe defaults
             verify(nullFp.width > 0 && nullFp.height > 0)
             verify(nullXto.width > 0 && nullXto.height > 0)
             verify(nullXtc.width > 0 && nullXtc.height > 0)
             verify(nullBcr.width > 0 && nullBcr.height > 0)
+            verify(nullC8.width > 0 && nullC8.height > 0)
         }
 
         function test_02_faderport_interactions_and_touch_visual() {
@@ -422,12 +477,46 @@ Item {
             compare(seg.displayedText, "P03 ")
         }
 
+        function test_05b_command8_strips_transport_and_heartbeat() {
+            showOnly(command8Panel)
+            mockController.resetCalls()
+
+            // Click transport Play button -> pressButton("transport.play")
+            var playBtn = findChild(command8Panel, "command8PlayButton")
+            verify(playBtn !== null)
+            mouseClick(playBtn)
+            verify(hasCall("pressButton", function(c) { return c.buttonId === "transport.play" && c.pressed === true }))
+            verify(hasCall("pressButton", function(c) { return c.buttonId === "transport.play" && c.pressed === false }))
+
+            // Click heartbeat online badge -> sendCommand8Heartbeat()
+            mockController.resetCalls()
+            var onlineBadge = findChild(command8Panel, "command8OnlineBadge")
+            verify(onlineBadge !== null)
+            mouseClick(onlineBadge)
+            verify(hasCall("sendCommand8Heartbeat"))
+
+            // Drag strip 0 fader -> setFaderTouch + setFader
+            mockController.resetCalls()
+            var fader0 = findChild(command8Panel, "command8Fader_0")
+            verify(fader0 !== null)
+            mouseDrag(fader0, fader0.width / 2, fader0.height * 0.7, 0, -50)
+            verify(hasCall("setFaderTouch", function(c) { return c.index === 0 && c.touched === true }))
+            verify(hasCall("setFader", function(c) { return c.index === 0 }))
+
+            // Drag strip 0 encoder -> nudgeEncoder
+            mockController.resetCalls()
+            var enc0 = findChild(command8Panel, "command8Encoder_0")
+            verify(enc0 !== null)
+            mouseDrag(enc0, enc0.width / 2, enc0.height / 2, 0, -24)
+            verify(hasCall("nudgeEncoder", function(c) { return c.index === 0 && c.delta > 0 }))
+        }
+
         function test_06_responsive_viewport_sizing() {
             var sizes = [
                 { w: 960,  h: 640 },
                 { w: 1280, h: 820 }
             ]
-            var panels = [faderPortPanel, xTouchOnePanel, xTouchCompactPanel, bcr2000Panel]
+            var panels = [faderPortPanel, xTouchOnePanel, xTouchCompactPanel, bcr2000Panel, command8Panel]
             for (var s = 0; s < sizes.length; ++s) {
                 testRoot.width = sizes[s].w
                 testRoot.height = sizes[s].h

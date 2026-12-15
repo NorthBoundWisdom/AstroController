@@ -282,6 +282,7 @@ astro::midi::DeviceMatchRule matchRule()
         QStringLiteral("FaderPort 16"),
         QStringLiteral("X-Touch"),
         QStringLiteral("BCR2000"),
+        QStringLiteral("Command8"),
     };
     rule.excludeVirtual = true;
     rule.requireHardware = true;

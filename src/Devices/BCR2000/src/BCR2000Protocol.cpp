@@ -1338,7 +1338,8 @@ astro::midi::DeviceMatchRule matchRule()
         QStringLiteral("Port 2"),
         QStringLiteral("Port 3"),
         QStringLiteral("X-TOUCH"),
-        QStringLiteral("FADERPORT")};
+        QStringLiteral("FADERPORT"),
+        QStringLiteral("COMMAND8")};
     rule.excludeVirtual = true;
     rule.requireHardware = true;
     rule.excludeOffline = true;
