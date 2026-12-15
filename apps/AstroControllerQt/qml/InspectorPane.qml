@@ -35,7 +35,7 @@ Rectangle {
     readonly property string rxAddress: info.rxAddress !== undefined ? String(info.rxAddress) : "--"
 
     readonly property bool canSendOutput: appController.mode === "mock" || !appController.listenOnly
-    readonly property bool canRecallMotor: canSendOutput && appController.motorRecallEnabled && !touched
+    readonly property bool canSendFader: canSendOutput && !touched
 
     // Draft target position for fader recall slider (0..1)
     property real recallDraft: 0.5
@@ -211,7 +211,7 @@ Rectangle {
 
                                 Text {
                                     Layout.alignment: Qt.AlignVCenter
-                                    text: "召回目标"
+                                    text: "目标位置"
                                     color: Theme.placeholderTextColor
                                     font.pixelSize: 13
                                 }
@@ -244,15 +244,15 @@ Rectangle {
                                     rightPadding: 14
                                     font.pixelSize: 13
                                     font.weight: Font.DemiBold
-                                    enabled: root.canRecallMotor
+                                    enabled: root.canSendFader
                                     buttonColor: enabled ? "#1E463F" : Theme.buttonDisabledColor
                                     hoveredColor: "#265950"
                                     pressedColor: "#2F2D2B"
                                     buttonTextColor: enabled ? "#A7F3D0" : Theme.disabledTextColor
                                     tooltipText: root.touched
-                                        ? "触摸中：松手后再发送电机召回"
-                                        : (!appController.motorRecallEnabled
-                                           ? "请先在顶部工具栏开启「电机召回」"
+                                        ? "触摸中：松手后再发送位置"
+                                        : (!root.canSendOutput
+                                           ? "当前处于硬件「只监听」状态"
                                            : "向本地电动推子发送目标位置")
                                     onClicked: appController.recallMotor(
                                         root.faderIndex >= 0 ? root.faderIndex : 0,
@@ -261,7 +261,7 @@ Rectangle {
                                 }
                             }
 
-                            // Quick Recall Presets (0% / 50% / 100%) + safety status hint
+                            // Quick Presets (0% / 50% / 100%) + safety status hint
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: 8
@@ -290,7 +290,7 @@ Rectangle {
                                         font.pixelSize: 12
                                         onClicked: {
                                             root.recallDraft = modelData.val
-                                            if (root.canRecallMotor) {
+                                            if (root.canSendFader) {
                                                 appController.recallMotor(
                                                     root.faderIndex >= 0 ? root.faderIndex : 0,
                                                     modelData.val
@@ -303,12 +303,10 @@ Rectangle {
                                 Item { Layout.fillWidth: true }
 
                                 Text {
-                                    visible: !root.canRecallMotor
+                                    visible: !root.canSendFader
                                     text: root.touched
                                         ? "松手后可发送"
-                                        : (appController.mode === "hardware" && appController.listenOnly
-                                           ? "只监听已锁定"
-                                           : "顶部开启电机召回后可发送")
+                                        : "只监听已锁定"
                                     color: Theme.warningColor
                                     font.pixelSize: 12
                                 }

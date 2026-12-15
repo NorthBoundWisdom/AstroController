@@ -12,7 +12,6 @@ Item {
         id: mockController
 
         property bool listenOnly: false
-        property bool motorRecallEnabled: false
         property string selectedControlId: ""
 
         property var calls: []

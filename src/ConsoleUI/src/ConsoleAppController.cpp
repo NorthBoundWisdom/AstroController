@@ -280,9 +280,10 @@ ConsoleAppController::ConsoleAppController(
         });
     }
 
-    // Strictly enforce safe defaults: mock mode, listenOnly = true, motorRecallEnabled = false
+    // Strictly enforce safe defaults: mock mode, listenOnly = true
     faderPort_.setConnected(true);
     xTouchOne_.setConnected(true);
+    command8_.setConnected(true);
     syncSafetyToSimulators();
 
     loadDeviceWorkspace(activeDeviceId_);
@@ -403,33 +404,31 @@ QString ConsoleAppController::activeDeviceSubtitle() const
 {
     if (activeDeviceId_ == QStringLiteral("faderport"))
     {
-        return QStringLiteral("MIDI 模式 Native · 通道 1");
+        return QStringLiteral("Native · Ch 1");
     }
     if (activeDeviceId_ == QStringLiteral("xtouch-one"))
     {
         const auto pm = xTouchOne_.protocolMode();
-        const QString modeLabel =
-            (pm == astro::devices::xtouch_one::XTouchOneProtocolMode::Auto)
-                ? QStringLiteral("MCU / MIDI 自动识别")
-                : astro::devices::xtouch_one::protocolModeToString(pm);
-        return QStringLiteral("MIDI 模式 %1 · 通道 1").arg(modeLabel);
+        return (pm == astro::devices::xtouch_one::XTouchOneProtocolMode::Auto)
+            ? QStringLiteral("MCU / MIDI")
+            : astro::devices::xtouch_one::protocolModeToString(pm);
     }
     if (activeDeviceId_ == QStringLiteral("xtouch-compact"))
     {
-        return QStringLiteral("MIDI 模式 Standard A/B · 9 路推子 (Ch %1)")
+        return QStringLiteral("Standard · Ch %1")
             .arg(static_cast<int>(xTouchCompact_.transmitChannel()) + 1);
     }
     if (activeDeviceId_ == QStringLiteral("bcr2000"))
     {
-        const QString mapLabel = (mode_ == QStringLiteral("hardware"))
-            ? QStringLiteral("P1 硬件映射")
+        return (mode_ == QStringLiteral("hardware"))
+            ? QStringLiteral("P1 映射")
             : QStringLiteral("模拟预设");
-        return QStringLiteral("MIDI 模式 BCR 32 旋钮 · 4 组 (%1)").arg(mapLabel);
     }
     if (activeDeviceId_ == QStringLiteral("command8"))
     {
-        return QStringLiteral("MIDI 模式 Native Port 1 · 8 路 10-bit 推子 · %1")
-            .arg(command8_.state().online ? QStringLiteral("Online") : QStringLiteral("Offline"));
+        return command8_.state().online
+            ? QStringLiteral("Native · Online")
+            : QStringLiteral("Native · Offline");
     }
     return QString();
 }
@@ -698,7 +697,6 @@ void ConsoleAppController::selectDevice(const QString& deviceId)
     {
         // Switching consoles in hardware mode resets to safe listen-only and reconnects to the selected hardware.
         listenOnly_ = true;
-        motorRecallEnabled_ = false;
         syncSafetyToSimulators();
         disconnectHardware();
         (void)autoConnectHardware();
@@ -736,10 +734,9 @@ void ConsoleAppController::setMode(const QString& mode)
     }
     else
     {
-        // Entering hardware mode ALWAYS resets to safe listen-only, motor-recall-disabled defaults
+        // Entering hardware mode ALWAYS resets to safe listen-only default
         mode_ = normalized;
         listenOnly_ = true;
-        motorRecallEnabled_ = false;
         xTouchOne_.setProtocolMode(astro::devices::xtouch_one::XTouchOneProtocolMode::Auto);
         bcr2000_.setHardwareMap(loadBcrHardwareMap());
         syncSafetyToSimulators();
@@ -773,30 +770,12 @@ void ConsoleAppController::setListenOnly(bool enabled)
         return;
     }
     listenOnly_ = enabled;
-    if (listenOnly_ && motorRecallEnabled_)
-    {
-        motorRecallEnabled_ = false;
-    }
     syncSafetyToSimulators();
     updateCommand8HeartbeatTimer();
     rebuildAllDeviceStates();
     rebuildParameterList();
     emit safetyStateChanged();
     emit connectionChanged();
-}
-
-void ConsoleAppController::setMotorRecallEnabled(bool enabled)
-{
-    // Motor recall cannot be enabled while hardware listen-only is active
-    const bool effective = enabled && !effectiveListenOnly();
-    if (motorRecallEnabled_ == effective)
-    {
-        return;
-    }
-    motorRecallEnabled_ = effective;
-    syncSafetyToSimulators();
-    rebuildAllDeviceStates();
-    emit safetyStateChanged();
 }
 
 void ConsoleAppController::setActiveTab(const QString& tab)
@@ -933,7 +912,7 @@ void ConsoleAppController::rebuildSelectedControlInfo()
             touched = st.faderTouched;
             touchKnown = true;
             txAddress = QStringLiteral("Pitch Bend ch1 (0xE0) · 触摸 Note 0x68");
-            rxAddress = QStringLiteral("Pitch Bend ch1 (0xE0, 仅本地召回)");
+            rxAddress = QStringLiteral("Pitch Bend ch1 (0xE0, 仅本地)");
         }
         else if (cid == QStringLiteral("encoder.0") || cid == QStringLiteral("encoder"))
         {
@@ -1019,8 +998,8 @@ void ConsoleAppController::rebuildSelectedControlInfo()
                       .arg(isCcMode ? QStringLiteral("CC") : QStringLiteral("Note"))
                 : QStringLiteral("Pitch Bend ch1 (0xE0) · 触摸 Note 0x68");
             rxAddress = isNativeMidi
-                ? QStringLiteral("CC 70 (0–127, 仅本地召回)")
-                : QStringLiteral("Pitch Bend ch1 (0xE0, 仅本地召回)");
+                ? QStringLiteral("CC 70 (0–127, 仅本地)")
+                : QStringLiteral("Pitch Bend ch1 (0xE0, 仅本地)");
         }
         else if (cid == QStringLiteral("encoder.0") || cid == QStringLiteral("encoder"))
         {
@@ -1132,7 +1111,7 @@ void ConsoleAppController::rebuildSelectedControlInfo()
                                               : astro::devices::xtouch_compact::kLayerAFaderTouchCCBase) + idx;
                 const int rxCc = astro::devices::xtouch_compact::kRxMotorFaderCCBase + idx;
                 txAddress = QStringLiteral("CC %1 · 触摸 CC %2").arg(txCc).arg(touchCc);
-                rxAddress = QStringLiteral("全局 RX CC %1 (仅本地召回)").arg(rxCc);
+                rxAddress = QStringLiteral("全局 RX CC %1 (仅本地)").arg(rxCc);
             }
         }
         else if (cid.startsWith(QStringLiteral("encoder.")))
@@ -1319,7 +1298,7 @@ void ConsoleAppController::rebuildSelectedControlInfo()
                                 .arg(idx, 2, 16, QLatin1Char('0'))
                                 .arg(idx)
                                 .toUpper();
-                rxAddress = QStringLiteral("CC ch1 0x%1+8k (10-bit, 仅本地召回)")
+                rxAddress = QStringLiteral("CC ch1 0x%1+8k (10-bit, 仅本地)")
                                 .arg(idx, 2, 16, QLatin1Char('0'))
                                 .toUpper();
             }
@@ -1574,7 +1553,6 @@ void ConsoleAppController::toggleButtonLed(const QString& buttonId)
             {
                 (void)sendHardwareBytesIfAllowed(
                     msg,
-                    /*isMotorCommand=*/false,
                     QStringLiteral("FP2 RGB %1 (%2,%3,%4)").arg(label).arg(rgb.r).arg(rgb.g).arg(rgb.b));
             }
         }
@@ -1586,7 +1564,6 @@ void ConsoleAppController::toggleButtonLed(const QString& buttonId)
         {
             (void)sendHardwareBytesIfAllowed(
                 msg,
-                /*isMotorCommand=*/false,
                 QStringLiteral("FP2 LED %1 -> %2").arg(label, nextOn ? QStringLiteral("ON") : QStringLiteral("OFF")));
         }
         rebuildFaderPortState();
@@ -1624,7 +1601,6 @@ void ConsoleAppController::toggleButtonLed(const QString& buttonId)
             {
                 (void)sendHardwareBytesIfAllowed(
                     wire,
-                    /*isMotorCommand=*/false,
                     QStringLiteral("XTO LED %1 -> %2").arg(label, nextOn ? QStringLiteral("ON") : QStringLiteral("OFF")));
             }
         }
@@ -1634,7 +1610,6 @@ void ConsoleAppController::toggleButtonLed(const QString& buttonId)
             {
                 (void)sendHardwareBytesIfAllowed(
                     msg,
-                    /*isMotorCommand=*/false,
                     QStringLiteral("XTO LED %1 -> %2").arg(label, nextOn ? QStringLiteral("ON") : QStringLiteral("OFF")));
             }
         }
@@ -1658,7 +1633,6 @@ void ConsoleAppController::toggleButtonLed(const QString& buttonId)
         {
             (void)sendHardwareBytesIfAllowed(
                 msg,
-                /*isMotorCommand=*/false,
                 QStringLiteral("XTC LED %1 -> %2")
                     .arg(xTouchCompactButtonLabel(*idx),
                          next == astro::devices::xtouch_compact::ButtonLight::On
@@ -1690,7 +1664,6 @@ void ConsoleAppController::toggleButtonLed(const QString& buttonId)
         {
             (void)sendHardwareBytesIfAllowed(
                 msg,
-                /*isMotorCommand=*/false,
                 QStringLiteral("BCR LED #%1 -> %2")
                     .arg(*idx + 1)
                     .arg(nextLit ? QStringLiteral("ON") : QStringLiteral("OFF")));
@@ -1713,7 +1686,6 @@ void ConsoleAppController::toggleButtonLed(const QString& buttonId)
         {
             (void)sendHardwareBytesIfAllowed(
                 msg,
-                /*isMotorCommand=*/false,
                 QStringLiteral("C8 LED %1 -> %2").arg(info->label, nextOn ? QStringLiteral("ON") : QStringLiteral("OFF")));
         }
         rebuildCommand8State();
@@ -1757,7 +1729,6 @@ void ConsoleAppController::setFaderPortButtonRgb(const QString& buttonId, int r,
     {
         (void)sendHardwareBytesIfAllowed(
             msg,
-            /*isMotorCommand=*/false,
             QStringLiteral("FP2 RGB %1 (%2,%3,%4)").arg(info->label).arg(cr).arg(cg).arg(cb));
     }
 
@@ -1771,7 +1742,6 @@ void ConsoleAppController::setFaderPortButtonRgb(const QString& buttonId, int r,
         {
             (void)sendHardwareBytesIfAllowed(
                 msg,
-                /*isMotorCommand=*/false,
                 QStringLiteral("FP2 LED %1 -> ON").arg(info->label));
         }
     }
@@ -1950,16 +1920,14 @@ void ConsoleAppController::recallMotor(int index, double target01)
     }
     const double clamped = std::clamp(target01, 0.0, 1.0);
 
-    if (effectiveListenOnly() || !motorRecallEnabled_)
+    if (effectiveListenOnly())
     {
         appendMidiLog(
             QStringLiteral("out"),
             {},
-            QStringLiteral("Blocked motor recall fader %1 -> %2% (listenOnly=%3, motorRecall=%4)")
+            QStringLiteral("Blocked motor recall fader %1 -> %2% (listenOnly=true)")
                 .arg(index)
-                .arg(qRound(clamped * 100.0))
-                .arg(effectiveListenOnly() ? QStringLiteral("true") : QStringLiteral("false"),
-                     motorRecallEnabled_ ? QStringLiteral("true") : QStringLiteral("false")));
+                .arg(qRound(clamped * 100.0)));
         return;
     }
 
@@ -1972,7 +1940,6 @@ void ConsoleAppController::recallMotor(int index, double target01)
         {
             (void)sendHardwareBytesIfAllowed(
                 res.midiBytes,
-                /*isMotorCommand=*/true,
                 QStringLiteral("FP2 Motor Recall -> %1%").arg(qRound(clamped * 100.0)));
         }
         else
@@ -2001,7 +1968,6 @@ void ConsoleAppController::recallMotor(int index, double target01)
                 : res.midiBytes;
             (void)sendHardwareBytesIfAllowed(
                 wire,
-                /*isMotorCommand=*/true,
                 QStringLiteral("XTO Motor Recall -> %1%").arg(qRound(clamped * 100.0)));
         }
         else
@@ -2027,7 +1993,6 @@ void ConsoleAppController::recallMotor(int index, double target01)
         {
             (void)sendHardwareBytesIfAllowed(
                 dec.midiBytes,
-                /*isMotorCommand=*/true,
                 QStringLiteral("XTC Fader %1 Motor Recall -> %2").arg(index + 1).arg(val7));
         }
         else
@@ -2052,7 +2017,6 @@ void ConsoleAppController::recallMotor(int index, double target01)
         {
             (void)sendHardwareBytesIfAllowed(
                 res.midiBytes,
-                /*isMotorCommand=*/true,
                 QStringLiteral("C8 Fader %1 Motor Recall -> %2%")
                     .arg(index + 1)
                     .arg(qRound(clamped * 100.0)));
@@ -2376,7 +2340,6 @@ void ConsoleAppController::setActiveLayer(const QString& layer)
             // Program Change is treated as motor-equivalent (moves hardware faders across layers!)
             (void)sendHardwareBytesIfAllowed(
                 dec.midiBytes,
-                /*isMotorCommand=*/true,
                 QStringLiteral("XTC Layer Assert -> %1").arg(key));
         }
         else
@@ -2484,7 +2447,6 @@ bool ConsoleAppController::connectHardware(const QString& inputId, const QString
         {
             mode_ = QStringLiteral("hardware");
             listenOnly_ = true;
-            motorRecallEnabled_ = false;
             xTouchOne_.setProtocolMode(astro::devices::xtouch_one::XTouchOneProtocolMode::Auto);
             bcr2000_.setHardwareMap(loadBcrHardwareMap());
             syncSafetyToSimulators();
@@ -2556,9 +2518,8 @@ bool ConsoleAppController::autoConnectHardware()
         return false;
     }
 
-    // Auto-connect ALWAYS enforces listen-only and disables motor recall!
+    // Auto-connect ALWAYS enforces listen-only!
     listenOnly_ = true;
-    motorRecallEnabled_ = false;
     syncSafetyToSimulators();
     emit safetyStateChanged();
 
@@ -2776,8 +2737,8 @@ void ConsoleAppController::resetDeviceState()
     }
 
     // Reset always restores safe defaults
+    halfLedsNextParity_.remove(activeDeviceId_);
     listenOnly_ = true;
-    motorRecallEnabled_ = false;
     syncSafetyToSimulators();
 
     rebuildDeviceState(activeDeviceId_);
@@ -2797,6 +2758,7 @@ void ConsoleAppController::allLedsOff()
 
     const qint64 ts = nowMs();
     const bool forceHardwareClear = (mode_ == QStringLiteral("hardware"));
+    halfLedsNextParity_.remove(activeDeviceId_);
 
     if (activeDeviceId_ == QStringLiteral("faderport"))
     {
@@ -2814,7 +2776,7 @@ void ConsoleAppController::allLedsOff()
                 const auto res = faderPort_.applyFeedback(cmd, /*isRemote=*/false, ts);
                 for (const QByteArray& msg : res.messages)
                 {
-                    (void)sendHardwareBytesIfAllowed(msg, false, QStringLiteral("FP2 LED %1 -> OFF").arg(info.label));
+                    (void)sendHardwareBytesIfAllowed(msg, QStringLiteral("FP2 LED %1 -> OFF").arg(info.label));
                 }
             }
         }
@@ -2848,7 +2810,7 @@ void ConsoleAppController::allLedsOff()
                     if (!wire.isEmpty())
                     {
                         (void)sendHardwareBytesIfAllowed(
-                            wire, false, QStringLiteral("XTO LED %1 -> OFF").arg(info.label));
+                            wire, QStringLiteral("XTO LED %1 -> OFF").arg(info.label));
                     }
                 }
                 else
@@ -2856,7 +2818,7 @@ void ConsoleAppController::allLedsOff()
                     for (const QByteArray& msg : res.messages)
                     {
                         (void)sendHardwareBytesIfAllowed(
-                            msg, false, QStringLiteral("XTO LED %1 -> OFF").arg(info.label));
+                            msg, QStringLiteral("XTO LED %1 -> OFF").arg(info.label));
                     }
                 }
             }
@@ -2878,7 +2840,7 @@ void ConsoleAppController::allLedsOff()
                 if (!msg.isEmpty())
                 {
                     (void)sendHardwareBytesIfAllowed(
-                        msg, false, QStringLiteral("XTC LED %1 -> OFF").arg(xTouchCompactButtonLabel(i)));
+                        msg, QStringLiteral("XTC LED %1 -> OFF").arg(xTouchCompactButtonLabel(i)));
                 }
             }
         }
@@ -2907,7 +2869,7 @@ void ConsoleAppController::allLedsOff()
             const QVector<QByteArray> msgs = bcr2000_.flushFeedback(ts);
             for (const QByteArray& msg : msgs)
             {
-                (void)sendHardwareBytesIfAllowed(msg, false, QStringLiteral("BCR All LEDs -> OFF"));
+                (void)sendHardwareBytesIfAllowed(msg, QStringLiteral("BCR All LEDs -> OFF"));
             }
         }
         rebuildBcr2000State();
@@ -2928,7 +2890,7 @@ void ConsoleAppController::allLedsOff()
                 const auto res = command8_.applyFeedback(cmd, /*isRemote=*/false, ts);
                 for (const QByteArray& msg : res.messages)
                 {
-                    (void)sendHardwareBytesIfAllowed(msg, false, QStringLiteral("C8 LED %1 -> OFF").arg(info.label));
+                    (void)sendHardwareBytesIfAllowed(msg, QStringLiteral("C8 LED %1 -> OFF").arg(info.label));
                 }
             }
         }
@@ -2948,6 +2910,8 @@ void ConsoleAppController::lightHalfLeds()
     }
 
     const qint64 ts = nowMs();
+    const int targetParity = halfLedsNextParity_.value(activeDeviceId_, 0);
+    halfLedsNextParity_[activeDeviceId_] = 1 - targetParity;
 
     if (activeDeviceId_ == QStringLiteral("faderport"))
     {
@@ -2958,7 +2922,7 @@ void ConsoleAppController::lightHalfLeds()
             {
                 continue;
             }
-            const bool turnOn = ((ledIdx++ % 2) == 0);
+            const bool turnOn = ((ledIdx++ % 2) == targetParity);
             if (turnOn && info.hasRgbLed)
             {
                 const auto rgb = faderPort_.state().buttonRgbColors.value(
@@ -2970,7 +2934,6 @@ void ConsoleAppController::lightHalfLeds()
                 {
                     (void)sendHardwareBytesIfAllowed(
                         msg,
-                        false,
                         QStringLiteral("FP2 RGB %1 (%2,%3,%4)").arg(info.label).arg(rgb.r).arg(rgb.g).arg(rgb.b));
                 }
             }
@@ -2980,7 +2943,6 @@ void ConsoleAppController::lightHalfLeds()
             {
                 (void)sendHardwareBytesIfAllowed(
                     msg,
-                    false,
                     QStringLiteral("FP2 LED %1 -> %2").arg(info.label, turnOn ? QStringLiteral("ON") : QStringLiteral("OFF")));
             }
         }
@@ -3002,7 +2964,7 @@ void ConsoleAppController::lightHalfLeds()
             {
                 continue;
             }
-            const bool turnOn = ((ledIdx++ % 2) == 0);
+            const bool turnOn = ((ledIdx++ % 2) == targetParity);
             const auto state = turnOn ? astro::devices::xtouch_one::XTouchOneLedState::On
                                       : astro::devices::xtouch_one::XTouchOneLedState::Off;
             const auto cmd = astro::devices::xtouch_one::XTouchOneFeedbackCommand::makeButtonLed(info.button, turnOn);
@@ -3014,7 +2976,6 @@ void ConsoleAppController::lightHalfLeds()
                 {
                     (void)sendHardwareBytesIfAllowed(
                         wire,
-                        false,
                         QStringLiteral("XTO LED %1 -> %2").arg(info.label, turnOn ? QStringLiteral("ON") : QStringLiteral("OFF")));
                 }
             }
@@ -3024,7 +2985,6 @@ void ConsoleAppController::lightHalfLeds()
                 {
                     (void)sendHardwareBytesIfAllowed(
                         msg,
-                        false,
                         QStringLiteral("XTO LED %1 -> %2").arg(info.label, turnOn ? QStringLiteral("ON") : QStringLiteral("OFF")));
                 }
             }
@@ -3037,7 +2997,7 @@ void ConsoleAppController::lightHalfLeds()
     {
         for (int i = 0; i < astro::devices::xtouch_compact::kButtonCount; ++i)
         {
-            const bool turnOn = ((i % 2) == 0);
+            const bool turnOn = ((i % 2) == targetParity);
             const auto light = turnOn ? astro::devices::xtouch_compact::ButtonLight::On
                                       : astro::devices::xtouch_compact::ButtonLight::Off;
             const QByteArray msg = xTouchCompact_.setButtonLed(i + 1, light, /*isRemote=*/false);
@@ -3045,7 +3005,6 @@ void ConsoleAppController::lightHalfLeds()
             {
                 (void)sendHardwareBytesIfAllowed(
                     msg,
-                    false,
                     QStringLiteral("XTC LED %1 -> %2")
                         .arg(xTouchCompactButtonLabel(i), turnOn ? QStringLiteral("ON") : QStringLiteral("OFF")));
             }
@@ -3061,13 +3020,13 @@ void ConsoleAppController::lightHalfLeds()
             : astro::kit::DeviceSource::Simulation;
         for (int i = 0; i < astro::devices::bcr2000::kButtonCount; ++i)
         {
-            const uint8_t val = ((i % 2) == 0) ? 127U : 0U;
+            const uint8_t val = ((i % 2) == targetParity) ? 127U : 0U;
             (void)bcr2000_.enqueueButtonLedFeedback(i + 1, val, src);
         }
         const QVector<QByteArray> msgs = bcr2000_.flushFeedback(ts);
         for (const QByteArray& msg : msgs)
         {
-            (void)sendHardwareBytesIfAllowed(msg, false, QStringLiteral("BCR Half LEDs Test"));
+            (void)sendHardwareBytesIfAllowed(msg, QStringLiteral("BCR Half LEDs Test"));
         }
         rebuildBcr2000State();
         return;
@@ -3082,14 +3041,13 @@ void ConsoleAppController::lightHalfLeds()
             {
                 continue;
             }
-            const bool turnOn = ((ledIdx++ % 2) == 0);
+            const bool turnOn = ((ledIdx++ % 2) == targetParity);
             const auto cmd = astro::devices::command8::Command8FeedbackCommand::makeButtonLed(info.id, turnOn);
             const auto res = command8_.applyFeedback(cmd, /*isRemote=*/false, ts);
             for (const QByteArray& msg : res.messages)
             {
                 (void)sendHardwareBytesIfAllowed(
                     msg,
-                    false,
                     QStringLiteral("C8 LED %1 -> %2").arg(info.label, turnOn ? QStringLiteral("ON") : QStringLiteral("OFF")));
             }
         }
@@ -3313,7 +3271,7 @@ void ConsoleAppController::sendCommand8Heartbeat()
         ts);
     for (const QByteArray& msg : res.messages)
     {
-        (void)sendHardwareBytesIfAllowed(msg, /*isMotorCommand=*/false, QStringLiteral("C8 Heartbeat (90 00 7F)"));
+        (void)sendHardwareBytesIfAllowed(msg, QStringLiteral("C8 Heartbeat (90 00 7F)"));
     }
     rebuildCommand8State();
 }
@@ -3333,7 +3291,6 @@ void ConsoleAppController::setCommand8LcdCell(int row, int stripIndex, const QSt
     {
         (void)sendHardwareBytesIfAllowed(
             msg,
-            /*isMotorCommand=*/false,
             QStringLiteral("C8 LCD %1.%2 -> '%3'")
                 .arg(row == 0 ? QStringLiteral("top") : QStringLiteral("bot"))
                 .arg(stripIndex + 1)
@@ -3366,15 +3323,16 @@ void ConsoleAppController::updateCommand8HeartbeatTimer()
 void ConsoleAppController::syncSafetyToSimulators()
 {
     const bool effListen = effectiveListenOnly();
+    const bool allowLocalMotor = !effListen;
 
     faderPort_.setListenOnly(effListen);
-    faderPort_.setMotorRecallEnabled(motorRecallEnabled_);
+    faderPort_.setMotorRecallEnabled(allowLocalMotor);
 
     xTouchOne_.setListenOnly(effListen);
-    xTouchOne_.setMotorRecallEnabled(motorRecallEnabled_);
+    xTouchOne_.setMotorRecallEnabled(allowLocalMotor);
 
     xTouchCompact_.setListenOnly(effListen);
-    xTouchCompact_.setMotorRecallEnabled(motorRecallEnabled_);
+    xTouchCompact_.setMotorRecallEnabled(allowLocalMotor);
 
     bcr2000_.setListenOnly(effListen);
     bcr2000_.feedbackController().setHardwareOutputMode(
@@ -3384,7 +3342,7 @@ void ConsoleAppController::syncSafetyToSimulators()
     bcr2000_.feedbackController().setDisplayPermission(!effListen);
 
     command8_.setListenOnly(effListen);
-    command8_.setMotorRecallEnabled(motorRecallEnabled_);
+    command8_.setMotorRecallEnabled(allowLocalMotor);
 }
 
 void ConsoleAppController::loadDeviceWorkspace(const QString& deviceId)
@@ -4001,7 +3959,6 @@ void ConsoleAppController::appendMidiLog(
 
 bool ConsoleAppController::sendHardwareBytesIfAllowed(
     const QByteArray& bytes,
-    bool isMotorCommand,
     const QString& summary)
 {
     if (bytes.isEmpty())
@@ -4009,25 +3966,13 @@ bool ConsoleAppController::sendHardwareBytesIfAllowed(
         return false;
     }
 
-    // Double-check INV-01 & INV-02 at the final transport gate
-    const bool classifiedMotor = isMotorCommand
-        || astro::capture::isMotorOutputMessage(bytes)
-        || (activeDeviceId_ == QStringLiteral("command8")
-            && astro::devices::command8::isMotorMessage(bytes));
+    // Enforce INV-01 listen-only guard at the final transport gate
     if (effectiveListenOnly())
     {
         appendMidiLog(
             QStringLiteral("out"),
             {},
             QStringLiteral("Suppressed (listen-only): %1").arg(summary));
-        return false;
-    }
-    if (classifiedMotor && !motorRecallEnabled_)
-    {
-        appendMidiLog(
-            QStringLiteral("out"),
-            {},
-            QStringLiteral("Suppressed (motor recall disabled): %1").arg(summary));
         return false;
     }
 

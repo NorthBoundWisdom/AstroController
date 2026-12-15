@@ -32,7 +32,7 @@ namespace astro::ui
 /// ConsoleWorkspace, AgentPlugin, CaptureWriter, and platform MIDI transport.
 ///
 /// Safety invariants:
-/// - Defaults to mode = "mock", listenOnly = true, motorRecallEnabled = false.
+/// - Defaults to mode = "mock", listenOnly = true.
 /// - NEVER opens MIDI endpoints or sends MIDI bytes automatically on startup or connect.
 /// - Dispatches background CoreMIDI/ALSA/WinMM callbacks onto the Qt main thread via QueuedConnection.
 class ConsoleAppController : public QObject
@@ -47,7 +47,6 @@ class ConsoleAppController : public QObject
 
     Q_PROPERTY(QString mode READ mode WRITE setMode NOTIFY modeChanged)
     Q_PROPERTY(bool listenOnly READ listenOnly WRITE setListenOnly NOTIFY safetyStateChanged)
-    Q_PROPERTY(bool motorRecallEnabled READ motorRecallEnabled WRITE setMotorRecallEnabled NOTIFY safetyStateChanged)
 
     Q_PROPERTY(bool connected READ connected NOTIFY connectionChanged)
     Q_PROPERTY(QString connectionSummary READ connectionSummary NOTIFY connectionChanged)
@@ -98,7 +97,6 @@ public:
 
     QString mode() const { return mode_; }
     bool listenOnly() const { return listenOnly_; }
-    bool motorRecallEnabled() const { return motorRecallEnabled_; }
 
     bool connected() const;
     QString connectionSummary() const;
@@ -138,7 +136,6 @@ public:
     Q_INVOKABLE void selectDevice(const QString& deviceId);
     Q_INVOKABLE void setMode(const QString& mode);
     Q_INVOKABLE void setListenOnly(bool enabled);
-    Q_INVOKABLE void setMotorRecallEnabled(bool enabled);
     Q_INVOKABLE void setActiveTab(const QString& tab);
     Q_INVOKABLE void selectControl(
         const QString& controlId,
@@ -226,7 +223,6 @@ private:
         bool emitSignals = true);
     bool sendHardwareBytesIfAllowed(
         const QByteArray& bytes,
-        bool isMotorCommand,
         const QString& summary);
     void handleHardwareMidiMessage(const astro::midi::MIDIMessage& message, bool deferUiFlush = false);
     void drainHardwareMidiQueue();
@@ -252,7 +248,6 @@ private:
     QVariantList availableDevices_;
     QString mode_ = QStringLiteral("mock");
     bool listenOnly_ = true;
-    bool motorRecallEnabled_ = false;
     QString activeTab_ = QStringLiteral("values");
 
     QString selectedControlId_;
@@ -277,6 +272,7 @@ private:
 
     double faderPortEncoder01_ = 0.5;
     double xTouchOneJogAngle_ = 0.0;
+    QMap<QString, int> halfLedsNextParity_;
 
     astro::workspace::ConsoleWorkspace workspace_;
     QMap<QString, astro::workspace::ConsoleConfiguration> savedConfigurations_;
