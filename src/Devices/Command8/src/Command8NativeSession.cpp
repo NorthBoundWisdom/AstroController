@@ -153,6 +153,7 @@ void Command8NativeSession::detachHardware(double nowSec, const QString& noteTex
 {
     ++generation_;
     connected_ = false;
+    inputEndpoint_.reset();
     displayAuthorized_ = false;
     resetGenerationState();
     appendLog(QStringLiteral("note"), {},
@@ -173,14 +174,19 @@ void Command8NativeSession::appendLog(const QString& kind, const QByteArray& byt
                                       std::optional<QString> outcome, std::optional<QString> reason)
 {
     Command8NativeLogEntry entry;
-    entry.id = ++nextLogId_;
     entry.atSec = nowSec;
-    entry.generation = generation_;
     entry.kind = kind;
     entry.bytes = bytes;
     entry.detail = detail;
     entry.outcome = std::move(outcome);
     entry.reason = std::move(reason);
+    appendEntry(std::move(entry));
+}
+
+void Command8NativeSession::appendEntry(Command8NativeLogEntry entry)
+{
+    entry.id = ++nextLogId_;
+    entry.generation = generation_;
     log_.push_back(std::move(entry));
     while (static_cast<int>(log_.size()) > kLogLimit)
     {
@@ -190,11 +196,35 @@ void Command8NativeSession::appendLog(const QString& kind, const QByteArray& byt
 
 void Command8NativeSession::receiveMidi(const QByteArray& bytes, double nowSec)
 {
+    receiveInput(bytes, nowSec, nullptr);
+}
+
+void Command8NativeSession::receiveInput(const QByteArray& bytes, double nowSec,
+                                         const astro::midi::MIDIMessage* origin)
+{
     const auto decoded = decodeMIDI(bytes);
+    auto record = [&](QString detail)
+    {
+        Command8NativeLogEntry entry;
+        entry.kind = QStringLiteral("input");
+        entry.bytes = bytes;
+        entry.atSec = nowSec;
+        entry.detail = std::move(detail);
+        if (origin)
+        {
+            entry.endpointId = origin->endpointId;
+            entry.isHardwareOrigin = origin->isHardwareOrigin;
+        }
+        if (decoded && decoded->kind == Command8DecodedEvent::Kind::Button)
+        {
+            entry.controlId = decoded->controlId;
+            entry.pressed = decoded->pressed;
+        }
+        appendEntry(std::move(entry));
+    };
     if (!decoded.has_value())
     {
-        appendLog(QStringLiteral("input"), bytes,
-                  QStringLiteral("raw %1").arg(bytesToHexString(bytes)), nowSec);
+        record(QStringLiteral("raw %1").arg(bytesToHexString(bytes)));
         return;
     }
 
@@ -203,7 +233,7 @@ void Command8NativeSession::receiveMidi(const QByteArray& bytes, double nowSec)
     case Command8DecodedEvent::Kind::Heartbeat:
         online_ = true;
         lastHeartbeatEchoSec_ = nowSec;
-        appendLog(QStringLiteral("input"), bytes, QStringLiteral("heartbeat online"), nowSec);
+        record(QStringLiteral("heartbeat online"));
         break;
     case Command8DecodedEvent::Kind::Button:
         if (decoded->pressed)
@@ -214,17 +244,13 @@ void Command8NativeSession::receiveMidi(const QByteArray& bytes, double nowSec)
         {
             pressed_.erase(decoded->controlId);
         }
-        appendLog(QStringLiteral("input"), bytes,
-                  QStringLiteral("button %1 %2")
-                      .arg(decoded->controlId,
-                           decoded->pressed ? QStringLiteral("down") : QStringLiteral("up")),
-                  nowSec);
+        record(QStringLiteral("button %1 %2")
+                   .arg(decoded->controlId,
+                        decoded->pressed ? QStringLiteral("down") : QStringLiteral("up")));
         break;
     case Command8DecodedEvent::Kind::FootSwitch:
-        appendLog(QStringLiteral("input"), bytes,
-                  QStringLiteral("foot-switch %1")
-                      .arg(decoded->pressed ? QStringLiteral("down") : QStringLiteral("up")),
-                  nowSec);
+        record(QStringLiteral("foot-switch %1")
+                   .arg(decoded->pressed ? QStringLiteral("down") : QStringLiteral("up")));
         break;
     case Command8DecodedEvent::Kind::FaderTouch:
         if (decoded->stripIndex >= 0 && decoded->stripIndex < kStripCount)
@@ -236,29 +262,23 @@ void Command8NativeSession::receiveMidi(const QByteArray& bytes, double nowSec)
                 initialReleaseConfirmed_[idx] = true;
             }
         }
-        appendLog(QStringLiteral("input"), bytes,
-                  QStringLiteral("fader.%1 touch %2")
-                      .arg(decoded->stripIndex + 1)
-                      .arg(decoded->pressed ? QStringLiteral("down") : QStringLiteral("up")),
-                  nowSec);
+        record(QStringLiteral("fader.%1 touch %2")
+                   .arg(decoded->stripIndex + 1)
+                   .arg(decoded->pressed ? QStringLiteral("down") : QStringLiteral("up")));
         break;
     case Command8DecodedEvent::Kind::FaderMove:
         if (decoded->stripIndex >= 0 && decoded->stripIndex < kStripCount)
         {
             observedFaders_[static_cast<std::size_t>(decoded->stripIndex)] = decoded->raw10Bit;
         }
-        appendLog(
-            QStringLiteral("input"), bytes,
-            QStringLiteral("fader.%1 move %2").arg(decoded->stripIndex + 1).arg(decoded->raw10Bit),
-            nowSec);
+        record(
+            QStringLiteral("fader.%1 move %2").arg(decoded->stripIndex + 1).arg(decoded->raw10Bit));
         break;
     case Command8DecodedEvent::Kind::EncoderTurn:
-        appendLog(QStringLiteral("input"), bytes,
-                  QStringLiteral("encoder.%1 delta %2%3")
-                      .arg(decoded->stripIndex + 1)
-                      .arg(decoded->relativeDelta > 0 ? QStringLiteral("+") : QString())
-                      .arg(decoded->relativeDelta),
-                  nowSec);
+        record(QStringLiteral("encoder.%1 delta %2%3")
+                   .arg(decoded->stripIndex + 1)
+                   .arg(decoded->relativeDelta > 0 ? QStringLiteral("+") : QString())
+                   .arg(decoded->relativeDelta));
         break;
     case Command8DecodedEvent::Kind::Unknown:
         break;
@@ -667,6 +687,25 @@ QJsonObject Command8NativeSession::buildStatusJson() const
     st.insert(QStringLiteral("displayAvailable"), isDisplayAvailable());
     st.insert(QStringLiteral("allowRecall"), config_.allowRecall);
     st.insert(QStringLiteral("generation"), static_cast<qint64>(generation_));
+    if (inputEndpoint_)
+    {
+        const auto& ep = *inputEndpoint_;
+        st.insert(QStringLiteral("inputEndpoint"),
+                  QJsonObject{{QStringLiteral("id"), ep.id},
+                              {QStringLiteral("deviceId"),
+                               ep.physicalDeviceId.isEmpty() ? ep.deviceId : ep.physicalDeviceId},
+                              {QStringLiteral("name"), ep.name},
+                              {QStringLiteral("manufacturer"), ep.manufacturer},
+                              {QStringLiteral("model"), ep.model},
+                              {QStringLiteral("direction"), QStringLiteral("input")},
+                              {QStringLiteral("isHardware"), ep.isHardware},
+                              {QStringLiteral("isVirtual"), ep.isVirtual},
+                              {QStringLiteral("isOffline"), ep.isOffline},
+                              {QStringLiteral("usbVendorId"), ep.usbVendorId},
+                              {QStringLiteral("usbProductId"), ep.usbProductId},
+                              {QStringLiteral("portIndex"), ep.portIndex},
+                              {QStringLiteral("physicalPortVerified"), physicalControlPort(ep)}});
+    }
     st.insert(QStringLiteral("faders"), fadersArr);
     st.insert(QStringLiteral("faderTouched"), touchesArr);
     st.insert(QStringLiteral("faderRecallReady"), recallReadyArr);
@@ -752,6 +791,17 @@ QJsonObject Command8NativeSession::handleCommand(const QJsonObject& commandObj, 
             item.insert(QStringLiteral("kind"), entry.kind);
             item.insert(QStringLiteral("bytes"), bytesToHexString(entry.bytes));
             item.insert(QStringLiteral("detail"), entry.detail);
+            if (entry.kind == QLatin1String("input"))
+            {
+                item.insert(QStringLiteral("endpointId"), entry.endpointId);
+                item.insert(QStringLiteral("isHardwareOrigin"), entry.isHardwareOrigin);
+                item.insert(QStringLiteral("receivedAtSec"), entry.atSec);
+                if (!entry.controlId.isEmpty())
+                {
+                    item.insert(QStringLiteral("controlId"), entry.controlId);
+                    item.insert(QStringLiteral("pressed"), entry.pressed);
+                }
+            }
             if (entry.outcome.has_value())
             {
                 item.insert(QStringLiteral("outcome"), *entry.outcome);
@@ -762,10 +812,13 @@ QJsonObject Command8NativeSession::handleCommand(const QJsonObject& commandObj, 
             }
             arr.append(item);
         }
-        return makeOkReply(id, QJsonObject{
-                                   {QStringLiteral("events"), arr},
-                                   {QStringLiteral("lastId"), nextLogId_},
-                               });
+        return makeOkReply(
+            id, QJsonObject{
+                    {QStringLiteral("events"), arr},
+                    {QStringLiteral("lastId"), nextLogId_},
+                    {QStringLiteral("serverTimeSec"), nowSec},
+                    {QStringLiteral("lostEvents"), !log_.empty() && afterId < log_.front().id - 1},
+                });
     }
 
     if (op == QLatin1String("heartbeat"))
@@ -1021,6 +1074,7 @@ int Command8NativeSession::runInteractive(const Command8NativeSessionConfig& con
             return 1;
         }
 
+        session.inputEndpoint_ = inputEp;
         if (config.allowDisplayWrite)
         {
             const auto outputEp =
@@ -1052,7 +1106,8 @@ int Command8NativeSession::runInteractive(const Command8NativeSessionConfig& con
         std::mutex mutex;
         std::condition_variable cv;
         std::deque<QByteArray> stdinLines;
-        std::deque<QByteArray> midiFrames;
+        std::deque<astro::midi::MIDIMessage> midiFrames;
+        bool inputLost = false;
         bool stdinEof = false;
     };
     auto shared = std::make_shared<SharedState>();
@@ -1068,7 +1123,14 @@ int Command8NativeSession::runInteractive(const Command8NativeSessionConfig& con
                 }
                 {
                     std::lock_guard<std::mutex> lock(shared->mutex);
-                    shared->midiFrames.push_back(msg.data);
+                    if (shared->midiFrames.size() >= 1024)
+                    {
+                        shared->inputLost = true;
+                    }
+                    else if (!shared->inputLost)
+                    {
+                        shared->midiFrames.push_back(msg);
+                    }
                 }
                 shared->cv.notify_one();
             });
@@ -1102,6 +1164,16 @@ int Command8NativeSession::runInteractive(const Command8NativeSessionConfig& con
             }
         }
 
+        const auto opened = transport->listEndpoints();
+        if (!transport->isInputOpen() || transport->openedInputId() != config.inputEndpointId ||
+            std::find(opened.begin(), opened.end(), *session.inputEndpoint_) == opened.end())
+        {
+            transport->setReceiveCallback({});
+            transport->closeAll();
+            if (errorOut)
+                *errorOut = QStringLiteral("Command|8 endpoint changed during open");
+            return 1;
+        }
         session.attachHardware(nowSec());
     }
 
@@ -1188,7 +1260,8 @@ int Command8NativeSession::runInteractive(const Command8NativeSessionConfig& con
 
     while (!shouldQuit)
     {
-        std::deque<QByteArray> localMidi;
+        std::deque<astro::midi::MIDIMessage> localMidi;
+        bool inputLost = false;
         std::deque<QByteArray> localLines;
         bool eof = false;
 
@@ -1201,24 +1274,23 @@ int Command8NativeSession::runInteractive(const Command8NativeSessionConfig& con
                                            !shared->stdinLines.empty() || shared->stdinEof;
                                 });
             localMidi.swap(shared->midiFrames);
+            inputLost = shared->inputLost;
             localLines.swap(shared->stdinLines);
             eof = shared->stdinEof;
         }
 
         const double t = nowSec();
-        for (const QByteArray& frame : localMidi)
-        {
-            session.receiveMidi(frame, t);
-        }
-
-        if (config.isHardware && session.isConnected() && (t - lastPresenceCheckSec) >= 0.2)
+        if (config.isHardware && session.isConnected() &&
+            (inputLost || !localLines.empty() || (t - lastPresenceCheckSec) >= 0.2))
         {
             lastPresenceCheckSec = t;
             const auto currentEndpoints = transport->listEndpoints();
-            if (!endpointStillOnline(currentEndpoints, config.inputEndpointId,
-                                     astro::midi::MIDIDirection::Input))
+            if (inputLost || !transport->isInputOpen() ||
+                transport->openedInputId() != config.inputEndpointId ||
+                std::find(currentEndpoints.begin(), currentEndpoints.end(),
+                          *session.inputEndpoint_) == currentEndpoints.end())
             {
-                session.detachHardware(t, QStringLiteral("input endpoint lost"));
+                session.detachHardware(t, QStringLiteral("input endpoint changed or input lost"));
                 transport->setReceiveCallback({});
                 transport->closeAll();
             }
@@ -1228,6 +1300,24 @@ int Command8NativeSession::runInteractive(const Command8NativeSessionConfig& con
             {
                 session.withdrawDisplay(t);
             }
+        }
+
+        for (const auto& frame : localMidi)
+        {
+            if (!session.isConnected())
+                break;
+            const double receivedAt =
+                std::chrono::duration<double>(frame.receivedAt - startSteady).count();
+            if (!frame.isHardwareOrigin || frame.endpointId != config.inputEndpointId ||
+                receivedAt < 0.0 || receivedAt > t)
+            {
+                session.detachHardware(t,
+                                       QStringLiteral("invalid input provenance or arrival time"));
+                transport->setReceiveCallback({});
+                transport->closeAll();
+                break;
+            }
+            session.receiveInput(frame.data, receivedAt, &frame);
         }
 
         session.pump(t, writeFn);

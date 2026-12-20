@@ -47,6 +47,10 @@ struct Command8NativeLogEntry
     QString kind; // "input", "output", "note"
     QByteArray bytes;
     QString detail;
+    QString controlId;
+    bool pressed = false;
+    QString endpointId;
+    bool isHardwareOrigin = false;
     std::optional<QString> outcome; // "accepted", "rejected", "notAttempted"
     std::optional<QString> reason;
 };
@@ -155,6 +159,10 @@ private:
                    double nowSec, std::optional<QString> outcome = std::nullopt,
                    std::optional<QString> reason = std::nullopt);
 
+    void appendEntry(Command8NativeLogEntry entry);
+    void receiveInput(const QByteArray& bytes, double receivedAtSec,
+                      const astro::midi::MIDIMessage* origin);
+
     void resetGenerationState();
     QJsonObject buildStatusJson() const;
 
@@ -163,6 +171,7 @@ private:
                                       const QString& message);
 
     Command8NativeSessionConfig config_;
+    std::optional<astro::midi::MIDIEndpointInfo> inputEndpoint_;
     bool connected_ = false;
     bool displayAuthorized_ = false;
     bool online_ = false;

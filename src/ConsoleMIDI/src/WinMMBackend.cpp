@@ -1,9 +1,14 @@
 #include "AstroController/ConsoleMIDI/MIDITransport.h"
 
 #include <QDateTime>
+#include <QRegularExpression>
 
+// clang-format off
+// The Windows multimedia DDK declarations depend on the preceding SDK headers.
 #include <windows.h>
 #include <mmsystem.h>
+#include <mmddk.h>
+// clang-format on
 
 #include <array>
 #include <atomic>
@@ -19,6 +24,40 @@ namespace
 
 constexpr std::size_t kSysExBufferCount = 4;
 constexpr std::size_t kSysExBufferSize = 1024;
+
+QString inputInterface(UINT index)
+{
+    // DRV_QUERYDEVICEINTERFACESIZE / DRV_QUERYDEVICEINTERFACE take the
+    // enumeration index cast as HMIDIIN, not an open MIDI handle.
+    const auto device = reinterpret_cast<HMIDIIN>(static_cast<UINT_PTR>(index));
+    DWORD size = 0;
+    if (midiInMessage(device, DRV_QUERYDEVICEINTERFACESIZE, reinterpret_cast<DWORD_PTR>(&size),
+                      0) != MMSYSERR_NOERROR ||
+        size < sizeof(wchar_t) || size > 65536 || size % sizeof(wchar_t))
+        return {};
+    std::vector<wchar_t> path(size / sizeof(wchar_t) + 1);
+    if (midiInMessage(device, DRV_QUERYDEVICEINTERFACE, reinterpret_cast<DWORD_PTR>(path.data()),
+                      size) != MMSYSERR_NOERROR)
+        return {};
+    return QString::fromWCharArray(path.data()).toLower();
+}
+
+void describeUSB(MIDIEndpointInfo& ep, UINT index)
+{
+    static const QRegularExpression usb(
+        QStringLiteral(R"((?:^|[\\#])usb[\\#]vid_([a-f0-9]{4})&pid_([a-f0-9]{4})(?:&|[\\#]))"));
+    static const QRegularExpression port(QStringLiteral(R"((?:port|midi)\s*([1-9][0-9]*)\b)"),
+                                         QRegularExpression::CaseInsensitiveOption);
+    const QString path = inputInterface(index);
+    const auto ids = usb.match(path);
+    if (!ids.hasMatch())
+        return;
+    ep.physicalDeviceId = path;
+    ep.transportInstance = path;
+    ep.usbVendorId = ids.captured(1).toInt(nullptr, 16);
+    ep.usbProductId = ids.captured(2).toInt(nullptr, 16);
+    ep.portIndex = port.match(ep.name).captured(1).toInt();
+}
 
 class WinMMBackend final : public IMIDITransport
 {
@@ -46,6 +85,7 @@ public:
                 ep.deviceId = ep.name.trimmed().toLower();
                 ep.model = ep.name;
                 ep.direction = MIDIDirection::Input;
+                describeUSB(ep, i);
                 ep.isVirtual = false;
                 ep.isHardware = true;
                 ep.isOffline = false;
@@ -96,12 +136,9 @@ public:
         }
 
         HMIDIIN handle = nullptr;
-        const MMRESULT openRes = midiInOpen(
-            &handle,
-            deviceId,
-            reinterpret_cast<DWORD_PTR>(&WinMMBackend::midiInProc),
-            reinterpret_cast<DWORD_PTR>(this),
-            CALLBACK_FUNCTION);
+        const MMRESULT openRes =
+            midiInOpen(&handle, deviceId, reinterpret_cast<DWORD_PTR>(&WinMMBackend::midiInProc),
+                       reinterpret_cast<DWORD_PTR>(this), CALLBACK_FUNCTION | MIDI_IO_STATUS);
 
         if (openRes != MMSYSERR_NOERROR)
         {
@@ -134,6 +171,10 @@ public:
             }
         }
 
+        inputLost_.store(false);
+        inputIndex_ = deviceId;
+        inputInterface_ = inputInterface(deviceId);
+        inputEpoch_ = std::chrono::steady_clock::now();
         inputActive_.store(true, std::memory_order_release);
 
         if (midiInStart(handle) != MMSYSERR_NOERROR)
@@ -285,7 +326,10 @@ public:
     bool isInputOpen() const override
     {
         std::lock_guard<std::mutex> lock(stateMutex_);
-        return inputHandle_ != nullptr && !openedInputId_.isEmpty();
+        UINT index = 0;
+        return inputHandle_ && !inputLost_.load() &&
+               midiInGetID(inputHandle_, &index) == MMSYSERR_NOERROR && index == inputIndex_ &&
+               inputInterface(index) == inputInterface_;
     }
 
     bool isOutputOpen() const override
@@ -323,22 +367,29 @@ private:
         return true;
     }
 
-    static void CALLBACK midiInProc(
-        HMIDIIN hMidiIn,
-        UINT wMsg,
-        DWORD_PTR dwInstance,
-        DWORD_PTR dwParam1,
-        DWORD_PTR)
+    static void CALLBACK midiInProc(HMIDIIN hMidiIn, UINT wMsg, DWORD_PTR dwInstance,
+                                    DWORD_PTR dwParam1, DWORD_PTR timestampMs)
     {
+        const auto arrival = std::chrono::steady_clock::now();
         auto* self = reinterpret_cast<WinMMBackend*>(dwInstance);
         if (self == nullptr || !self->inputActive_.load(std::memory_order_acquire))
         {
             return;
         }
 
-        QByteArray bytes;
-        if (wMsg == MIM_DATA)
+        if (hMidiIn != self->inputHandle_ || wMsg == MIM_ERROR || wMsg == MIM_LONGERROR ||
+            wMsg == MIM_CLOSE)
         {
+            self->inputLost_.store(true);
+            return;
+        }
+        QByteArray bytes;
+        if (wMsg == MIM_DATA || wMsg == MIM_MOREDATA)
+        {
+            // This short message is valid. Deliver it to ordinary listeners,
+            // but the backlog invalidates time-critical session continuity.
+            if (wMsg == MIM_MOREDATA)
+                self->inputLost_.store(true);
             const auto status = static_cast<uint8_t>(dwParam1 & 0xFFU);
             const auto data1 = static_cast<uint8_t>((dwParam1 >> 8) & 0xFFU);
             const auto data2 = static_cast<uint8_t>((dwParam1 >> 16) & 0xFFU);
@@ -403,6 +454,8 @@ private:
             msg.timestampMs = QDateTime::currentMSecsSinceEpoch();
             msg.endpointId = epId;
             msg.isHardwareOrigin = true;
+            const auto driverStamp = self->inputEpoch_ + std::chrono::milliseconds(timestampMs);
+            msg.receivedAt = driverStamp < arrival ? driverStamp : arrival;
             cbCopy(msg);
         }
     }
@@ -445,6 +498,10 @@ private:
 
     mutable std::mutex stateMutex_;
     std::mutex callbackMutex_;
+    UINT inputIndex_ = 0;
+    QString inputInterface_;
+    std::chrono::steady_clock::time_point inputEpoch_{};
+    std::atomic<bool> inputLost_{false};
     HMIDIIN inputHandle_ = nullptr;
     HMIDIOUT outputHandle_ = nullptr;
     QString openedInputId_;

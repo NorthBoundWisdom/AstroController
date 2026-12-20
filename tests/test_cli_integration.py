@@ -659,6 +659,17 @@ def test_astro_monitor(monitor_bin: Path) -> None:
         act = c8_proc.request({"id": "5", "op": "act", "args": ["button", "transport.play", "down"]})
         if not act.get("ok"):
             raise AssertionError(f"command8 native session act failed: {act}")
+        recorded = c8_proc.request({"id": "5a", "op": "events", "after": 0})["result"]
+        key = recorded["events"][-1]
+        if (
+            key["controlId"] != "transport.play"
+            or key["pressed"] is not True
+            or key["isHardwareOrigin"] is not False
+            or key["endpointId"] != ""
+            or "inputEndpoint" in st["result"]
+            or not 0 <= key["receivedAtSec"] <= recorded["serverTimeSec"]
+        ):
+            raise AssertionError("Command|8 simulated input provenance mismatch")
         conf = c8_proc.request({"id": "6", "op": "confirm-fader-released", "args": ["1"]})
         if not conf.get("ok"):
             raise AssertionError(f"command8 native session confirm-fader-released failed: {conf}")

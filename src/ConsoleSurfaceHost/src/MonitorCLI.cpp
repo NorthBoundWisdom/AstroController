@@ -339,7 +339,20 @@ int MonitorCLI::runProbe(
         QJsonArray arr;
         for (const auto& ep : matched)
         {
-            arr.append(endpointToJson(ep));
+            auto info = endpointToJson(ep);
+            if (ep.direction == astro::midi::MIDIDirection::Input)
+            {
+                if (const auto verified = adapter_->physicalInputVerified(ep))
+                {
+                    if (!ep.physicalDeviceId.isEmpty())
+                        info.insert(QStringLiteral("deviceId"), ep.physicalDeviceId);
+                    info.insert(QStringLiteral("physicalPortVerified"), *verified);
+                    info.insert(QStringLiteral("usbVendorId"), ep.usbVendorId);
+                    info.insert(QStringLiteral("usbProductId"), ep.usbProductId);
+                    info.insert(QStringLiteral("portIndex"), ep.portIndex);
+                }
+            }
+            arr.append(info);
         }
         const QJsonObject root{
             {QStringLiteral("deviceId"), desc.id},

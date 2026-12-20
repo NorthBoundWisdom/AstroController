@@ -38,6 +38,12 @@ public:
     /// Returns static descriptor metadata (ID, display name, MIDI match rule, profiles).
     virtual DeviceDescriptor descriptor() const = 0;
 
+    /// A name match alone must not imply verified physical input.
+    virtual std::optional<bool> physicalInputVerified(const astro::midi::MIDIEndpointInfo&) const
+    {
+        return std::nullopt;
+    }
+
     /// Returns a device-specific state snapshot suitable for diagnostics or UI/CLI inspection.
     virtual QJsonObject stateSnapshot() const = 0;
 

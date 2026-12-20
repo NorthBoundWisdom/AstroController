@@ -77,7 +77,7 @@ astro-monitor <subcommand> [options]
 Common flags:
 
 ```bash
---device <faderport|xtouch-one|xtouch-compact|bcr2000>
+--device <faderport|xtouch-one|xtouch-compact|bcr2000|command8>
 --origin <simulation|hardware>
 --loopback                       # Deterministic in-process LoopbackVirtualTransport
 --output, --out <path.jsonl>     # Destination file for `record`
@@ -87,6 +87,21 @@ Common flags:
 --write                          # Allow set_input during simulation `session`
 --json                           # Machine-readable JSON output
 ```
+
+### Command|8 Native read-only input
+
+```bash
+astro-monitor probe --device command8 --json
+astro-monitor session --device command8 --mode Native --origin hardware --input "<input-id>"
+```
+
+Choose the online Port 1 input returned by `probe`. Preserve its exact string `id` and `deviceId` together. CoreMIDI uses a signed endpoint UID, ALSA uses a client and port separated by a colon, and WinMM uses `winmm-in-N`. This invocation opens only an input. Do not pass output, write or recall options for read-only monitoring.
+
+Send one JSON request per line. First send `{"op":"status"}`. The `inputEndpoint` object describes the opened port. A consumer requiring physical input must see `source=hardware`, `connected=true`, disabled display and recall, and the same IDs it selected. Require `physicalPortVerified=true`, which binds the registered USB vendor (3514), product (32768) and Port 1 to a native attachment. A matching device name alone is insufficient. Device identity comes from the USB device UID on macOS, sound card attachment on Linux, or device interface on Windows. Re-enumerate after reconnecting and explicitly authorize a changed identity.
+
+Use `{"op":"events","after":0}` to establish the cursor. Advance `after` to the previous `lastId`, including non-input records. Check each input's `endpointId`, `isHardwareOrigin`, generation and sequence before consuming it. Button events include `controlId` and boolean `pressed`. The descriptive `detail` remains for human readers. Compare `receivedAtSec` with `serverTimeSec` in the same reply. Both use monotonic seconds since session start. Reject stale input and discard the session if it disconnects, the generation changes, `lostEvents` is true, or there is an ID gap. The first observation of an unpressed key may be ambiguous. Wait for a release edge before acting on a subsequent press. Use `{"op":"quit"}` to exit.
+
+Simulation uses the same structured button fields with `isHardwareOrigin=false` and no physical input identity. The `act` request is accepted only in simulation.
 
 ---
 

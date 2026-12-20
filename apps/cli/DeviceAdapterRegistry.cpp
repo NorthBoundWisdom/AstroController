@@ -1136,6 +1136,12 @@ public:
         return desc;
     }
 
+    std::optional<bool>
+    physicalInputVerified(const astro::midi::MIDIEndpointInfo& ep) const override
+    {
+        return astro::devices::command8::physicalControlPort(ep);
+    }
+
     QJsonObject stateSnapshot() const override
     {
         using namespace astro::devices::command8;

@@ -15,6 +15,7 @@
 
 #include <QByteArray>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QObject>
 #include <QTest>
@@ -80,6 +81,7 @@ private slots:
     void testCommand8MotorGateSafetyAndRemoteRefusal();
     void testCommand8ProfilesValid();
     void testCommand8NativeSession();
+    void testCommand8InputIdentity();
 };
 
 void TestDevices::testFaderPortProtocolDecodeEncode()
@@ -1675,6 +1677,139 @@ void TestDevices::testCommand8NativeSession()
     QCOMPARE(
         hwAct.value(QStringLiteral("error")).toObject().value(QStringLiteral("code")).toString(),
         QStringLiteral("simulation_only"));
+}
+
+void TestDevices::testCommand8InputIdentity()
+{
+    using namespace astro::devices::command8;
+    using namespace astro::midi;
+    class Receiver final : public IMIDITransport
+    {
+    public:
+        MIDIEndpointInfo ep;
+        MIDIMessage frame;
+        ReceiveCallback callback;
+        bool attached = false;
+        bool outputAttempted = false;
+        bool overflow = false;
+        bool swap = false;
+        mutable int lists = 0;
+        std::vector<MIDIEndpointInfo> listEndpoints() const override
+        {
+            auto current = ep;
+            if (++lists > 2 && swap)
+                current.transportInstance = QStringLiteral("replacement");
+            return {current};
+        }
+        bool openInput(const QString& id, QString*) override
+        {
+            attached = id == ep.id;
+            frame.receivedAt = std::chrono::steady_clock::now();
+            for (int i = 0; i < (overflow ? 1025 : 1); ++i)
+                callback(frame);
+            return attached;
+        }
+        bool openOutput(const QString&, QString*) override
+        {
+            outputAttempted = true;
+            return false;
+        }
+        bool send(const QByteArray&, QString*) override
+        {
+            outputAttempted = true;
+            return false;
+        }
+        void closeAll() override
+        {
+            attached = false;
+        }
+        void setReceiveCallback(ReceiveCallback cb) override
+        {
+            callback = std::move(cb);
+        }
+        bool isInputOpen() const override
+        {
+            return attached;
+        }
+        bool isOutputOpen() const override
+        {
+            return false;
+        }
+        QString openedInputId() const override
+        {
+            return attached ? ep.id : QString{};
+        }
+        QString openedOutputId() const override
+        {
+            return {};
+        }
+    };
+
+    for (int test = 0; test < 6; ++test)
+    {
+        Receiver receiver;
+        auto& ep = receiver.ep;
+        ep.id = QStringLiteral("port-1");
+        ep.deviceId = QStringLiteral("reusable-display-id");
+        ep.physicalDeviceId = QStringLiteral("usb-identity");
+        ep.transportInstance = QStringLiteral("attachment");
+        ep.name = QStringLiteral("Command8 Port 1");
+        ep.isHardware = true;
+        ep.usbVendorId = 0x0dba;
+        ep.usbProductId = 0x8000;
+        ep.portIndex = test == 1 ? 2 : 1;
+        receiver.frame.data = encodeButtonInput(QStringLiteral("transport.stop"), true);
+        receiver.frame.endpointId = test == 2 ? QStringLiteral("foreign") : ep.id;
+        receiver.frame.isHardwareOrigin = test != 3;
+        receiver.overflow = test == 4;
+        receiver.swap = test == 5;
+        Command8NativeSessionConfig cfg;
+        cfg.isHardware = true;
+        cfg.inputEndpointId = ep.id;
+        auto file = []()
+        {
+            std::FILE* stream = nullptr;
+#ifdef _MSC_VER
+            if (tmpfile_s(&stream))
+                return static_cast<std::FILE*>(nullptr);
+#else
+            stream = std::tmpfile();
+#endif
+            return stream;
+        };
+        const auto input = std::unique_ptr<std::FILE, decltype(&std::fclose)>(file(), &std::fclose);
+        const auto output =
+            std::unique_ptr<std::FILE, decltype(&std::fclose)>(file(), &std::fclose);
+        QVERIFY(input && output);
+        std::fputs("{\"op\":\"status\"}\n{\"op\":\"events\"}\n", input.get());
+        std::rewind(input.get());
+        QCOMPARE(Command8NativeSession::runInteractive(cfg, &receiver, input.get(), output.get()),
+                 0);
+        QVERIFY(!receiver.outputAttempted);
+        QVERIFY(!receiver.attached);
+        std::rewind(output.get());
+        char line[8192];
+        QVERIFY(std::fgets(line, sizeof line, output.get()));
+        const auto status = QJsonDocument::fromJson(line).object().value("result").toObject();
+        QVERIFY(std::fgets(line, sizeof line, output.get()));
+        const auto events = QJsonDocument::fromJson(line).object().value("result").toObject();
+        if (test >= 2)
+        {
+            QVERIFY(!status["connected"].toBool());
+            QVERIFY(!status.contains("inputEndpoint"));
+            QVERIFY(status["generation"].toInt() > 1);
+            continue;
+        }
+        const auto identity = status["inputEndpoint"].toObject();
+        QCOMPARE(identity["physicalPortVerified"].toBool(), test == 0);
+        QCOMPARE(identity["deviceId"].toString(), ep.physicalDeviceId);
+        const auto key = events["events"].toArray().last().toObject();
+        QCOMPARE(key["endpointId"].toString(), ep.id);
+        QVERIFY(key["isHardwareOrigin"].toBool());
+        QCOMPARE(key["controlId"].toString(), QStringLiteral("transport.stop"));
+        QVERIFY(key["pressed"].toBool());
+        QVERIFY(key["receivedAtSec"].toDouble() <= events["serverTimeSec"].toDouble());
+    }
 }
 
 QTEST_MAIN(TestDevices)

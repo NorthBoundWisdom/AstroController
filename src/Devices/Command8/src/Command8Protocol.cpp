@@ -765,6 +765,13 @@ bool isSafeDisplayMessage(const QByteArray& bytes) noexcept
     return false;
 }
 
+bool physicalControlPort(const astro::midi::MIDIEndpointInfo& ep)
+{
+    return ep.direction == astro::midi::MIDIDirection::Input && ep.isHardware && !ep.isVirtual &&
+           !ep.isOffline && !ep.physicalDeviceId.isEmpty() && !ep.transportInstance.isEmpty() &&
+           ep.usbVendorId == 0x0dba && ep.usbProductId == 0x8000 && ep.portIndex == 1;
+}
+
 astro::midi::DeviceMatchRule matchRule()
 {
     astro::midi::DeviceMatchRule rule;

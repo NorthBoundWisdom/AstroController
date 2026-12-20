@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QString>
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -30,6 +31,13 @@ struct MIDIEndpointInfo
     bool isHardware = false;
     bool isOffline = false;
 
+    // Nonzero only when the native backend can bind this endpoint to USB.
+    int usbVendorId = 0;
+    int usbProductId = 0;
+    int portIndex = 0;           // one-based
+    QString physicalDeviceId{};  // USB identity for opt-in physical input consumers
+    QString transportInstance{}; // OS-local attachment identity, never a display name
+
     bool operator==(const MIDIEndpointInfo& other) const = default;
 };
 
@@ -39,6 +47,8 @@ struct MIDIMessage
     qint64 timestampMs = 0;
     QString endpointId;
     bool isHardwareOrigin = false;
+    // Set at the platform receive boundary, before any application queue.
+    std::chrono::steady_clock::time_point receivedAt{};
 
     bool operator==(const MIDIMessage& other) const = default;
 };

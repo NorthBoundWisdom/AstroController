@@ -3,6 +3,9 @@
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreMIDI/CoreMIDI.h>
+#include <mach/mach_time.h>
+
+#include <QRegularExpression>
 
 #include <QDateTime>
 
@@ -101,6 +104,22 @@ std::optional<MIDIEndpointInfo> describeEndpoint(MIDIEndpointRef endpoint, MIDID
             && MIDIObjectGetIntegerProperty(device, kMIDIPropertyUniqueID, &deviceUniqueId) == noErr)
         {
             info.deviceId = QString::number(deviceUniqueId);
+            SInt32 usb = 0;
+            if (direction == MIDIDirection::Input &&
+                getStringProperty(device, kMIDIPropertyDriverOwner) ==
+                    QStringLiteral("com.apple.AppleMIDIUSBDriver") &&
+                MIDIObjectGetIntegerProperty(device, CFSTR("USBVendorProduct"), &usb) == noErr)
+            {
+                static const QRegularExpression port(QStringLiteral("^Port ([1-9][0-9]*)$"));
+                info.usbVendorId = static_cast<quint32>(usb) >> 16;
+                info.usbProductId = usb & 0xffff;
+                info.portIndex =
+                    port.match(getStringProperty(endpoint, kMIDIPropertyName)).captured(1).toInt();
+                if (deviceUniqueId != 0)
+                    info.physicalDeviceId = info.deviceId;
+                info.transportInstance =
+                    QStringLiteral("%1/%2/%3").arg(device).arg(entity).arg(endpoint);
+            }
         }
         else if (MIDIObjectGetIntegerProperty(entity, kMIDIPropertyUniqueID, &deviceUniqueId) == noErr)
         {
@@ -274,6 +293,14 @@ public:
                     return;
                 }
 
+                const auto arrival = std::chrono::steady_clock::now();
+                const auto ticks = mach_absolute_time();
+                static const auto timebase = []
+                {
+                    mach_timebase_info_data_t tb{};
+                    mach_timebase_info(&tb);
+                    return tb;
+                }();
                 std::shared_ptr<const ReceiveCallback> cb;
                 {
                     std::lock_guard<std::mutex> cbLock(ctx->callbackMutex);
@@ -294,6 +321,15 @@ public:
                             MIDIMessage msg;
                             msg.data = bytes;
                             msg.timestampMs = nowMs;
+                            msg.receivedAt = arrival;
+                            if (packet->timeStamp > 0 && packet->timeStamp < ticks &&
+                                timebase.denom)
+                            {
+                                const auto delay = static_cast<double>(ticks - packet->timeStamp) *
+                                                   timebase.numer / timebase.denom;
+                                msg.receivedAt -=
+                                    std::chrono::nanoseconds(static_cast<qint64>(delay));
+                            }
                             msg.endpointId = ctx->endpointId;
                             msg.isHardwareOrigin = ctx->isHardware;
                             (*cb)(msg);
@@ -474,7 +510,8 @@ public:
     bool isInputOpen() const override
     {
         std::lock_guard<std::mutex> lock(stateMutex_);
-        return inputPort_ != 0 && !openedInputId_.isEmpty();
+        return inputPort_ != 0 && inputEndpoint_ != 0 &&
+               findOnlineEndpoint(openedInputId_, MIDIDirection::Input, nullptr) == inputEndpoint_;
     }
 
     bool isOutputOpen() const override

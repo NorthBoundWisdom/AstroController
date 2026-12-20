@@ -1,8 +1,13 @@
 #include "AstroController/ConsoleMIDI/MIDITransport.h"
 
 #include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 
+#include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -10,6 +15,7 @@
 #if defined(ASTRO_HAVE_ALSA) && ASTRO_HAVE_ALSA
 #include <alsa/asoundlib.h>
 #include <poll.h>
+#include <sys/stat.h>
 #endif
 
 namespace astro::midi
@@ -38,6 +44,36 @@ bool parseAlsaPortId(const QString& id, int* clientOut, int* portOut)
     *clientOut = client;
     *portOut = port;
     return true;
+}
+
+// A sequencer client name is not evidence of a physical USB input. Walk
+// from the kernel client's sound card to the actual USB device in sysfs.
+void describeUSB(MIDIEndpointInfo& endpoint, int card, int port)
+{
+    if (card < 0)
+        return;
+    const QString node =
+        QFileInfo(QStringLiteral("/sys/class/sound/card%1/device").arg(card)).canonicalFilePath();
+    if (!node.startsWith(QStringLiteral("/sys/")))
+        return;
+    struct stat attachment{};
+    if (::stat(QFile::encodeName(node).constData(), &attachment) != 0)
+        return;
+    QDir dir(node);
+    do
+    {
+        QFile vendor(dir.filePath(QStringLiteral("idVendor")));
+        QFile product(dir.filePath(QStringLiteral("idProduct")));
+        if (!vendor.open(QIODevice::ReadOnly) || !product.open(QIODevice::ReadOnly))
+            continue;
+        endpoint.usbVendorId = vendor.readLine().trimmed().toInt(nullptr, 16);
+        endpoint.usbProductId = product.readLine().trimmed().toInt(nullptr, 16);
+        endpoint.portIndex = port + 1;
+        endpoint.transportInstance =
+            node + QLatin1Char(':') + QString::number(static_cast<qulonglong>(attachment.st_ino));
+        endpoint.physicalDeviceId = endpoint.transportInstance;
+        return;
+    } while (dir.cdUp() && dir.path() != QStringLiteral("/sys"));
 }
 
 class AlsaMIDIBackend final : public IMIDITransport
@@ -116,6 +152,8 @@ public:
                     ep.manufacturer = clientName;
                     ep.model = portName;
                     ep.direction = MIDIDirection::Input;
+                    if (isKernel)
+                        describeUSB(ep, snd_seq_client_info_get_card(cinfo), portId);
                     ep.isVirtual = !isKernel;
                     ep.isHardware = isKernel;
                     ep.isOffline = false;
@@ -199,6 +237,11 @@ public:
         remoteInputPort_ = remotePort;
         openedInputId_ = endpointId;
 
+        snd_seq_client_info_t* source = nullptr;
+        snd_seq_client_info_alloca(&source);
+        hardwareSource_ = snd_seq_get_any_client_info(seq_, remoteClient, source) >= 0 &&
+                          snd_seq_client_info_get_type(source) == SND_SEQ_KERNEL_CLIENT;
+        inputLost_.store(false);
         pollRunning_.store(true, std::memory_order_release);
         pollThread_ = std::thread([this, endpointId]() { pollLoop(endpointId); });
         return true;
@@ -342,7 +385,7 @@ public:
     bool isInputOpen() const override
     {
         std::lock_guard<std::mutex> lock(stateMutex_);
-        return localInputPort_ >= 0 && !openedInputId_.isEmpty();
+        return localInputPort_ >= 0 && !openedInputId_.isEmpty() && !inputLost_.load();
     }
 
     bool isOutputOpen() const override
@@ -404,6 +447,7 @@ private:
         snd_midi_event_t* decoder = nullptr;
         if (snd_midi_event_new(512, &decoder) < 0)
         {
+            inputLost_.store(true);
             return;
         }
         snd_midi_event_no_status(decoder, 1);
@@ -423,15 +467,41 @@ private:
                 break;
             }
             const int ready = ::poll(pfds.data(), pfds.size(), 50);
-            if (ready <= 0)
-            {
+            if (ready == 0 || (ready < 0 && errno == EINTR))
                 continue;
+            if (ready < 0 || std::any_of(
+                                 pfds.begin(), pfds.end(), [](const pollfd& fd)
+                                 { return (fd.revents & (POLLERR | POLLHUP | POLLNVAL)) != 0; }))
+            {
+                inputLost_.store(true);
+                break;
             }
 
             snd_seq_event_t* ev = nullptr;
-            while (pollRunning_.load(std::memory_order_acquire)
-                   && snd_seq_event_input(seq_, &ev) >= 0 && ev != nullptr)
+            while (pollRunning_.load(std::memory_order_acquire))
             {
+                const int rc = snd_seq_event_input(seq_, &ev);
+                const auto arrival = std::chrono::steady_clock::now();
+                if (rc == -EAGAIN || rc == -EINTR)
+                    break;
+                if (rc < 0 || !ev)
+                {
+                    inputLost_.store(true);
+                    break;
+                }
+                if (ev->type == SND_SEQ_EVENT_PORT_SUBSCRIBED)
+                {
+                    snd_seq_free_event(ev);
+                    continue;
+                }
+                if (ev->source.client != remoteInputClient_ ||
+                    ev->source.port != remoteInputPort_ || ev->dest.port != localInputPort_ ||
+                    ev->type == SND_SEQ_EVENT_PORT_UNSUBSCRIBED)
+                {
+                    snd_seq_free_event(ev);
+                    inputLost_.store(true);
+                    break;
+                }
                 const long len = snd_midi_event_decode(decoder, buffer, sizeof(buffer), ev);
                 snd_seq_free_event(ev);
                 if (len <= 0)
@@ -450,18 +520,23 @@ private:
                     msg.data = QByteArray(reinterpret_cast<const char*>(buffer), static_cast<qsizetype>(len));
                     msg.timestampMs = QDateTime::currentMSecsSinceEpoch();
                     msg.endpointId = endpointId;
-                    msg.isHardwareOrigin = true;
+                    msg.isHardwareOrigin = hardwareSource_;
+                    msg.receivedAt = arrival;
                     cbCopy(msg);
                 }
             }
+            if (inputLost_.load())
+                break;
         }
-
+        inputLost_.store(true);
         snd_midi_event_free(decoder);
     }
 
     mutable std::mutex stateMutex_;
     std::mutex callbackMutex_;
     snd_seq_t* seq_ = nullptr;
+    bool hardwareSource_ = false;
+    std::atomic<bool> inputLost_{false};
     int selfClientId_ = -1;
     int localInputPort_ = -1;
     int localOutputPort_ = -1;

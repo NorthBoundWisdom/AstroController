@@ -217,4 +217,7 @@ bool isSafeDisplayMessage(const QByteArray& bytes) noexcept;
 /// 2/3).
 astro::midi::DeviceMatchRule matchRule();
 
+/// Verify USB identity independently of the name-based discovery rule.
+bool physicalControlPort(const astro::midi::MIDIEndpointInfo& endpoint);
+
 } // namespace astro::devices::command8
