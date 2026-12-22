@@ -42,7 +42,7 @@
 
 ## 现行规则
 
-- 单仓直接通过 `packages/` 共享合同与基础设施；设备适配不复制绕过公共层，也不跨越边界互依。每任务 Conventional Commit。
+- 单仓直接通过 `packages/` 共享合同与基础设施；设备适配不复制绕过公共层，也不跨越边界互依。
 - 开工/提交前 `git status` + `git fetch`；不覆盖/stash/reset 他人改动；落后仅 `ff-only`，分叉仅 rebase 自己未推提交，不 merge/改写已推历史/force。
 - 推送后用 `gh` 核对精确 SHA 的 `Build`（`Full Monorepo Build`）结果，不刷绿、不删放宽断言、不虚报实体资格。
 - 不改设备预设/学习映射、硬件路径、host TODO/TODO_HISTORY/硬件验收文档；不改BCR Provider1.0工具名/错误语义与设计基线C03/C05状态。默认可选模拟器不启用，不自动召回电机。

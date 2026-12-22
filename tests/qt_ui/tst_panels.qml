@@ -11,6 +11,8 @@ Item {
     QtObject {
         id: mockController
 
+        property string mode: "hardware"
+        property string activeDeviceId: "test"
         property bool listenOnly: false
         property string selectedControlId: ""
 
@@ -187,6 +189,10 @@ Item {
             calls.push({ fn: "pressButton", buttonId: String(buttonId), pressed: Boolean(pressed) })
         }
 
+        function recallMotor(index, value01) {
+            calls.push({ fn: "recallMotor", index: index, value01: value01 })
+        }
+
         function setFader(index, value01) {
             calls.push({ fn: "setFader", index: index, value01: value01 })
         }
@@ -223,9 +229,15 @@ Item {
         }
     }
 
+    FaderDraft {
+        id: draftState
+        controller: mockController
+    }
+
     // Active panel host container (switches visibility so each panel is crisp & top-most during interaction tests)
     FaderPortPanel {
         id: faderPortPanel
+        draft: draftState
         anchors.fill: parent
         visible: true
         controller: mockController
@@ -233,6 +245,7 @@ Item {
 
     XTouchOnePanel {
         id: xTouchOnePanel
+        draft: draftState
         anchors.fill: parent
         visible: false
         controller: mockController
@@ -240,6 +253,7 @@ Item {
 
     XTouchCompactPanel {
         id: xTouchCompactPanel
+        draft: draftState
         anchors.fill: parent
         visible: false
         controller: mockController
@@ -254,6 +268,7 @@ Item {
 
     Command8Panel {
         id: command8Panel
+        draft: draftState
         anchors.fill: parent
         visible: false
         controller: mockController
@@ -297,6 +312,50 @@ Item {
             return false
         }
 
+        function verifyDraft(fader, index) {
+            verify(hasCall("selectControl", function(c) { return c.controlId === "fader." + index }))
+            verify(!hasCall("setFaderTouch"))
+            verify(!hasCall("setFader"))
+            verify(!hasCall("recallMotor"))
+            verify(draftState.pending > 0 && draftState.pending < 1)
+            var cap = findChild(fader, "faderDraftCap")
+            verify(cap.visible && cap.opacity > 0 && cap.opacity < 1)
+            var y = cap.y
+            draftState.edit(index, 1)
+            verify(cap.y < y)
+            draftState.edit(index, 0)
+            verify(cap.y > y)
+            compare(findChild(fader, "faderTouchBadge").visible, false)
+
+            mockController.listenOnly = true
+            mockController.resetCalls()
+            compare(draftState.canEdit, false)
+            compare(draftState.pending, -1)
+            mouseDrag(fader, fader.width / 2, fader.height * 0.7, 0, -50)
+            draftState.edit(index, 1)
+            compare(draftState.pending, -1)
+            verify(!cap.visible)
+            verify(!hasCall("setFaderTouch") && !hasCall("setFader") && !hasCall("recallMotor"))
+            verify(hasCall("selectControl"))
+
+            mockController.mode = "mock"
+            mockController.resetCalls()
+            compare(draftState.canEdit, true)
+            mouseDrag(fader, fader.width / 2, fader.height * 0.7, 0, -50)
+            verify(hasCall("setFaderTouch", c => c.index === index && c.touched))
+            verify(hasCall("setFader", c => c.index === index && c.value01 > 0 && c.value01 < 1))
+            verify(hasCall("setFaderTouch", c => c.index === index && !c.touched))
+            draftState.edit(index, 1)
+            verify(hasCall("setFader", c => c.index === index && c.value01 === 1))
+            verify(!hasCall("recallMotor"))
+            compare(draftState.pending, -1)
+            verify(!cap.visible)
+            mockController.mode = "hardware"
+            mockController.listenOnly = false
+            draftState.edit(index, 0)
+            verify(cap.visible)
+        }
+
         function test_01_all_panels_load_with_valid_geometry_and_null_safety() {
             verify(faderPortPanel.width > 0 && faderPortPanel.height > 0)
             verify(xTouchOnePanel.width > 0 && xTouchOnePanel.height > 0)
@@ -323,14 +382,12 @@ Item {
             verify(hasCall("pressButton", function(c) { return c.buttonId === "button.94" && c.pressed === true }))
             verify(hasCall("pressButton", function(c) { return c.buttonId === "button.94" && c.pressed === false }))
 
-            // Drag motorized fader -> setFaderTouch + setFader
+            // Drag motorized fader -> preview only
             mockController.resetCalls()
             var fader = findChild(faderPortPanel, "faderPortFader")
             verify(fader !== null)
             mouseDrag(fader, fader.width / 2, fader.height * 0.7, 0, -80)
-            verify(hasCall("setFaderTouch", function(c) { return c.index === 0 && c.touched === true }))
-            verify(hasCall("setFader", function(c) { return c.index === 0 && c.value01 >= 0.0 && c.value01 <= 1.0 }))
-            verify(hasCall("setFaderTouch", function(c) { return c.index === 0 && c.touched === false }))
+            verifyDraft(fader, 0)
 
             // Drag rotary encoder -> nudgeEncoder
             mockController.resetCalls()
@@ -391,6 +448,10 @@ Item {
             mockController.xTouchOneState = Object.assign({}, mockController.xTouchOneState, { faderTouched: false })
             compare(touchBadge.visible, false)
 
+            mockController.resetCalls()
+            mouseDrag(fader, fader.width / 2, fader.height * 0.7, 0, -60)
+            verifyDraft(fader, 0)
+
             // Verify 12-digit 7-segment display text
             var seg = findChild(xTouchOnePanel, "xTouchOneSevenSeg")
             verify(seg !== null)
@@ -425,8 +486,12 @@ Item {
             var fader0 = findChild(xTouchCompactPanel, "xtCompactFader_0")
             verify(fader0 !== null)
             mouseDrag(fader0, fader0.width / 2, fader0.height * 0.7, 0, -60)
-            verify(hasCall("setFaderTouch", function(c) { return c.index === 0 && c.touched === true }))
-            verify(hasCall("setFader", function(c) { return c.index === 0 }))
+            verifyDraft(fader0, 0)
+
+            mockController.resetCalls()
+            var mainFader = findChild(xTouchCompactPanel, "xtCompactMainFader")
+            mouseDrag(mainFader, mainFader.width / 2, mainFader.height * 0.7, 0, -60)
+            verifyDraft(mainFader, 8)
 
             mockController.resetCalls()
             var enc0 = findChild(xTouchCompactPanel, "xtCompactEncoder_0")
@@ -494,13 +559,20 @@ Item {
             mouseClick(onlineBadge)
             verify(hasCall("sendCommand8Heartbeat"))
 
-            // Drag strip 0 fader -> setFaderTouch + setFader
+            // Drag strip 0 fader -> preview only
             mockController.resetCalls()
             var fader0 = findChild(command8Panel, "command8Fader_0")
             verify(fader0 !== null)
             mouseDrag(fader0, fader0.width / 2, fader0.height * 0.7, 0, -50)
-            verify(hasCall("setFaderTouch", function(c) { return c.index === 0 && c.touched === true }))
-            verify(hasCall("setFader", function(c) { return c.index === 0 }))
+            verifyDraft(fader0, 0)
+
+            mockController.resetCalls()
+            var seventh = findChild(command8Panel, "command8Fader_6")
+            mouseDrag(seventh, seventh.width / 2, seventh.height * 0.7, 0, -50)
+            verifyDraft(seventh, 6)
+            compare(findChild(fader0, "faderDraftCap").visible, false)
+            mockController.activeDeviceId = "new device"
+            compare(draftState.pending, -1)
 
             // Drag strip 0 encoder -> nudgeEncoder
             mockController.resetCalls()

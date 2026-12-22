@@ -1,4 +1,5 @@
 import QtQuick
+import "panels"
 import QtQuick.Controls as QQC
 import QtQuick.Layouts
 import GeoControls 1.0
@@ -38,10 +39,16 @@ ApplicationShell {
         return 640
     }
 
+    FaderDraft {
+        id: faderDraft
+        controller: appController
+    }
+
     function loadActivePanel() {
-        panelLoader.setSource(panelUrlForDevice(appController.activeDeviceId), {
-            "controller": appController
-        })
+        const properties = { controller: appController }
+        if (appController.activeDeviceId !== "bcr2000")
+            properties.draft = faderDraft
+        panelLoader.setSource(panelUrlForDevice(appController.activeDeviceId), properties)
     }
 
     Component.onCompleted: loadActivePanel()
@@ -141,6 +148,7 @@ ApplicationShell {
 
                 InspectorPane {
                     id: inspectorPane
+                    draft: faderDraft
                     QQC.SplitView.preferredWidth: workspaceArea.stacked ? 440 : -1
                     QQC.SplitView.minimumWidth: workspaceArea.stacked ? 360 : 200
                     QQC.SplitView.preferredHeight: workspaceArea.stacked

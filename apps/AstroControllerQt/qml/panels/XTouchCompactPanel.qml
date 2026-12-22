@@ -4,6 +4,7 @@ Item {
     id: root
 
     property var controller: null
+    property var draft: null
 
     // Authentic Behringer X-Touch Compact proportions (real hardware: 391 x 301 mm)
     readonly property real naturalWidth: 820
@@ -545,17 +546,15 @@ Item {
         property real targetPosition: 0.5
         property bool touched: false
         property bool selected: false
+        required property int channelIndex
         property string stripNumber: "1"
         property string label: ""
         property bool isMain: false
         property color bayColor: root.faderBayColor
 
-        signal touchStateChanged(bool isTouched)
-        signal valueDragged(real value01)
         signal interacted()
 
-        property bool _dragging: false
-        readonly property bool isTouched: touched || _dragging
+        readonly property bool isTouched: touched
         readonly property real clampedPos: Math.max(0.0, Math.min(1.0, isFinite(position) ? position : 0.0))
         readonly property real clampedTarget: Math.max(0.0, Math.min(1.0, isFinite(targetPosition) ? targetPosition : clampedPos))
         readonly property bool targetDiffers: Math.abs(clampedTarget - clampedPos) > 0.015
@@ -638,14 +637,6 @@ Item {
             function yForNormalized(norm) {
                 var c = Math.max(0.0, Math.min(1.0, norm))
                 return topMargin + travel * (1.0 - c)
-            }
-
-            function normalizedForY(mouseY) {
-                if (travel <= 0) {
-                    return 0.0
-                }
-                var frac = 1.0 - ((mouseY - topMargin) / travel)
-                return Math.max(0.0, Math.min(1.0, frac))
             }
 
             // Iconic Behringer Unity 0 dB printed white frame outlines flanking the slot
@@ -756,7 +747,7 @@ Item {
             Item {
                 id: targetMarker
                 objectName: "faderTargetMarker"
-                visible: fader.targetDiffers
+                visible: fader.targetDiffers && !draftArea.mock && !draftArea.editing
                 x: trackZone.slotCenterX - width / 2
                 y: trackZone.yForNormalized(fader.clampedTarget) - height / 2
                 width: trackZone.capWidth + 6
@@ -838,40 +829,17 @@ Item {
                 }
             }
 
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.SizeVerCursor
-
-                onPressed: function(mouse) {
-                    mouse.accepted = true
-                    fader._dragging = true
-                    fader.interacted()
-                    fader.touchStateChanged(true)
-                    fader.valueDragged(trackZone.normalizedForY(mouse.y))
-                }
-                onPositionChanged: function(mouse) {
-                    if (pressed) {
-                        fader.valueDragged(trackZone.normalizedForY(mouse.y))
-                    }
-                }
-                onReleased: {
-                    if (fader._dragging) {
-                        fader._dragging = false
-                        fader.touchStateChanged(false)
-                    }
-                }
-                onCanceled: {
-                    if (fader._dragging) {
-                        fader._dragging = false
-                        fader.touchStateChanged(false)
-                    }
-                }
-                onWheel: function(wheel) {
-                    wheel.accepted = true
-                    fader.interacted()
-                    var step = wheel.angleDelta.y > 0 ? 0.03 : -0.03
-                    fader.valueDragged(Math.max(0.0, Math.min(1.0, fader.clampedPos + step)))
-                }
+            FaderDraftArea {
+                id: draftArea
+                draft: root.draft
+                index: fader.channelIndex
+                observed: fader.clampedPos
+                slotX: trackZone.slotCenterX
+                topY: trackZone.topMargin
+                travel: trackZone.travel
+                capWidth: trackZone.capWidth
+                capHeight: trackZone.capHeight
+                onSelectFader: fader.interacted()
             }
         }
 
@@ -1241,6 +1209,7 @@ Item {
                         objectName: "xtCompactFader_" + index
                         width: 66
                         height: 282
+                        channelIndex: faderItem.index
                         stripNumber: String(index + 1)
                         bayColor: (index % 2 === 0) ? "#222427" : "#2B2D30"
                         label: faderItem.label ? String(faderItem.label) : ("CH " + (index + 1))
@@ -1249,16 +1218,6 @@ Item {
                         touched: Boolean(faderItem.touched)
                         selected: root.selectedControlId === ("fader." + faderItem.index)
                         onInteracted: root.emitSelect("fader." + faderItem.index, label, position, "Motorized Fader")
-                        onTouchStateChanged: function(isTouched) {
-                            if (root.controller && typeof root.controller.setFaderTouch === "function") {
-                                root.controller.setFaderTouch(faderItem.index, isTouched)
-                            }
-                        }
-                        onValueDragged: function(value01) {
-                            if (root.controller && typeof root.controller.setFader === "function") {
-                                root.controller.setFader(faderItem.index, value01)
-                            }
-                        }
                     }
                 }
             }
@@ -1596,6 +1555,7 @@ Item {
                     y: 226
                     width: parent.width
                     height: 282
+                    channelIndex: mainColumn.mainFaderItem.index
                     stripNumber: "MAIN"
                     isMain: true
                     label: mainColumn.mainFaderItem.label ? String(mainColumn.mainFaderItem.label) : "MAIN"
@@ -1604,16 +1564,6 @@ Item {
                     touched: Boolean(mainColumn.mainFaderItem.touched)
                     selected: root.selectedControlId === ("fader." + mainColumn.mainFaderItem.index)
                     onInteracted: root.emitSelect("fader." + mainColumn.mainFaderItem.index, label, position, "Main Motorized Fader")
-                    onTouchStateChanged: function(isTouched) {
-                        if (root.controller && typeof root.controller.setFaderTouch === "function") {
-                            root.controller.setFaderTouch(mainColumn.mainFaderItem.index, isTouched)
-                        }
-                    }
-                    onValueDragged: function(value01) {
-                        if (root.controller && typeof root.controller.setFader === "function") {
-                            root.controller.setFader(mainColumn.mainFaderItem.index, value01)
-                        }
-                    }
                 }
 
                 // MAIN Bottom Silicone Pad (aligned pixel-for-pixel with Row 4 at y: 516 -> global y: 550)

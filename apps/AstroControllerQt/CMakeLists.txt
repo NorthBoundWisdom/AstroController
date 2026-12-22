@@ -19,10 +19,13 @@ qt_add_qml_module(AstroControllerQt
         qml/HeaderBar.qml
         qml/WorkspaceTabs.qml
         qml/InspectorPane.qml
+        qml/ConsoleSlider.qml
         qml/ConnectionDialog.qml
         qml/panels/LedButtonControl.qml
         qml/panels/RotaryEncoderKnob.qml
         qml/panels/MotorFaderControl.qml
+        qml/panels/FaderDraft.qml
+        qml/panels/FaderDraftArea.qml
         qml/panels/SevenSegmentDisplay.qml
         qml/panels/FaderPortPanel.qml
         qml/panels/XTouchOnePanel.qml

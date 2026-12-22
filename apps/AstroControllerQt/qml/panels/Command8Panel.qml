@@ -4,6 +4,7 @@ Item {
     id: root
 
     property var controller: null
+    property var draft: null
 
     // Authentic Digidesign / Avid Command|8 faceplate proportions (real unit ~1.25:1)
     readonly property real naturalWidth: 880
@@ -384,9 +385,7 @@ Item {
         property string caption: ""
         property string glyph: ""
         property bool pressed: false
-        property bool ledOn: false
         property color glyphColor: "#E5EAF0"
-        property color ledColor: "#5CFF6B"
         property bool selected: false
         property bool isPlayDot: false
         property bool isRecDot: false
@@ -437,19 +436,10 @@ Item {
             }
 
             Rectangle {
-                visible: tbtn.ledOn
-                anchors.fill: parent
-                anchors.margins: -2.6
-                radius: height / 2 + 2
-                color: tbtn.ledColor
-                opacity: 0.40
-            }
-
-            Rectangle {
                 anchors.fill: parent
                 radius: height / 2
                 border.width: tbtn.isDown ? 1.6 : 0.9
-                border.color: tbtn.isDown ? "#BAE6FD" : (tbtn.ledOn ? tbtn.ledColor : "#6B7685")
+                border.color: tbtn.isDown ? "#BAE6FD" : "#6B7685"
 
                 gradient: Gradient {
                     GradientStop { position: 0.0; color: tbtn.isDown ? "#38BDF8" : "#687382" }
@@ -464,9 +454,7 @@ Item {
                     width: 10
                     height: 10
                     radius: 5
-                    color: tbtn.isRecDot
-                        ? (tbtn.ledOn ? "#FF4444" : "#C93232")
-                        : (tbtn.ledOn ? "#4CFF78" : "#2AA34A")
+                    color: tbtn.isRecDot ? "#C93232" : "#2AA34A"
                     border.width: 0.6
                     border.color: "#1F252D"
                 }
@@ -475,7 +463,7 @@ Item {
                     visible: !tbtn.isPlayDot && !tbtn.isRecDot
                     anchors.centerIn: parent
                     text: tbtn.glyph
-                    color: tbtn.ledOn ? "#FFFFFF" : tbtn.glyphColor
+                    color: tbtn.glyphColor
                     font.pixelSize: 9
                     font.bold: true
                 }
@@ -641,8 +629,7 @@ Item {
         property bool touched: false
         property bool selected: false
 
-        property bool _dragging: false
-        readonly property bool isTouched: touched || _dragging
+        readonly property bool isTouched: touched
         readonly property real clampedPos: Math.max(0.0, Math.min(1.0, isFinite(position) ? position : 0.0))
         readonly property real clampedTarget: Math.max(0.0, Math.min(1.0, isFinite(targetPosition) ? targetPosition : clampedPos))
         readonly property bool targetDiffers: Math.abs(clampedTarget - clampedPos) > 0.015
@@ -725,11 +712,6 @@ Item {
                 return topMargin + travel * (1.0 - Math.max(0.0, Math.min(1.0, v)))
             }
 
-            function normForY(my) {
-                if (travel <= 0) return 0.0
-                return Math.max(0.0, Math.min(1.0, 1.0 - ((my - topMargin) / travel)))
-            }
-
             // Printed dark dB scale on silver faceplate matching real Command|8 silkscreen
             Repeater {
                 model: fader.dbScale
@@ -782,7 +764,7 @@ Item {
 
             // Software target recall indicator bar
             Rectangle {
-                visible: fader.targetDiffers
+                visible: fader.targetDiffers && !draftArea.mock && !draftArea.editing
                 x: trackZone.slotX - (trackZone.capWidth + 6) / 2
                 y: trackZone.yForNorm(fader.clampedTarget) - 1.5
                 width: trackZone.capWidth + 6
@@ -844,49 +826,17 @@ Item {
                 }
             }
 
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.SizeVerCursor
-
-                onPressed: function(mouse) {
-                    mouse.accepted = true
-                    fader._dragging = true
-                    var norm = trackZone.normForY(mouse.y)
-                    root.emitSelect(
-                        "fader." + fader.stripIndex,
-                        "CH " + (fader.stripIndex + 1),
-                        norm,
-                        "Command|8 100mm Motorized Fader (10-bit CC)")
-                    if (controller && typeof controller.setFaderTouch === "function") {
-                        controller.setFaderTouch(fader.stripIndex, true)
-                    }
-                    if (controller && typeof controller.setFader === "function") {
-                        controller.setFader(fader.stripIndex, norm)
-                    }
-                }
-                onPositionChanged: function(mouse) {
-                    if (!pressed) return
-                    var norm = trackZone.normForY(mouse.y)
-                    if (controller && typeof controller.setFader === "function") {
-                        controller.setFader(fader.stripIndex, norm)
-                    }
-                }
-                onReleased: {
-                    if (fader._dragging) {
-                        fader._dragging = false
-                        if (controller && typeof controller.setFaderTouch === "function") {
-                            controller.setFaderTouch(fader.stripIndex, false)
-                        }
-                    }
-                }
-                onCanceled: {
-                    if (fader._dragging) {
-                        fader._dragging = false
-                        if (controller && typeof controller.setFaderTouch === "function") {
-                            controller.setFaderTouch(fader.stripIndex, false)
-                        }
-                    }
-                }
+            FaderDraftArea {
+                id: draftArea
+                draft: root.draft
+                index: fader.stripIndex
+                observed: fader.clampedPos
+                slotX: trackZone.slotX
+                topY: trackZone.topMargin
+                travel: trackZone.travel
+                capWidth: trackZone.capWidth
+                capHeight: trackZone.capHeight
+                onSelectFader: root.emitSelect("fader." + fader.stripIndex, "CH " + (fader.stripIndex + 1), fader.clampedPos, "Command|8 100mm Motorized Fader (10-bit CC)")
             }
         }
     }
@@ -1948,21 +1898,12 @@ Item {
                     readonly property bool leftDown: Boolean(stLeft.pressed) || activeLocalId === "nav.left"
                     readonly property bool rightDown: Boolean(stRight.pressed) || activeLocalId === "nav.right"
 
-                    readonly property bool upLed: Boolean(stUp.ledOn)
-                    readonly property bool downLed: Boolean(stDown.ledOn)
-                    readonly property bool leftLed: Boolean(stLeft.ledOn)
-                    readonly property bool rightLed: Boolean(stRight.ledOn)
-
                     readonly property string selId: root.selectedControlId
 
                     onUpDownChanged: navCanvas.requestPaint()
                     onDownDownChanged: navCanvas.requestPaint()
                     onLeftDownChanged: navCanvas.requestPaint()
                     onRightDownChanged: navCanvas.requestPaint()
-                    onUpLedChanged: navCanvas.requestPaint()
-                    onDownLedChanged: navCanvas.requestPaint()
-                    onLeftLedChanged: navCanvas.requestPaint()
-                    onRightLedChanged: navCanvas.requestPaint()
                     onSelIdChanged: navCanvas.requestPaint()
 
                     function hitTestNav(mx, my) {
@@ -2059,7 +2000,7 @@ Item {
                             ctx.closePath()
                         }
 
-                        function paintPiece(ctx, traceFn, cx, cy, isDown, isLed, isSelected, yTop, yBot) {
+                        function paintPiece(ctx, traceFn, cx, cy, isDown, isSelected, yTop, yBot) {
                             ctx.save()
 
                             // Recessed dark channel groove behind piece
@@ -2079,9 +2020,6 @@ Item {
                                 grad.addColorStop(0.0, "#7DD3FC")
                                 grad.addColorStop(0.35, "#38BDF8")
                                 grad.addColorStop(1.0, "#0284C7")
-                            } else if (isLed) {
-                                grad.addColorStop(0.0, "#60A5FA")
-                                grad.addColorStop(1.0, "#1D4ED8")
                             } else {
                                 grad.addColorStop(0.0, "#6B7889")
                                 grad.addColorStop(0.55, "#515D6E")
@@ -2125,22 +2063,22 @@ Item {
 
                             // 1. Top Dome (▲)
                             paintPiece(ctx, traceUpDome, cx, cy,
-                                       navWheel.upDown, navWheel.upLed, navWheel.selId === "nav.up",
+                                       navWheel.upDown, navWheel.selId === "nav.up",
                                        cy - 45, cy - 19)
 
                             // 2. Bottom Dome (▼)
                             paintPiece(ctx, traceDownDome, cx, cy,
-                                       navWheel.downDown, navWheel.downLed, navWheel.selId === "nav.down",
+                                       navWheel.downDown, navWheel.selId === "nav.down",
                                        cy + 19, cy + 45)
 
                             // 3. Left Bowtie Wing (L ◀)
                             paintPiece(ctx, traceLeftWing, cx, cy,
-                                       navWheel.leftDown, navWheel.leftLed, navWheel.selId === "nav.left",
+                                       navWheel.leftDown, navWheel.selId === "nav.left",
                                        cy - 24, cy + 24)
 
                             // 4. Right Bowtie Wing (▶ R)
                             paintPiece(ctx, traceRightWing, cx, cy,
-                                       navWheel.rightDown, navWheel.rightLed, navWheel.selId === "nav.right",
+                                       navWheel.rightDown, navWheel.selId === "nav.right",
                                        cy - 24, cy + 24)
 
                             // --- Vector Arrows & L/R Labels matching real hardware silkscreen ---
@@ -2320,8 +2258,6 @@ Item {
                             isPlayDot: modelData.play
                             isRecDot: modelData.rec
                             pressed: Boolean(st.pressed)
-                            ledOn: Boolean(st.ledOn)
-                            ledColor: modelData.col
                             selected: root.selectedControlId === modelData.id
                         }
                     }

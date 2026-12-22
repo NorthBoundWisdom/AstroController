@@ -1,3 +1,5 @@
+#include "AstroController/ConsoleUI/GeoControlsSetup.h"
+
 #include <QFileInfo>
 #include <QObject>
 #include <QQmlEngine>
@@ -19,6 +21,12 @@ public slots:
         if (!parentQmlDir.isEmpty())
         {
             engine->addImportPath(parentQmlDir);
+            const auto palette = QUrl::fromLocalFile(parentQmlDir + QStringLiteral("/AppearancePalette.qml"));
+            QString error;
+            if (!astro::ui::initializeGeoControls(*engine, palette, &error))
+            {
+                qFatal("%s", qPrintable(error));
+            }
         }
     }
 };

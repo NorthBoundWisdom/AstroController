@@ -1378,9 +1378,21 @@ void TestDevices::testCommand8ProtocolDecodeEncode()
     QVERIFY(decHb.has_value());
     QCOMPARE(decHb->kind, Command8DecodedEvent::Kind::Heartbeat);
 
+    const QStringList unlitButtons{
+        QStringLiteral("nav.left"), QStringLiteral("nav.right"), QStringLiteral("nav.up"),
+        QStringLiteral("nav.down"), QStringLiteral("transport.rtz"), QStringLiteral("transport.rew"),
+        QStringLiteral("transport.fwd"), QStringLiteral("transport.stop"), QStringLiteral("transport.play"),
+        QStringLiteral("transport.rec"),
+    };
+
     // Every physical button round-trips cleanly (press & release)
     for (const auto& info : catalog)
     {
+        const bool hasLed = !unlitButtons.contains(info.id);
+        QCOMPARE(info.hasLed, hasLed);
+        QCOMPARE(encodeButtonLed(info.id, true).size(), hasLed ? 3 : 0);
+        QCOMPARE(encodeButtonLed(info.id, false).size(), hasLed ? 3 : 0);
+
         const QByteArray pressMsg = encodeButtonInput(info.id, true);
         QCOMPARE(pressMsg.size(), 3);
         QVERIFY(!isHeartbeatMessage(pressMsg));

@@ -60,7 +60,8 @@ Rectangle {
             indicatorColor: root.barAccent
             separatorColor: Qt.rgba(1, 1, 1, 0.16)
             model: ["Mock", "Hardware"]
-            currentIndex: root.isMock ? 0 : 1
+            // SegmentedControl writes currentIndex on click. Keep following controller resets.
+            Binding on currentIndex { value: root.isMock ? 0 : 1 }
 
             onActivated: function (idx) {
                 appController.setMode(idx === 0 ? "mock" : "hardware")
@@ -70,6 +71,7 @@ Rectangle {
         // 2. Hardware Output Safety Gate (Hardware mode only): 只监听 | 允许发送
         SegmentedControl {
             id: safetySeg
+            objectName: "hardwareSafetySwitch"
             visible: !root.isMock
             Layout.alignment: Qt.AlignVCenter
             Layout.preferredWidth: 132
@@ -80,7 +82,8 @@ Rectangle {
             indicatorColor: root.isHwListen ? "#F59E0B" : "#22C55E"
             separatorColor: Qt.rgba(1, 1, 1, 0.16)
             model: ["只监听", "允许发送"]
-            currentIndex: root.isHwListen ? 0 : 1
+            animateSelection: false
+            Binding on currentIndex { value: appController.listenOnly ? 0 : 1 }
 
             onActivated: function (idx) {
                 appController.setListenOnly(idx === 0)
@@ -244,18 +247,6 @@ Rectangle {
             var targetIdx = root.deviceIndexFor(appController.activeDeviceId)
             if (deviceCombo.currentIndex !== targetIdx) {
                 deviceCombo.currentIndex = targetIdx
-            }
-        }
-        function onModeChanged() {
-            var mIdx = root.isMock ? 0 : 1
-            if (modeSeg.currentIndex !== mIdx) {
-                modeSeg.currentIndex = mIdx
-            }
-        }
-        function onSafetyStateChanged() {
-            var sIdx = root.isHwListen ? 0 : 1
-            if (safetySeg.currentIndex !== sIdx) {
-                safetySeg.currentIndex = sIdx
             }
         }
     }

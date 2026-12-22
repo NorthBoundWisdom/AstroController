@@ -5,6 +5,7 @@ Item {
     id: root
 
     property var controller: null
+    property var draft: null
 
     readonly property real naturalWidth: 440
     readonly property real naturalHeight: 650
@@ -1058,12 +1059,9 @@ Item {
         property bool touched: false
         property bool selected: false
 
-        signal touchStateChanged(bool isTouched)
-        signal valueDragged(real value01)
         signal interacted()
 
-        property bool _dragging: false
-        readonly property bool isTouched: touched || _dragging
+        readonly property bool isTouched: touched
         readonly property real clampedPos: Math.max(0.0, Math.min(1.0, isFinite(position) ? position : 0.0))
         readonly property real clampedTarget: Math.max(0.0, Math.min(1.0, isFinite(targetPosition) ? targetPosition : clampedPos))
         readonly property bool targetDiffers: Math.abs(clampedTarget - clampedPos) > 0.015
@@ -1092,12 +1090,6 @@ Item {
         function yForNormalized(norm) {
             var c = Math.max(0.0, Math.min(1.0, norm))
             return topMarkY + travel * (1.0 - c)
-        }
-
-        function normalizedForY(mouseY) {
-            if (travel <= 0) return 0.0
-            var frac = 1.0 - ((mouseY - topMarkY) / travel)
-            return Math.max(0.0, Math.min(1.0, frac))
         }
 
         // Subtle outer blue selection glow
@@ -1234,7 +1226,7 @@ Item {
         Item {
             id: targetMarker
             objectName: "faderTargetMarker"
-            visible: faderItem.targetDiffers
+            visible: faderItem.targetDiffers && !draftArea.mock && !draftArea.editing
             x: faderItem.slotCenterX - width / 2
             y: faderItem.yForNormalized(faderItem.clampedTarget) - height / 2
             width: faderItem.capWidth
@@ -1339,45 +1331,17 @@ Item {
             }
         }
 
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.SizeVerCursor
-
-            onPressed: function(mouse) {
-                mouse.accepted = true
-                faderItem._dragging = true
-                faderItem.interacted()
-                faderItem.touchStateChanged(true)
-                faderItem.valueDragged(faderItem.normalizedForY(mouse.y))
-            }
-
-            onPositionChanged: function(mouse) {
-                if (pressed) {
-                    faderItem.valueDragged(faderItem.normalizedForY(mouse.y))
-                }
-            }
-
-            onReleased: {
-                if (faderItem._dragging) {
-                    faderItem._dragging = false
-                    faderItem.touchStateChanged(false)
-                }
-            }
-
-            onCanceled: {
-                if (faderItem._dragging) {
-                    faderItem._dragging = false
-                    faderItem.touchStateChanged(false)
-                }
-            }
-
-            onWheel: function(wheel) {
-                wheel.accepted = true
-                faderItem.interacted()
-                var step = wheel.angleDelta.y > 0 ? 0.03 : -0.03
-                var nextVal = Math.max(0.0, Math.min(1.0, faderItem.clampedPos + step))
-                faderItem.valueDragged(nextVal)
-            }
+        FaderDraftArea {
+            id: draftArea
+            draft: root.draft
+            index: 0
+            observed: faderItem.clampedPos
+            slotX: faderItem.slotCenterX
+            topY: faderItem.topMarkY
+            travel: faderItem.travel
+            capWidth: faderItem.capWidth
+            capHeight: faderItem.capHeight
+            onSelectFader: faderItem.interacted()
         }
     }
 
@@ -1482,16 +1446,6 @@ Item {
                 touched: root.faderTouched
                 selected: root.faderSelected
                 onInteracted: root.emitSelect("fader.0", "Motor Fader", root.faderPosition, "14-bit Motorized Fader")
-                onTouchStateChanged: function(isTouched) {
-                    if (root.controller && typeof root.controller.setFaderTouch === "function") {
-                        root.controller.setFaderTouch(0, isTouched)
-                    }
-                }
-                onValueDragged: function(value01) {
-                    if (root.controller && typeof root.controller.setFader === "function") {
-                        root.controller.setFader(0, value01)
-                    }
-                }
             }
 
             // Row 1: Channel buttons (Solo / Mute / Arm / SHIFT)

@@ -35,32 +35,10 @@ Rectangle {
     readonly property string rxAddress: info.rxAddress !== undefined ? String(info.rxAddress) : "--"
 
     readonly property bool canSendOutput: appController.mode === "mock" || !appController.listenOnly
-    readonly property bool canSendFader: canSendOutput && !touched
+    readonly property bool canSendFader: canSendOutput && !touched && faderIndex >= 0
 
-    // Draft target position for fader recall slider (0..1)
-    property real recallDraft: 0.5
-    property string _lastTrackedControlKey: ""
-
-    function syncRecallDraftIfControlChanged() {
-        var key = appController.activeDeviceId + "::" + controlId
-        if (key !== _lastTrackedControlKey) {
-            _lastTrackedControlKey = key
-            recallDraft = Math.max(0.0, Math.min(1.0, target01))
-        }
-    }
-
-    Component.onCompleted: syncRecallDraftIfControlChanged()
-
-    Connections {
-        target: appController
-        function onSelectedControlChanged() {
-            root.syncRecallDraftIfControlChanged()
-        }
-        function onActiveDeviceChanged() {
-            root._lastTrackedControlKey = ""
-            root.syncRecallDraftIfControlChanged()
-        }
-    }
+    required property var draft
+    readonly property real recallDraft: draft.mock ? value01 : (draft.pending >= 0 ? draft.pending : target01)
 
     CustomScrollView {
         id: inspectorScroll
@@ -151,9 +129,10 @@ Rectangle {
                                 spacing: 22
 
                                 ColumnLayout {
+                                    visible: !root.draft.mock
                                     spacing: 2
                                     Text {
-                                        text: "目标 (" + Math.round(root.recallDraft * 100) + "%)"
+                                        text: (root.draft.pending >= 0 ? "待发送 (" : "目标 (") + Math.round(root.recallDraft * 100) + "%)"
                                         color: Theme.placeholderTextColor
                                         font.pixelSize: 12
                                     }
@@ -211,13 +190,14 @@ Rectangle {
 
                                 Text {
                                     Layout.alignment: Qt.AlignVCenter
-                                    text: "目标位置"
+                                    text: root.draft.mock ? "推子位置" : "目标位置"
                                     color: Theme.placeholderTextColor
                                     font.pixelSize: 13
                                 }
 
-                                CustomSlider {
+                                ConsoleSlider {
                                     id: faderRecallSlider
+                                    enabled: root.draft.canEdit
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 100
                                     showTitle: false
@@ -228,15 +208,16 @@ Rectangle {
                                     stepSize: 0.005
                                     value: root.recallDraft
                                     onValueEdited: function (val) {
-                                        root.recallDraft = val
+                                        root.draft.edit(root.faderIndex, val)
                                     }
                                     onValueCommitted: function (val) {
-                                        root.recallDraft = val
+                                        root.draft.edit(root.faderIndex, val)
                                     }
                                 }
 
                                 CustomButton {
                                     Layout.alignment: Qt.AlignVCenter
+                                    visible: !root.draft.mock
                                     text: "发送位置"
                                     defaultHeight: 32
                                     defaultRadius: 6
@@ -254,10 +235,10 @@ Rectangle {
                                         : (!root.canSendOutput
                                            ? "当前处于硬件「只监听」状态"
                                            : "向本地电动推子发送目标位置")
-                                    onClicked: appController.recallMotor(
-                                        root.faderIndex >= 0 ? root.faderIndex : 0,
-                                        root.recallDraft
-                                    )
+                                    onClicked: {
+                                        appController.recallMotor(root.faderIndex, root.recallDraft)
+                                        root.draft.pending = -1
+                                    }
                                 }
                             }
 
@@ -288,22 +269,15 @@ Rectangle {
                                         leftPadding: 12
                                         rightPadding: 12
                                         font.pixelSize: 12
-                                        onClicked: {
-                                            root.recallDraft = modelData.val
-                                            if (root.canSendFader) {
-                                                appController.recallMotor(
-                                                    root.faderIndex >= 0 ? root.faderIndex : 0,
-                                                    modelData.val
-                                                )
-                                            }
-                                        }
+                                        enabled: root.draft.canEdit
+                                        onClicked: root.draft.edit(root.faderIndex, modelData.val)
                                     }
                                 }
 
                                 Item { Layout.fillWidth: true }
 
                                 Text {
-                                    visible: !root.canSendFader
+                                    visible: !root.draft.mock && !root.canSendFader
                                     text: root.touched
                                         ? "松手后可发送"
                                         : "只监听已锁定"
@@ -358,7 +332,7 @@ Rectangle {
                                 Item { Layout.fillWidth: true }
                             }
 
-                            CustomSlider {
+                            ConsoleSlider {
                                 id: encoderSlider
                                 Layout.fillWidth: true
                                 showTitle: false

@@ -4,6 +4,7 @@ Item {
     id: root
 
     property var controller: null
+    property var draft: null
 
     readonly property real naturalWidth: 500
     readonly property real naturalHeight: 650
@@ -1208,8 +1209,7 @@ Item {
                 width: 76
                 height: 366
 
-                property bool _dragging: false
-                readonly property bool isTouched: root.faderTouched || _dragging
+                readonly property bool isTouched: root.faderTouched
                 readonly property real clampedPos: Math.max(0.0, Math.min(1.0, isFinite(root.faderPosition) ? root.faderPosition : 0.0))
                 readonly property real clampedTarget: Math.max(0.0, Math.min(1.0, isFinite(root.faderTarget) ? root.faderTarget : clampedPos))
                 readonly property bool targetDiffers: Math.abs(clampedTarget - clampedPos) > 0.015
@@ -1223,11 +1223,6 @@ Item {
                 function yForNormalized(norm) {
                     var c = Math.max(0.0, Math.min(1.0, norm))
                     return topTravelY + travelHeight * (1.0 - c)
-                }
-
-                function normalizedForY(mouseY) {
-                    var frac = 1.0 - ((mouseY - topTravelY) / travelHeight)
-                    return Math.max(0.0, Math.min(1.0, frac))
                 }
 
                 // Capacitive TOUCH Safety Badge (preserving exact objectName for tst_panels.qml)
@@ -1354,7 +1349,7 @@ Item {
                 Rectangle {
                     id: faderTargetGhost
                     objectName: "faderTargetMarker"
-                    visible: xtoFader.targetDiffers
+                    visible: xtoFader.targetDiffers && !draftArea.mock && !draftArea.editing
                     x: xtoFader.slotCenterX - xtoFader.capWidth / 2
                     y: xtoFader.yForNormalized(xtoFader.clampedTarget) - xtoFader.capHeight / 2
                     width: xtoFader.capWidth
@@ -1445,55 +1440,17 @@ Item {
                     }
                 }
 
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.SizeVerCursor
-
-                    onPressed: function(mouse) {
-                        mouse.accepted = true
-                        xtoFader._dragging = true
-                        root.emitSelect("fader.0", "Motor Fader", root.faderPosition, "100mm Motorized Fader")
-                        if (root.controller && typeof root.controller.setFaderTouch === "function") {
-                            root.controller.setFaderTouch(0, true)
-                        }
-                        if (root.controller && typeof root.controller.setFader === "function") {
-                            root.controller.setFader(0, xtoFader.normalizedForY(mouse.y))
-                        }
-                    }
-
-                    onPositionChanged: function(mouse) {
-                        if (pressed && root.controller && typeof root.controller.setFader === "function") {
-                            root.controller.setFader(0, xtoFader.normalizedForY(mouse.y))
-                        }
-                    }
-
-                    onReleased: {
-                        if (xtoFader._dragging) {
-                            xtoFader._dragging = false
-                            if (root.controller && typeof root.controller.setFaderTouch === "function") {
-                                root.controller.setFaderTouch(0, false)
-                            }
-                        }
-                    }
-
-                    onCanceled: {
-                        if (xtoFader._dragging) {
-                            xtoFader._dragging = false
-                            if (root.controller && typeof root.controller.setFaderTouch === "function") {
-                                root.controller.setFaderTouch(0, false)
-                            }
-                        }
-                    }
-
-                    onWheel: function(wheel) {
-                        wheel.accepted = true
-                        root.emitSelect("fader.0", "Motor Fader", root.faderPosition, "100mm Motorized Fader")
-                        var step = wheel.angleDelta.y > 0 ? 0.03 : -0.03
-                        var nextVal = Math.max(0.0, Math.min(1.0, xtoFader.clampedPos + step))
-                        if (root.controller && typeof root.controller.setFader === "function") {
-                            root.controller.setFader(0, nextVal)
-                        }
-                    }
+                FaderDraftArea {
+                    id: draftArea
+                    draft: root.draft
+                    index: 0
+                    observed: xtoFader.clampedPos
+                    slotX: xtoFader.slotCenterX
+                    topY: xtoFader.topTravelY
+                    travel: xtoFader.travelHeight
+                    capWidth: xtoFader.capWidth
+                    capHeight: xtoFader.capHeight
+                    onSelectFader: root.emitSelect("fader.0", "Motor Fader", root.faderPosition, "100mm Motorized Fader")
                 }
             }
 

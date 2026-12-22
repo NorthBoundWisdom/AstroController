@@ -232,13 +232,13 @@ const std::vector<Command8ButtonInfo>& buttonCatalog()
                   "#A78BFA");
         addGlobal("nav.zoom", "ZOOM", 0x04, kSubIdBank13, Command8ButtonSection::Navigation, true,
                   "#38BDF8");
-        addGlobal("nav.left", "◀", 0x05, kSubIdBank13, Command8ButtonSection::Navigation, true,
+        addGlobal("nav.left", "◀", 0x05, kSubIdBank13, Command8ButtonSection::Navigation, false,
                   "#CBD5E1");
-        addGlobal("nav.right", "▶", 0x06, kSubIdBank13, Command8ButtonSection::Navigation, true,
+        addGlobal("nav.right", "▶", 0x06, kSubIdBank13, Command8ButtonSection::Navigation, false,
                   "#CBD5E1");
-        addGlobal("nav.up", "▲", 0x07, kSubIdBank13, Command8ButtonSection::Navigation, true,
+        addGlobal("nav.up", "▲", 0x07, kSubIdBank13, Command8ButtonSection::Navigation, false,
                   "#CBD5E1");
-        addGlobal("nav.down", "▼", 0x08, kSubIdBank13, Command8ButtonSection::Navigation, true,
+        addGlobal("nav.down", "▼", 0x08, kSubIdBank13, Command8ButtonSection::Navigation, false,
                   "#CBD5E1");
         addGlobal("func.f1", "F1", 0x09, kSubIdBank13, Command8ButtonSection::Navigation, true,
                   "#60A5FA");
@@ -265,17 +265,17 @@ const std::vector<Command8ButtonInfo>& buttonCatalog()
         addGlobal("transport.quick_punch", "Q-PUNCH", 0x05, kSubIdBank14,
                   Command8ButtonSection::Transport, true, "#EF4444");
         addGlobal("transport.rtz", "RTZ", 0x06, kSubIdBank14, Command8ButtonSection::Transport,
-                  true, "#CBD5E1");
+                  false, "#CBD5E1");
         addGlobal("transport.rew", "REW", 0x07, kSubIdBank14, Command8ButtonSection::Transport,
-                  true, "#CBD5E1");
+                  false, "#CBD5E1");
         addGlobal("transport.fwd", "FWD", 0x08, kSubIdBank14, Command8ButtonSection::Transport,
-                  true, "#CBD5E1");
+                  false, "#CBD5E1");
         addGlobal("transport.stop", "STOP", 0x09, kSubIdBank14, Command8ButtonSection::Transport,
-                  true, "#F59E0B");
+                  false, "#F59E0B");
         addGlobal("transport.play", "PLAY", 0x0A, kSubIdBank14, Command8ButtonSection::Transport,
-                  true, "#22C55E");
+                  false, "#22C55E");
         addGlobal("transport.rec", "REC", 0x0B, kSubIdBank14, Command8ButtonSection::Transport,
-                  true, "#EF4444");
+                  false, "#EF4444");
         addGlobal("nav.mem_loc", "MEM LOC", 0x0C, kSubIdBank14, Command8ButtonSection::Transport,
                   true, "#A78BFA");
 

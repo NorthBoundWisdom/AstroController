@@ -138,7 +138,10 @@ Rectangle {
         if (dev === "faderport") return (appController.faderPortState && appController.faderPortState.buttons) ? appController.faderPortState.buttons : []
         if (dev === "xtouch-one") return (appController.xTouchOneState && appController.xTouchOneState.buttons) ? appController.xTouchOneState.buttons : []
         if (dev === "xtouch-compact") return (appController.xTouchCompactState && appController.xTouchCompactState.buttons) ? appController.xTouchCompactState.buttons : []
-        if (dev === "command8") return (appController.command8State && appController.command8State.buttons) ? appController.command8State.buttons : []
+        if (dev === "command8") {
+            const buttons = appController.command8State.buttons || []
+            return buttons.filter(button => button.hasLed)
+        }
         return (appController.bcr2000State && appController.bcr2000State.buttons) ? appController.bcr2000State.buttons : []
     }
 
@@ -297,7 +300,7 @@ Rectangle {
                                         Layout.alignment: Qt.AlignVCenter
                                         height: 8
                                         radius: 4
-                                        color: "#2B2927"
+                                        color: valRow.isSelected ? Qt.alpha(Theme.textColor, 0.14) : "#2B2927"
 
                                         Rectangle {
                                             width: parent.width * Math.max(0.0, Math.min(1.0, Number(valRow.rowData.value01 || 0)))
@@ -704,7 +707,7 @@ Rectangle {
                                     elide: Text.ElideRight
                                 }
 
-                                CustomSlider {
+                                ConsoleSlider {
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 100
                                     showTitle: false

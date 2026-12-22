@@ -521,7 +521,9 @@ int ConsoleAppController::totalButtonCount() const
     }
     if (activeDeviceId_ == QStringLiteral("command8"))
     {
-        return static_cast<int>(astro::devices::command8::buttonCatalog().size());
+        const auto& buttons = astro::devices::command8::buttonCatalog();
+        return static_cast<int>(std::count_if(buttons.begin(), buttons.end(),
+                                              [](const auto& button) { return button.hasLed; }));
     }
     return 0;
 }
@@ -3759,6 +3761,7 @@ void ConsoleAppController::rebuildCommand8State()
             {QStringLiteral("label"), info.label},
             {QStringLiteral("stripIndex"), info.stripIndex},
             {QStringLiteral("pressed"), st.buttonStates.value(info.id, false)},
+            {QStringLiteral("hasLed"), info.hasLed},
             {QStringLiteral("ledOn"), st.buttonLedStates.value(info.id, false)},
             {QStringLiteral("accentHex"), info.accentHex},
         });
