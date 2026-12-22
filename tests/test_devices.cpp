@@ -1963,6 +1963,12 @@ void TestDevices::testMiraboxM18ListenOnlyBlocksAllOutput()
     QCOMPARE(sim.state().brightness, kDefaultBrightness);
     QVERIFY(sim.state().faces[0].text != QStringLiteral("GO"));
 
+    // Local draft update works without emitting any HID output even while listen-only.
+    sim.setKeyFaceDraft(0, face);
+    QCOMPARE(sim.state().faces[0].text, QStringLiteral("GO"));
+    QCOMPARE(sim.state().faces[0].backgroundHex, QStringLiteral("#15803D"));
+    QVERIFY(!sim.pushAllFaces(jpegs).accepted);
+
     sim.setListenOnly(false);
     const auto init = sim.initialize(5);
     QVERIFY(init.accepted);

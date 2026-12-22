@@ -185,10 +185,10 @@ public:
                 CFRelease(device);
             }
         }
-        CFRelease(manager);
 
         if (chosen == nullptr)
         {
+            CFRelease(manager);
             setError(errorOut, QStringLiteral("Mirabox M18 HID interface not found"));
             return false;
         }
@@ -197,6 +197,7 @@ public:
         if (openResult != kIOReturnSuccess)
         {
             CFRelease(chosen);
+            CFRelease(manager);
             setError(errorOut,
                      openResult == kIOReturnExclusiveAccess
                          ? QStringLiteral(
@@ -206,11 +207,15 @@ public:
             return false;
         }
 
-        device_ = chosen;
-        openedId_ = registryId(chosen);
-        stop_.store(false);
-        removed_.store(false);
-        inputBuffer_.assign(static_cast<std::size_t>(kInputReportSize), 0);
+        {
+            std::lock_guard<std::mutex> ioLock(ioMutex_);
+            manager_ = manager;
+            device_ = chosen;
+            openedId_ = registryId(chosen);
+            stop_.store(false);
+            removed_.store(false);
+            inputBuffer_.assign(static_cast<std::size_t>(kInputReportSize), 0);
+        }
 
         std::promise<void> ready;
         auto readyFuture = ready.get_future();
@@ -246,36 +251,45 @@ public:
             stop_.store(true);
             thread_.join();
         }
+        std::lock_guard<std::mutex> ioLock(ioMutex_);
         if (device_ != nullptr)
         {
             IOHIDDeviceClose(device_, kIOHIDOptionsTypeNone);
             CFRelease(device_);
             device_ = nullptr;
         }
+        if (manager_ != nullptr)
+        {
+            CFRelease(manager_);
+            manager_ = nullptr;
+        }
         openedId_.clear();
     }
 
     bool isOpen() const override
     {
+        std::lock_guard<std::mutex> ioLock(ioMutex_);
         return device_ != nullptr && !removed_.load();
     }
 
     QString openedId() const override
     {
+        std::lock_guard<std::mutex> ioLock(ioMutex_);
         return openedId_;
     }
 
     bool writeReport(const QByteArray& report, QString* errorOut) override
     {
-        if (!isOpen())
-        {
-            setError(errorOut, QStringLiteral("HID device not open"));
-            return false;
-        }
         if (report.size() != kOutputReportSize)
         {
             setError(errorOut,
                      QStringLiteral("output report must be %1 bytes").arg(kOutputReportSize));
+            return false;
+        }
+        std::lock_guard<std::mutex> ioLock(ioMutex_);
+        if (device_ == nullptr || removed_.load())
+        {
+            setError(errorOut, QStringLiteral("HID device not open"));
             return false;
         }
         const IOReturn result = IOHIDDeviceSetReport(
@@ -283,6 +297,11 @@ public:
             reinterpret_cast<const uint8_t*>(report.constData()), report.size());
         if (result != kIOReturnSuccess)
         {
+            if (result == kIOReturnNoDevice || result == kIOReturnNotOpen
+                || result == kIOReturnNotAttached || result == kIOReturnAborted)
+            {
+                removed_.store(true);
+            }
             setError(errorOut, QStringLiteral("IOHIDDeviceSetReport failed (0x%1)")
                                    .arg(static_cast<uint32_t>(result), 8, 16, QLatin1Char('0')));
             return false;
@@ -352,6 +371,8 @@ private:
         }
     }
 
+    mutable std::mutex ioMutex_;
+    IOHIDManagerRef manager_ = nullptr;
     IOHIDDeviceRef device_ = nullptr;
     QString openedId_;
     std::thread thread_;

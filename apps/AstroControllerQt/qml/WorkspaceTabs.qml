@@ -306,20 +306,33 @@ Rectangle {
                                         elide: Text.ElideRight
                                     }
 
-                                    // Clean progress bar
+                                    // Clean progress bar (interactive slider for global brightness)
                                     Rectangle {
+                                        id: valBarTrack
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 44
                                         Layout.alignment: Qt.AlignVCenter
-                                        height: 8
-                                        radius: 4
+                                        height: valRow.rowData.kind === "brightness" ? 10 : 8
+                                        radius: height / 2
                                         color: valRow.isSelected ? Qt.alpha(Theme.textColor, 0.14) : "#2B2927"
 
                                         Rectangle {
                                             width: parent.width * Math.max(0.0, Math.min(1.0, Number(valRow.rowData.value01 || 0)))
                                             height: parent.height
-                                            radius: 4
-                                            color: "#3FD5B8"
+                                            radius: parent.radius
+                                            color: valRow.rowData.kind === "brightness" ? "#06B6D4" : "#3FD5B8"
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            anchors.topMargin: -6
+                                            anchors.bottomMargin: -6
+                                            enabled: valRow.rowData.kind === "brightness" && root.canSendOutput
+                                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                            onReleased: function(mouse) {
+                                                var pct = Math.round(Math.max(0, Math.min(1, mouse.x / Math.max(1, width))) * 100)
+                                                appController.setMiraboxBrightness(pct)
+                                            }
                                         }
                                     }
 
@@ -335,21 +348,24 @@ Rectangle {
                                         font.weight: Font.Bold
                                     }
 
-                                    // Zero button (simulation only; hardware mode uses Inspector motor recall)
+                                    // Zero / reset button
                                     CustomButton {
                                         Layout.alignment: Qt.AlignVCenter
-                                        text: "清零"
+                                        text: valRow.rowData.kind === "brightness" ? "默认" : "清零"
                                         defaultHeight: 28
                                         defaultRadius: 5
                                         leftPadding: 10
                                         rightPadding: 10
                                         font.pixelSize: 12
-                                        enabled: appController.mode === "mock" && (valRow.rowData.kind === "fader" || valRow.rowData.kind === "encoder")
+                                        enabled: (valRow.rowData.kind === "brightness" && root.canSendOutput)
+                                            || (appController.mode === "mock" && (valRow.rowData.kind === "fader" || valRow.rowData.kind === "encoder"))
                                         onClicked: {
                                             if (valRow.rowData.kind === "fader") {
                                                 appController.setFader(valRow.rowData.index, 0.0)
                                             } else if (valRow.rowData.kind === "encoder") {
                                                 appController.zeroEncoder(valRow.rowData.index)
+                                            } else if (valRow.rowData.kind === "brightness") {
+                                                appController.setMiraboxBrightness(60)
                                             }
                                         }
                                     }

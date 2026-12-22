@@ -232,9 +232,18 @@ private:
     void handleMiraboxReport(const QByteArray& report);
     void handleMiraboxRemoval();
     void updateMiraboxOutputSession();
+    void pollMiraboxReconnect();
+    void updateMiraboxReconnectTimer();
+    bool ensureMiraboxHardwareInitialized(QString* errorOut = nullptr);
+    void setMiraboxActionFeedback(
+        const QString& text,
+        const QString& tone,
+        int writtenKey = -1,
+        bool isRepaint = false);
     bool writeMiraboxReports(
         const astro::devices::mirabox_m18::MiraboxOutputResult& result,
-        const QString& summary);
+        const QString& summary,
+        QString* errorOut = nullptr);
     void rebuildParameterList();
     void rebuildWorkspaceLists();
     void rebuildAgentSlots();
@@ -297,6 +306,12 @@ private:
     astro::devices::mirabox_m18::MiraboxHidDeviceInfo miraboxHidInfo_;
     QString miraboxHidNote_;
     QTimer miraboxKeepAliveTimer_;
+    QTimer miraboxReconnectTimer_;
+    QString miraboxLastActionText_;
+    QString miraboxLastActionTone_;
+    int miraboxActionSeq_ = 0;
+    int miraboxRepaintSeq_ = 0;
+    int miraboxLastWrittenKey_ = -1;
 
     double faderPortEncoder01_ = 0.5;
     double xTouchOneJogAngle_ = 0.0;

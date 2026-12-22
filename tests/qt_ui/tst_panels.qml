@@ -652,26 +652,46 @@ Item {
             mouseClick(findChild(miraboxPanel, "miraboxButton_2"))
             verify(hasCall("pressButton", function(c) { return c.buttonId === "button.3" && c.pressed === true }))
 
-            // Face editor writes the selected key
+            // Face editor applies directly (no separate 写入 button) and stays synced across key switches
+            verify(findChild(miraboxPanel, "miraboxApplyFace") === null)
+            verify(findChild(miraboxPanel, "miraboxFeedbackBanner") === null)
             mockController.selectedControlId = "lcd.4"
             mockController.resetCalls()
             var input = findChild(miraboxPanel, "miraboxLabelInput")
             verify(input !== null)
+            compare(input.text, "K4")
             input.text = "REC"
+            input.accepted()
+            verify(hasCall("setMiraboxKeyFace", function(c) { return c.index === 3 && c.text === "REC" && c.bgHex === "#1D4ED8" }))
+            mockController.resetCalls()
             mouseClick(findChild(miraboxPanel, "miraboxFaceSwatch_4"))
             verify(hasCall("setMiraboxKeyFace", function(c) { return c.index === 3 && c.text === "REC" && c.bgHex === "#BE123C" }))
+            mockController.selectedControlId = "lcd.2"
+            compare(input.text, "K2")
 
-            // Brightness track and LED ring swatches
+            // Global brightness slider, LED ring swatches, and hardware repaint button
             mockController.resetCalls()
             var track = findChild(miraboxPanel, "miraboxBrightness")
             mouseClick(track, track.width * 0.25, track.height / 2)
             verify(hasCall("setMiraboxBrightness", function(c) { return c.percent >= 20 && c.percent <= 30 }))
             mouseClick(findChild(miraboxPanel, "miraboxLedSwatch_3"))
             verify(hasCall("setMiraboxLedColor", function(c) { return c.hex === "#22C55E" }))
+            verify(findChild(miraboxPanel, "miraboxRepaint").visible)
             mouseClick(findChild(miraboxPanel, "miraboxRepaint"))
             verify(hasCall("pushMiraboxFaces"))
 
             compare(findChild(miraboxPanel, "miraboxLed_0").colorHex, "#780000")
+            // Mock mode hides 全部重绘 and applies text edits immediately on typing
+            mockController.mode = "mock"
+            verify(!findChild(miraboxPanel, "miraboxRepaint").visible)
+            mockController.selectedControlId = "lcd.2"
+            compare(input.text, "K2")
+            mockController.resetCalls()
+            input.forceActiveFocus()
+            keyClick(Qt.Key_X)
+            verify(hasCall("setMiraboxKeyFace", function(c) { return c.index === 1 && c.text.toUpperCase().indexOf("X") >= 0 }))
+            mockController.mode = "hardware"
+            verify(findChild(miraboxPanel, "miraboxRepaint").visible)
             mockController.selectedControlId = ""
         }
 

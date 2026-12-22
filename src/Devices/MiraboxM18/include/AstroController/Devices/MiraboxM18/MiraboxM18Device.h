@@ -95,6 +95,8 @@ public:
     /// `jpeg` is the rendered 64x64 key image (rendering lives in the UI layer).
     MiraboxOutputResult setKeyFace(int keyIndex, const MiraboxKeyFace& face,
                                    const QByteArray& jpeg);
+    /// Updates only the local face draft (zero HID output; safe in listen-only mode).
+    void setKeyFaceDraft(int keyIndex, const MiraboxKeyFace& face);
     MiraboxOutputResult clearKey(int keyIndex);
     /// Re-sends the given rendered images for all display keys followed by one commit.
     MiraboxOutputResult pushAllFaces(const std::array<QByteArray, kLcdKeyCount>& jpegs);

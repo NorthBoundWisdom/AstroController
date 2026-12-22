@@ -261,6 +261,10 @@ ConsoleAppController::ConsoleAppController(
     miraboxKeepAliveTimer_.setInterval(astro::devices::mirabox_m18::kKeepAliveIntervalMs);
     connect(&miraboxKeepAliveTimer_, &QTimer::timeout, this, &ConsoleAppController::sendMiraboxKeepAlive);
 
+    // Hotplug recovery for M18 USB re-enumeration (read-only enumerate; never writes in listen-only)
+    miraboxReconnectTimer_.setInterval(1500);
+    connect(&miraboxReconnectTimer_, &QTimer::timeout, this, &ConsoleAppController::pollMiraboxReconnect);
+
     // Wire thread-safe background MIDI receive callback onto the Qt main thread (batched, max 1 wakeup in flight)
     if (transport_)
     {
@@ -311,6 +315,7 @@ ConsoleAppController::~ConsoleAppController()
     bcrPulseTimer_.stop();
     pendingBcrPulses_.clear();
     miraboxKeepAliveTimer_.stop();
+    miraboxReconnectTimer_.stop();
     closeMiraboxHid();
     if (transport_)
     {
@@ -1443,7 +1448,21 @@ void ConsoleAppController::rebuildSelectedControlInfo()
     {
         using namespace astro::devices::mirabox_m18;
         protocolTag = QStringLiteral("USB HID 0xFFA0 · %1").arg(modeTag);
-        if (const auto info = keyInfoById(cid))
+        if (cid == QStringLiteral("display.brightness"))
+        {
+            const int pct = mirabox_.state().brightness;
+            badge = QStringLiteral("LCD");
+            title = QStringLiteral("全局屏幕亮度");
+            kind = QStringLiteral("button");
+            value01 = static_cast<double>(pct) / 100.0;
+            target01 = value01;
+            rawObserved = pct;
+            rawTarget = pct;
+            rawMax = 100;
+            txAddress = QStringLiteral("仅输出（无硬件回传）");
+            rxAddress = QStringLiteral("OUT CRT LIG (0..100%)");
+        }
+        else if (const auto info = keyInfoById(cid))
         {
             const auto& st = mirabox_.state();
             badge = info->hasDisplay ? QStringLiteral("LCD") : QStringLiteral("BTN");
@@ -2703,6 +2722,7 @@ void ConsoleAppController::disconnectHardware()
     bcrPulseTimer_.stop();
     command8HeartbeatTimer_.stop();
     miraboxKeepAliveTimer_.stop();
+    miraboxReconnectTimer_.stop();
     closeMiraboxHid();
     pendingBcrPulses_.clear();
     if (transport_)
@@ -2911,12 +2931,17 @@ void ConsoleAppController::resetDeviceState()
     {
         mirabox_.reset();
         mirabox_.setConnected(connected());
+        miraboxLastActionText_.clear();
+        miraboxLastActionTone_.clear();
+        miraboxLastWrittenKey_ = -1;
     }
 
     // Reset always restores safe defaults
     halfLedsNextParity_.remove(activeDeviceId_);
     listenOnly_ = true;
     syncSafetyToSimulators();
+    updateCommand8HeartbeatTimer();
+    updateMiraboxOutputSession();
 
     rebuildDeviceState(activeDeviceId_);
     emit safetyStateChanged();
@@ -4728,13 +4753,16 @@ bool ConsoleAppController::connectMiraboxHid()
             emit safetyStateChanged();
         }
         mirabox_.setConnected(true);
+        miraboxReconnectTimer_.stop();
         appendMidiLog(QStringLiteral("note"), {},
-                      QStringLiteral("M18 HID opened: %1 %2:%3 SN %4 (listen-only, no output)")
+                      QStringLiteral("M18 HID opened: %1 %2:%3 SN %4 (%5)")
                           .arg(miraboxHidInfo_.modelName.isEmpty() ? miraboxHidInfo_.product
                                                                    : miraboxHidInfo_.modelName)
                           .arg(miraboxHidInfo_.vendorId, 4, 16, QLatin1Char('0'))
                           .arg(miraboxHidInfo_.productId, 4, 16, QLatin1Char('0'))
-                          .arg(miraboxHidInfo_.serialNumber));
+                          .arg(miraboxHidInfo_.serialNumber)
+                          .arg(effectiveListenOnly() ? QStringLiteral("listen-only, no output")
+                                                     : QStringLiteral("write enabled")));
         updateMiraboxOutputSession();
     }
     else
@@ -4743,6 +4771,7 @@ bool ConsoleAppController::connectMiraboxHid()
         miraboxHidInfo_ = {};
         mirabox_.setConnected(mode_ == QStringLiteral("mock"));
         appendMidiLog(QStringLiteral("note"), {}, miraboxHidNote_);
+        updateMiraboxReconnectTimer();
     }
 
     rebuildMiraboxState();
@@ -4793,45 +4822,159 @@ void ConsoleAppController::handleMiraboxRemoval()
         return;
     }
     closeMiraboxHid();
-    miraboxHidNote_ = QStringLiteral("Mirabox M18 unplugged");
+    miraboxHidNote_ = QStringLiteral("Mirabox M18 disconnected (waiting for USB re-attach...)");
     if (mode_ == QStringLiteral("hardware"))
     {
         mirabox_.setConnected(false);
+        setMiraboxActionFeedback(QStringLiteral("设备已断开，正在自动等待重连…"), QStringLiteral("warn"));
     }
     appendMidiLog(QStringLiteral("note"), {}, miraboxHidNote_);
+    updateMiraboxReconnectTimer();
     rebuildMiraboxState();
     emit activeDeviceChanged();
     emit connectionChanged();
 }
 
+void ConsoleAppController::updateMiraboxReconnectTimer()
+{
+    const bool shouldPoll = isMiraboxHardwareActive() && (!miraboxHid_ || !miraboxHid_->isOpen());
+    if (shouldPoll)
+    {
+        if (!miraboxReconnectTimer_.isActive())
+        {
+            miraboxReconnectTimer_.start();
+        }
+    }
+    else
+    {
+        miraboxReconnectTimer_.stop();
+    }
+}
+
+void ConsoleAppController::pollMiraboxReconnect()
+{
+    if (!isMiraboxHardwareActive() || (miraboxHid_ && miraboxHid_->isOpen()))
+    {
+        miraboxReconnectTimer_.stop();
+        return;
+    }
+    if (!miraboxHid_)
+    {
+        miraboxHid_ = astro::devices::mirabox_m18::createPlatformMiraboxHidTransport();
+    }
+    if (!miraboxHid_->isSupported() || miraboxHid_->enumerate().empty())
+    {
+        return;
+    }
+    if (connectMiraboxHid())
+    {
+        setMiraboxActionFeedback(
+            effectiveListenOnly()
+                ? QStringLiteral("已自动重连 Mirabox HID（只监听模式）")
+                : QStringLiteral("已自动重连 Mirabox HID 并同步画面"),
+            QStringLiteral("ok"));
+        rebuildMiraboxState();
+    }
+}
+
 void ConsoleAppController::updateMiraboxOutputSession()
 {
-    const bool writeMode = isMiraboxHardwareActive() && miraboxHid_ && miraboxHid_->isOpen()
-        && !effectiveListenOnly();
+    const bool writeMode = isMiraboxHardwareActive() && !effectiveListenOnly();
     if (!writeMode)
     {
         miraboxKeepAliveTimer_.stop();
+        updateMiraboxReconnectTimer();
         return;
     }
-    if (miraboxKeepAliveTimer_.isActive())
+    if (!miraboxHid_ || !miraboxHid_->isOpen())
+    {
+        // Recover automatically if the keypad recently USB-reset while in listen-only.
+        if (!connectMiraboxHid())
+        {
+            updateMiraboxReconnectTimer();
+        }
+        return; // connectMiraboxHid() already invokes updateMiraboxOutputSession() on success
+    }
+    if (miraboxKeepAliveTimer_.isActive() && mirabox_.state().initialized)
     {
         return;
     }
-    // First write-mode entry: wake, brightness, clear, LED ring, then paint every key.
-    if (writeMiraboxReports(mirabox_.initialize(nowMs()), QStringLiteral("M18 init (DIS/LIG/CLE/STP/SETLB)")))
+    QString initErr;
+    if (ensureMiraboxHardwareInitialized(&initErr))
     {
         pushMiraboxFaces();
+    }
+    else if (!initErr.isEmpty())
+    {
+        setMiraboxActionFeedback(QStringLiteral("硬件初始化失败：%1").arg(initErr), QStringLiteral("error"));
+        rebuildMiraboxState();
+    }
+}
+
+bool ConsoleAppController::ensureMiraboxHardwareInitialized(QString* errorOut)
+{
+    if (!isMiraboxHardwareActive() || effectiveListenOnly())
+    {
+        return true;
+    }
+    if (!miraboxHid_ || !miraboxHid_->isOpen())
+    {
+        // On-demand reconnect if the device re-enumerated after a firmware watchdog reset.
+        if (!connectMiraboxHid() || !miraboxHid_ || !miraboxHid_->isOpen())
+        {
+            if (errorOut != nullptr)
+            {
+                *errorOut = QStringLiteral("Mirabox HID 未连接");
+            }
+            updateMiraboxReconnectTimer();
+            return false;
+        }
+    }
+    if (mirabox_.state().initialized)
+    {
+        if (!miraboxKeepAliveTimer_.isActive())
+        {
+            miraboxKeepAliveTimer_.start();
+        }
+        return true;
+    }
+    if (writeMiraboxReports(mirabox_.initialize(nowMs()),
+                            QStringLiteral("M18 init (DIS/LIG/CLE/STP/SETLB)"), errorOut))
+    {
         miraboxKeepAliveTimer_.start();
+        return true;
+    }
+    return false;
+}
+
+void ConsoleAppController::setMiraboxActionFeedback(
+    const QString& text,
+    const QString& tone,
+    int writtenKey,
+    bool isRepaint)
+{
+    miraboxLastActionText_ = text;
+    miraboxLastActionTone_ = tone;
+    ++miraboxActionSeq_;
+    miraboxLastWrittenKey_ = writtenKey;
+    if (isRepaint)
+    {
+        ++miraboxRepaintSeq_;
     }
 }
 
 bool ConsoleAppController::writeMiraboxReports(
     const astro::devices::mirabox_m18::MiraboxOutputResult& result,
-    const QString& summary)
+    const QString& summary,
+    QString* errorOut)
 {
     using namespace astro::devices::mirabox_m18;
     if (!result.accepted)
     {
+        if (errorOut != nullptr)
+        {
+            *errorOut = result.reason;
+        }
         appendMidiLog(QStringLiteral("out"), {},
                       QStringLiteral("Suppressed (%1): %2").arg(result.reason, summary));
         return false;
@@ -4848,6 +4991,10 @@ bool ConsoleAppController::writeMiraboxReports(
     // Final transport gate (INV-01): never write while listen-only.
     if (effectiveListenOnly())
     {
+        if (errorOut != nullptr)
+        {
+            *errorOut = QStringLiteral("listen-only");
+        }
         appendMidiLog(QStringLiteral("out"), {}, QStringLiteral("Suppressed (listen-only): %1").arg(summary));
         return false;
     }
@@ -4856,6 +5003,10 @@ bool ConsoleAppController::writeMiraboxReports(
     {
         if (!miraboxHid_ || !miraboxHid_->isOpen())
         {
+            if (errorOut != nullptr)
+            {
+                *errorOut = QStringLiteral("Mirabox HID 未连接");
+            }
             appendMidiLog(QStringLiteral("out"), result.reports.front().left(16),
                           QStringLiteral("%1 [HID not open]").arg(detail));
             return false;
@@ -4865,8 +5016,19 @@ bool ConsoleAppController::writeMiraboxReports(
             QString err;
             if (!miraboxHid_->writeReport(report, &err))
             {
+                if (errorOut != nullptr)
+                {
+                    *errorOut = err;
+                }
                 appendMidiLog(QStringLiteral("out"), report.left(16),
                               QStringLiteral("%1 [write error: %2]").arg(detail, err));
+                if (!miraboxHid_->isOpen())
+                {
+                    mirabox_.setConnected(false);
+                    miraboxKeepAliveTimer_.stop();
+                    updateMiraboxReconnectTimer();
+                    emit connectionChanged();
+                }
                 return false;
             }
         }
@@ -4892,16 +5054,87 @@ void ConsoleAppController::setMiraboxKeyFace(int keyIndex, const QString& text, 
     {
         face.backgroundHex = backgroundHex.trimmed().toUpper();
     }
+
+    // Listen-only (INV-01): save draft locally on the panel without sending any HID output.
+    if (effectiveListenOnly())
+    {
+        mirabox_.setKeyFaceDraft(keyIndex, face);
+        appendMidiLog(QStringLiteral("note"), {},
+                      QStringLiteral("M18 K%1 draft saved (listen-only, no HID write): \"%2\"")
+                          .arg(keyIndex + 1)
+                          .arg(face.text));
+        setMiraboxActionFeedback(
+            QStringLiteral("已更新 K%1 面板草稿（只监听模式未发往硬件）").arg(keyIndex + 1),
+            QStringLiteral("warn"),
+            keyIndex);
+        rebuildMiraboxState();
+        return;
+    }
+
+    QString err;
+    const bool ready = ensureMiraboxHardwareInitialized(&err);
     const QByteArray jpeg = renderMiraboxKeyJpeg(face);
-    (void)writeMiraboxReports(mirabox_.setKeyFace(keyIndex, face, jpeg),
-                              QStringLiteral("M18 K%1 face \"%2\"").arg(keyIndex + 1).arg(face.text));
+    if (jpeg.isEmpty())
+    {
+        mirabox_.setKeyFaceDraft(keyIndex, face);
+        setMiraboxActionFeedback(QStringLiteral("K%1 JPEG 渲染失败").arg(keyIndex + 1), QStringLiteral("error"));
+        rebuildMiraboxState();
+        return;
+    }
+
+    const bool ok = ready
+        && writeMiraboxReports(
+            mirabox_.setKeyFace(keyIndex, face, jpeg),
+            QStringLiteral("M18 K%1 face \"%2\"").arg(keyIndex + 1).arg(face.text),
+            &err);
+    if (ok)
+    {
+        if (mode_ == QStringLiteral("hardware"))
+        {
+            setMiraboxActionFeedback(
+                QStringLiteral("已写入 K%1 到硬件").arg(keyIndex + 1),
+                QStringLiteral("ok"),
+                keyIndex);
+        }
+        else
+        {
+            miraboxLastActionText_.clear();
+            miraboxLastActionTone_.clear();
+            miraboxLastWrittenKey_ = -1;
+        }
+    }
+    else
+    {
+        mirabox_.setKeyFaceDraft(keyIndex, face);
+        setMiraboxActionFeedback(
+            QStringLiteral("写入 K%1 失败：%2").arg(keyIndex + 1).arg(err.isEmpty() ? QStringLiteral("未知错误") : err),
+            QStringLiteral("error"),
+            keyIndex);
+    }
     rebuildMiraboxState();
 }
 
 void ConsoleAppController::setMiraboxBrightness(int percent)
 {
-    (void)writeMiraboxReports(mirabox_.setBrightness(percent),
-                              QStringLiteral("M18 brightness %1%").arg(std::clamp(percent, 0, 100)));
+    const int clamped = std::clamp(percent, 0, 100);
+    if (effectiveListenOnly())
+    {
+        appendMidiLog(QStringLiteral("out"), {},
+                      QStringLiteral("Suppressed (listen-only): M18 brightness %1%").arg(clamped));
+        setMiraboxActionFeedback(QStringLiteral("只监听模式禁止调亮度，请先切换「允许发送」"), QStringLiteral("warn"));
+        rebuildMiraboxState();
+        return;
+    }
+    QString err;
+    const bool ok = ensureMiraboxHardwareInitialized(&err)
+        && writeMiraboxReports(
+            mirabox_.setBrightness(clamped),
+            QStringLiteral("M18 brightness %1%").arg(clamped),
+            &err);
+    setMiraboxActionFeedback(
+        ok ? QStringLiteral("亮度已设为 %1%").arg(clamped)
+           : QStringLiteral("亮度设置失败：%1").arg(err),
+        ok ? QStringLiteral("ok") : QStringLiteral("error"));
     rebuildMiraboxState();
 }
 
@@ -4912,20 +5145,91 @@ void ConsoleAppController::setMiraboxLedColor(const QString& hex)
     {
         return;
     }
-    (void)writeMiraboxReports(mirabox_.setAllLeds(*rgb),
-                              QStringLiteral("M18 LED ring %1").arg(astro::devices::mirabox_m18::toHexColor(*rgb)));
+    const QString formatted = astro::devices::mirabox_m18::toHexColor(*rgb);
+    if (effectiveListenOnly())
+    {
+        appendMidiLog(QStringLiteral("out"), {},
+                      QStringLiteral("Suppressed (listen-only): M18 LED ring %1").arg(formatted));
+        setMiraboxActionFeedback(QStringLiteral("只监听模式禁止改灯环，请先切换「允许发送」"), QStringLiteral("warn"));
+        rebuildMiraboxState();
+        return;
+    }
+    QString err;
+    const bool ok = ensureMiraboxHardwareInitialized(&err)
+        && writeMiraboxReports(
+            mirabox_.setAllLeds(*rgb),
+            QStringLiteral("M18 LED ring %1").arg(formatted),
+            &err);
+    setMiraboxActionFeedback(
+        ok ? QStringLiteral("灯环已设为 %1").arg(formatted)
+           : QStringLiteral("灯环设置失败：%1").arg(err),
+        ok ? QStringLiteral("ok") : QStringLiteral("error"));
     rebuildMiraboxState();
 }
 
 void ConsoleAppController::pushMiraboxFaces()
 {
     using namespace astro::devices::mirabox_m18;
+    if (effectiveListenOnly())
+    {
+        appendMidiLog(QStringLiteral("out"), {},
+                      QStringLiteral("Suppressed (listen-only): M18 repaint all keys"));
+        setMiraboxActionFeedback(
+            QStringLiteral("只监听模式禁止重绘硬件，请先在顶部切换「允许发送」"),
+            QStringLiteral("warn"));
+        rebuildMiraboxState();
+        return;
+    }
+
+    QString err;
+    if (!ensureMiraboxHardwareInitialized(&err))
+    {
+        setMiraboxActionFeedback(QStringLiteral("全部重绘失败：%1").arg(err), QStringLiteral("error"));
+        rebuildMiraboxState();
+        return;
+    }
+
     std::array<QByteArray, kLcdKeyCount> jpegs;
     for (int i = 0; i < kLcdKeyCount; ++i)
     {
         jpegs[static_cast<std::size_t>(i)] = renderMiraboxKeyJpeg(mirabox_.state().faces[static_cast<std::size_t>(i)]);
+        if (jpegs[static_cast<std::size_t>(i)].isEmpty())
+        {
+            setMiraboxActionFeedback(
+                QStringLiteral("全部重绘失败：K%1 JPEG 渲染为空").arg(i + 1),
+                QStringLiteral("error"));
+            rebuildMiraboxState();
+            return;
+        }
     }
-    (void)writeMiraboxReports(mirabox_.pushAllFaces(jpegs), QStringLiteral("M18 repaint all keys"));
+
+    bool ok = writeMiraboxReports(mirabox_.pushAllFaces(jpegs), QStringLiteral("M18 repaint all keys"), &err);
+    if (ok && mode_ == QStringLiteral("hardware"))
+    {
+        (void)writeMiraboxReports(
+            mirabox_.setBrightness(mirabox_.state().brightness),
+            QStringLiteral("M18 sync brightness"),
+            &err);
+        (void)writeMiraboxReports(
+            mirabox_.setLedColors(mirabox_.state().leds),
+            QStringLiteral("M18 sync LED ring"),
+            &err);
+    }
+
+    if (ok)
+    {
+        setMiraboxActionFeedback(
+            mode_ == QStringLiteral("hardware")
+                ? QStringLiteral("已向硬件重绘全部 15 个按键与灯环")
+                : QStringLiteral("已模拟重绘全部 15 个屏幕键"),
+            QStringLiteral("ok"),
+            -1,
+            /*isRepaint=*/true);
+    }
+    else
+    {
+        setMiraboxActionFeedback(QStringLiteral("全部重绘失败：%1").arg(err), QStringLiteral("error"));
+    }
     rebuildMiraboxState();
 }
 
@@ -4989,6 +5293,11 @@ void ConsoleAppController::rebuildMiraboxState()
         {QStringLiteral("inputReportCount"), static_cast<qlonglong>(st.inputReportCount)},
         {QStringLiteral("columns"), kLcdColumns},
         {QStringLiteral("rows"), kLcdRows},
+        {QStringLiteral("lastActionText"), miraboxLastActionText_},
+        {QStringLiteral("lastActionTone"), miraboxLastActionTone_},
+        {QStringLiteral("actionSeq"), miraboxActionSeq_},
+        {QStringLiteral("repaintSeq"), miraboxRepaintSeq_},
+        {QStringLiteral("lastWrittenKey"), miraboxLastWrittenKey_},
     };
     emit miraboxStateChanged();
     if (activeDeviceId_ == QStringLiteral("mirabox-m18"))

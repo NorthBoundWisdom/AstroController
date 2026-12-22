@@ -38,7 +38,7 @@ ApplicationShell {
         if (deviceId === "xtouch-compact") return 610
         if (deviceId === "bcr2000") return 600
         if (deviceId === "command8") return 700
-        if (deviceId === "mirabox-m18") return 600
+        if (deviceId === "mirabox-m18") return 644
         return 640
     }
 
@@ -47,7 +47,12 @@ ApplicationShell {
         controller: appController
     }
 
+    property string _loadedDeviceId: ""
+
     function loadActivePanel() {
+        if (_loadedDeviceId === appController.activeDeviceId && panelLoader.item)
+            return
+        _loadedDeviceId = appController.activeDeviceId
         const properties = { controller: appController }
         if (appController.activeDeviceId !== "bcr2000")
             properties.draft = faderDraft

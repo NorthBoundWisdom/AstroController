@@ -60,7 +60,7 @@ void MiraboxM18Simulator::reset()
     {
         state_.faces[static_cast<std::size_t>(i)] = defaultKeyFace(i);
     }
-    state_.leds.fill(MiraboxRgb{0x78, 0x00, 0x00});
+    state_.leds.fill(MiraboxRgb{0x06, 0xB6, 0xD4});
     recentInputEvents_.clear();
 }
 
@@ -209,6 +209,14 @@ MiraboxOutputResult MiraboxM18Simulator::setKeyFace(int keyIndex, const MiraboxK
     reports.push_back(encodeCommit());
     state_.faces[static_cast<std::size_t>(keyIndex)] = face;
     return MiraboxOutputResult::ok(std::move(reports));
+}
+
+void MiraboxM18Simulator::setKeyFaceDraft(int keyIndex, const MiraboxKeyFace& face)
+{
+    if (keyIndex >= 0 && keyIndex < kLcdKeyCount)
+    {
+        state_.faces[static_cast<std::size_t>(keyIndex)] = face;
+    }
 }
 
 MiraboxOutputResult MiraboxM18Simulator::clearKey(int keyIndex)
