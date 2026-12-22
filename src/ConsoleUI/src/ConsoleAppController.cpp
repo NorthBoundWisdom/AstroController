@@ -1862,6 +1862,31 @@ void ConsoleAppController::toggleButtonLed(const QString& buttonId)
         }
         rebuildCommand8State();
     }
+
+    if (activeDeviceId_ == QStringLiteral("mirabox-m18"))
+    {
+        using namespace astro::devices::mirabox_m18;
+        const auto info = keyInfoById(buttonId);
+        if (!info.has_value() || !info->hasDisplay)
+        {
+            return;
+        }
+        const bool nextOn = mirabox_.toggleKey(info->index);
+        const auto& face = mirabox_.state().faces[static_cast<std::size_t>(info->index)];
+        const QByteArray& jpeg = miraboxKeyImage(info->index).jpeg;
+        if (!jpeg.isEmpty())
+        {
+            QString err;
+            if (ensureMiraboxHardwareInitialized(&err))
+            {
+                (void)writeMiraboxReports(
+                    mirabox_.setKeyFace(info->index, face, jpeg),
+                    QStringLiteral("M18 %1 -> %2").arg(info->label, nextOn ? QStringLiteral("ON") : QStringLiteral("OFF")),
+                    &err);
+            }
+        }
+        rebuildMiraboxState();
+    }
 }
 
 void ConsoleAppController::setFaderPortButtonRgb(const QString& buttonId, int r, int g, int b)
@@ -4794,6 +4819,7 @@ void ConsoleAppController::closeMiraboxHid()
 
 void ConsoleAppController::handleMiraboxReport(const QByteArray& report)
 {
+    using namespace astro::devices::mirabox_m18;
     if (!isMiraboxHardwareActive())
     {
         return;
@@ -4805,13 +4831,35 @@ void ConsoleAppController::handleMiraboxReport(const QByteArray& report)
                       QStringLiteral("M18 HID report (%1 B, no key event)").arg(report.size()));
         return;
     }
-    const auto info = astro::devices::mirabox_m18::keyInfoByIndex(ev->keyIndex);
+    const auto info = keyInfoByIndex(ev->keyIndex);
     const QString label = info ? info->label : ev->controlId;
     updateWorkspaceValue(ev->controlId, ev->pressed ? 1.0 : 0.0);
     appendMidiLog(QStringLiteral("in"), report.left(11),
                   QStringLiteral("M18 HW %1 %2 (code 0x%3)")
                       .arg(label, ev->pressed ? QStringLiteral("DOWN") : QStringLiteral("UP"))
                       .arg(ev->rawCode, 2, 16, QLatin1Char('0')));
+
+    // Immediate visual confirmation on the physical LCD keycap when pressed in write mode.
+    if (ev->pressed && ev->keyIndex >= 0 && ev->keyIndex < kLcdKeyCount && !effectiveListenOnly())
+    {
+        const auto idx = static_cast<std::size_t>(ev->keyIndex);
+        const auto& face = mirabox_.state().faces[idx];
+        const bool active = mirabox_.state().toggled[idx];
+        const QByteArray& jpeg = miraboxKeyImage(ev->keyIndex).jpeg;
+        if (!jpeg.isEmpty())
+        {
+            QString err;
+            if (ensureMiraboxHardwareInitialized(&err))
+            {
+                (void)writeMiraboxReports(
+                    mirabox_.setKeyFace(ev->keyIndex, face, jpeg),
+                    QStringLiteral("M18 %1 -> %2")
+                        .arg(label, active ? QStringLiteral("ON") : QStringLiteral("OFF")),
+                    &err);
+            }
+        }
+    }
+
     rebuildMiraboxState();
 }
 
@@ -4963,6 +5011,27 @@ void ConsoleAppController::setMiraboxActionFeedback(
     }
 }
 
+const ConsoleAppController::MiraboxKeyImageCache& ConsoleAppController::miraboxKeyImage(int keyIndex)
+{
+    using namespace astro::devices::mirabox_m18;
+    const auto idx = static_cast<std::size_t>(std::clamp(keyIndex, 0, kLcdKeyCount - 1));
+    auto& entry = miraboxImageCache_[idx];
+    const auto& st = mirabox_.state();
+    const auto& face = st.faces[idx];
+    const bool toggled = st.toggled[idx];
+    if (!entry.valid || !(entry.face == face) || entry.toggled != toggled)
+    {
+        entry.face = face;
+        entry.toggled = toggled;
+        entry.jpeg = renderMiraboxKeyJpeg(face, toggled);
+        entry.dataUrl = entry.jpeg.isEmpty()
+            ? QString()
+            : QStringLiteral("data:image/jpeg;base64,%1").arg(QString::fromLatin1(entry.jpeg.toBase64()));
+        entry.valid = true;
+    }
+    return entry;
+}
+
 bool ConsoleAppController::writeMiraboxReports(
     const astro::devices::mirabox_m18::MiraboxOutputResult& result,
     const QString& summary,
@@ -5073,7 +5142,8 @@ void ConsoleAppController::setMiraboxKeyFace(int keyIndex, const QString& text, 
 
     QString err;
     const bool ready = ensureMiraboxHardwareInitialized(&err);
-    const QByteArray jpeg = renderMiraboxKeyJpeg(face);
+    const bool active = mirabox_.state().toggled[static_cast<std::size_t>(keyIndex)];
+    const QByteArray jpeg = renderMiraboxKeyJpeg(face, active);
     if (jpeg.isEmpty())
     {
         mirabox_.setKeyFaceDraft(keyIndex, face);
@@ -5192,7 +5262,8 @@ void ConsoleAppController::pushMiraboxFaces()
     std::array<QByteArray, kLcdKeyCount> jpegs;
     for (int i = 0; i < kLcdKeyCount; ++i)
     {
-        jpegs[static_cast<std::size_t>(i)] = renderMiraboxKeyJpeg(mirabox_.state().faces[static_cast<std::size_t>(i)]);
+        const auto idx = static_cast<std::size_t>(i);
+        jpegs[idx] = miraboxKeyImage(i).jpeg;
         if (jpegs[static_cast<std::size_t>(i)].isEmpty())
         {
             setMiraboxActionFeedback(
@@ -5266,9 +5337,13 @@ void ConsoleAppController::rebuildMiraboxState()
         if (info.hasDisplay)
         {
             const auto& face = st.faces[idx];
+            const bool toggled = st.toggled[idx];
             row.insert(QStringLiteral("text"), face.text);
+            row.insert(QStringLiteral("displayText"), faceDisplayText(face, toggled));
+            row.insert(QStringLiteral("toggled"), toggled);
             row.insert(QStringLiteral("backgroundHex"), face.backgroundHex);
             row.insert(QStringLiteral("textHex"), face.textHex);
+            row.insert(QStringLiteral("imageDataUrl"), miraboxKeyImage(info.index).dataUrl);
         }
         keys.append(row);
     }

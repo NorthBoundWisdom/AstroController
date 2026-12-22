@@ -1876,7 +1876,8 @@ void TestDevices::testMiraboxM18CatalogAndInputDecode()
     QVERIFY(sim.state().pressed[15]);
     QCOMPARE(sim.recentInputEvents().back().source, astro::kit::DeviceSource::Simulation);
 
-    // Hardware report is recorded as Hardware / PhysicalUsb.
+    // Hardware report is recorded as Hardware / PhysicalUsb and toggles LCD key visual state on DOWN.
+    QVERIFY(!sim.state().toggled[0]);
     report[9] = static_cast<char>(0x01);
     report[10] = static_cast<char>(0x01);
     QVERIFY(sim.applyInputReport(report, 50, /*fromHardware=*/true).has_value());
@@ -1884,6 +1885,23 @@ void TestDevices::testMiraboxM18CatalogAndInputDecode()
     QCOMPARE(sim.recentInputEvents().back().provenance.transportOrigin,
              astro::kit::EndpointTransportOrigin::PhysicalUsb);
     QCOMPARE(sim.state().inputReportCount, quint64(1));
+    QVERIFY(sim.state().toggled[0]);
+
+    // Release preserves toggled state; next press flips it back OFF.
+    report[10] = static_cast<char>(0x00);
+    QVERIFY(sim.applyInputReport(report, 60, /*fromHardware=*/true).has_value());
+    QVERIFY(sim.state().toggled[0]);
+    report[10] = static_cast<char>(0x01);
+    QVERIFY(sim.applyInputReport(report, 70, /*fromHardware=*/true).has_value());
+    QVERIFY(!sim.state().toggled[0]);
+
+    // Optional OFF/ON label pairs split cleanly on '/'.
+    const MiraboxKeyFace pairFace{QStringLiteral("静音/已静音"), QStringLiteral("#1E293B"), QStringLiteral("#FFFFFF")};
+    QCOMPARE(faceDisplayText(pairFace, false), QStringLiteral("静音"));
+    QCOMPARE(faceDisplayText(pairFace, true), QStringLiteral("已静音"));
+    const MiraboxKeyFace singleFace{QStringLiteral("K1"), QStringLiteral("#1E293B"), QStringLiteral("#FFFFFF")};
+    QCOMPARE(faceDisplayText(singleFace, false), QStringLiteral("K1"));
+    QCOMPARE(faceDisplayText(singleFace, true), QStringLiteral("K1"));
 }
 
 void TestDevices::testMiraboxM18OutputEncoding()

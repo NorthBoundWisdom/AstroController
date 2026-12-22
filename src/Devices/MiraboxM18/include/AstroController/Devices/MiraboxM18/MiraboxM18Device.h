@@ -28,6 +28,7 @@ struct MiraboxKeyFace
 struct MiraboxM18State
 {
     std::array<bool, kKeyCount> pressed{};
+    std::array<bool, kLcdKeyCount> toggled{};
     std::array<MiraboxKeyFace, kLcdKeyCount> faces;
     std::array<MiraboxRgb, kLedCount> leds{};
     int brightness = kDefaultBrightness;
@@ -97,6 +98,8 @@ public:
                                    const QByteArray& jpeg);
     /// Updates only the local face draft (zero HID output; safe in listen-only mode).
     void setKeyFaceDraft(int keyIndex, const MiraboxKeyFace& face);
+    /// Flips the visual toggle state of a display key and returns the new state.
+    bool toggleKey(int keyIndex);
     MiraboxOutputResult clearKey(int keyIndex);
     /// Re-sends the given rendered images for all display keys followed by one commit.
     MiraboxOutputResult pushAllFaces(const std::array<QByteArray, kLcdKeyCount>& jpegs);
@@ -117,6 +120,10 @@ private:
 };
 
 MiraboxKeyFace defaultKeyFace(int keyIndex);
+
+/// Resolves the text shown for OFF (`active == false`) or ON (`active == true`).
+/// Labels containing `/` (e.g. "静音/已静音") display the first part when OFF and the second when ON.
+QString faceDisplayText(const MiraboxKeyFace& face, bool active);
 
 /// SurfacePlugins ControlProfile: simulation 1.3 or hardware 1.4 (acceptsInput = false).
 astro::plugins::ControlProfile makeMiraboxM18ControlProfile(bool hardwareOrigin = false);

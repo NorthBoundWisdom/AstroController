@@ -74,6 +74,8 @@ Item {
                     row: lcd ? Math.floor(k / 5) : 3,
                     column: lcd ? (k % 5) : (k - 15),
                     pressed: k === 2,
+                    toggled: k === 1,
+                    displayText: lcd ? (k === 1 ? "LIVE" : ("K" + (k + 1))) : undefined,
                     inputCode: lcd ? k + 1 : [0x25, 0x30, 0x31][k - 15],
                     text: lcd ? ("K" + (k + 1)) : undefined,
                     backgroundHex: lcd ? "#1D4ED8" : undefined,
@@ -637,7 +639,11 @@ Item {
             showOnly(miraboxPanel)
             mockController.resetCalls()
 
-            // Pressed state from the model and press/release forwarding on an LCD key
+            // Pressed and toggled states from the model + press/release forwarding on an LCD key
+            var key1 = findChild(miraboxPanel, "miraboxKey_1")
+            verify(key1 !== null)
+            verify(key1.isToggled)
+            compare(key1.shownText, "LIVE")
             var key2 = findChild(miraboxPanel, "miraboxKey_2")
             verify(key2 !== null)
             verify(key2.isDown)

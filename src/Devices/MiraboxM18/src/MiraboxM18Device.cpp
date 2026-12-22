@@ -27,6 +27,22 @@ MiraboxKeyFace defaultKeyFace(int keyIndex)
     return face;
 }
 
+QString faceDisplayText(const MiraboxKeyFace& face, bool active)
+{
+    const QString trimmed = face.text.trimmed();
+    const qsizetype slash = trimmed.indexOf(QLatin1Char('/'));
+    if (slash > 0 && slash + 1 < trimmed.size())
+    {
+        const QString offPart = trimmed.left(slash).trimmed();
+        const QString onPart = trimmed.mid(slash + 1).trimmed();
+        if (!offPart.isEmpty() && !onPart.isEmpty())
+        {
+            return active ? onPart : offPart;
+        }
+    }
+    return trimmed;
+}
+
 MiraboxM18Simulator::MiraboxM18Simulator()
 {
     reset();
@@ -99,7 +115,13 @@ QByteArray MiraboxM18Simulator::pressKey(int keyIndex, bool pressed, qint64 nowM
     {
         return {};
     }
+    const bool wasPressed = state_.pressed[static_cast<std::size_t>(keyIndex)];
     state_.pressed[static_cast<std::size_t>(keyIndex)] = pressed;
+    if (pressed && !wasPressed && keyIndex < kLcdKeyCount)
+    {
+        state_.toggled[static_cast<std::size_t>(keyIndex)] =
+            !state_.toggled[static_cast<std::size_t>(keyIndex)];
+    }
     recordInputEvent(info->id, pressed, nowMs, /*fromHardware=*/false);
     return encodeInputReport(keyIndex, pressed);
 }
@@ -113,7 +135,13 @@ MiraboxM18Simulator::applyInputReport(const QByteArray& report, qint64 nowMs, bo
         return std::nullopt;
     }
     ++state_.inputReportCount;
+    const bool wasPressed = state_.pressed[static_cast<std::size_t>(ev->keyIndex)];
     state_.pressed[static_cast<std::size_t>(ev->keyIndex)] = ev->pressed;
+    if (ev->pressed && !wasPressed && ev->keyIndex >= 0 && ev->keyIndex < kLcdKeyCount)
+    {
+        state_.toggled[static_cast<std::size_t>(ev->keyIndex)] =
+            !state_.toggled[static_cast<std::size_t>(ev->keyIndex)];
+    }
     recordInputEvent(ev->controlId, ev->pressed, nowMs, fromHardware);
     return ev;
 }
@@ -217,6 +245,17 @@ void MiraboxM18Simulator::setKeyFaceDraft(int keyIndex, const MiraboxKeyFace& fa
     {
         state_.faces[static_cast<std::size_t>(keyIndex)] = face;
     }
+}
+
+bool MiraboxM18Simulator::toggleKey(int keyIndex)
+{
+    if (keyIndex < 0 || keyIndex >= kLcdKeyCount)
+    {
+        return false;
+    }
+    const auto idx = static_cast<std::size_t>(keyIndex);
+    state_.toggled[idx] = !state_.toggled[idx];
+    return state_.toggled[idx];
 }
 
 MiraboxOutputResult MiraboxM18Simulator::clearKey(int keyIndex)

@@ -240,6 +240,15 @@ private:
         const QString& tone,
         int writtenKey = -1,
         bool isRepaint = false);
+    struct MiraboxKeyImageCache
+    {
+        astro::devices::mirabox_m18::MiraboxKeyFace face;
+        bool toggled = false;
+        bool valid = false;
+        QByteArray jpeg;
+        QString dataUrl;
+    };
+    const MiraboxKeyImageCache& miraboxKeyImage(int keyIndex);
     bool writeMiraboxReports(
         const astro::devices::mirabox_m18::MiraboxOutputResult& result,
         const QString& summary,
@@ -312,6 +321,7 @@ private:
     int miraboxActionSeq_ = 0;
     int miraboxRepaintSeq_ = 0;
     int miraboxLastWrittenKey_ = -1;
+    std::array<MiraboxKeyImageCache, astro::devices::mirabox_m18::kLcdKeyCount> miraboxImageCache_{};
 
     double faderPortEncoder01_ = 0.5;
     double xTouchOneJogAngle_ = 0.0;

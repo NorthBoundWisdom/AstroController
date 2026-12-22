@@ -153,7 +153,14 @@ Rectangle {
         }
         if (dev === "mirabox-m18") {
             const keys = (appController.miraboxState && appController.miraboxState.keys) ? appController.miraboxState.keys : []
-            return keys.filter(k => k.hasDisplay).map(k => ({ id: k.id, label: k.label + " · " + (k.text || ""), pressed: k.pressed, ledOn: true, rgbHex: k.backgroundHex, hasRgb: true }))
+            return keys.filter(k => k.hasDisplay).map(k => ({
+                id: k.id,
+                label: k.label + " · " + (k.displayText || k.text || ""),
+                pressed: k.pressed,
+                ledOn: Boolean(k.toggled),
+                rgbHex: k.toggled ? "#10B981" : k.backgroundHex,
+                hasRgb: true
+            }))
         }
         return (appController.bcr2000State && appController.bcr2000State.buttons) ? appController.bcr2000State.buttons : []
     }

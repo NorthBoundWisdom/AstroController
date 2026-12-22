@@ -387,18 +387,23 @@ Item {
                             readonly property var keyData: root.keyAt(index)
                             readonly property bool isSelected: root.selectedControlId === keyData.id
                             readonly property bool isDown: Boolean(keyData.pressed) || keyMouse.pressed
+                            readonly property bool isToggled: Boolean(keyData.toggled)
+                            readonly property string imageUrl: (keyData.imageDataUrl !== undefined) ? String(keyData.imageDataUrl) : ""
+                            readonly property string shownText: (keyData.displayText !== undefined && String(keyData.displayText).length > 0)
+                                ? String(keyData.displayText)
+                                : String(keyData.text || "")
                             readonly property bool isFlashing: root.flashKeyIndex === index && root.keyFlash > 0.01
                             width: 84
                             height: 84
 
-                            // Milled individual square socket on the matte deck
+                            // Milled individual square socket on the matte deck (single crisp highlight ring)
                             Rectangle {
                                 anchors.fill: parent
                                 radius: 13
-                                color: "#090A0D"
-                                border.width: 1
-                                border.color: keyCell.isSelected ? "#38BDF8"
-                                    : (keyCell.isDown ? "#FACC15" : "#343942")
+                                color: "#08090C"
+                                border.width: (keyCell.isSelected || keyCell.isDown) ? 1.8 : 1
+                                border.color: keyCell.isDown ? "#FACC15"
+                                    : (keyCell.isSelected ? "#38BDF8" : "#2D323A")
                             }
 
                             // Raised clear-acrylic keycap shell (shifts slightly down on press)
@@ -409,40 +414,68 @@ Item {
                                 width: parent.width - (keyCell.isDown ? 8 : 6)
                                 height: parent.height - (keyCell.isDown ? 8 : 6)
                                 radius: 10
-                                color: "#121418"
+                                color: "#0F1115"
                                 border.width: 1
-                                border.color: keyCell.isSelected ? "#38BDF8" : "#2D323A"
+                                border.color: "#22262E"
 
-                                // Inner 1:1 square 64x64 LCD screen
+                                // Inner 1:1 64x64 hardware LCD viewport
                                 Rectangle {
                                     id: keyScreen
                                     anchors.fill: parent
                                     anchors.margins: 4
-                                    radius: 7
-                                    color: String(keyCell.keyData.backgroundHex || "#1E293B")
-                                    opacity: Math.max(0.22, root.brightness / 100.0)
+                                    radius: 6
+                                    color: "#000000"
+                                    clip: true
 
-                                    Text {
+                                    // Exact 64x64 hardware pixel buffer rendered by MiraboxKeyRenderer
+                                    Image {
+                                        id: hwPixels
                                         anchors.fill: parent
-                                        anchors.margins: 5
-                                        text: String(keyCell.keyData.text || "")
-                                        color: String(keyCell.keyData.textHex || "#F8FAFC")
-                                        font.pixelSize: 16
-                                        font.bold: true
-                                        wrapMode: Text.WordWrap
-                                        fontSizeMode: Text.Fit
-                                        minimumPixelSize: 8
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
+                                        visible: keyCell.imageUrl.length > 0
+                                        source: keyCell.imageUrl
+                                        fillMode: Image.Stretch
+                                        smooth: true
+                                        mipmap: true
+                                        cache: false
+                                    }
+
+                                    // Fallback preview when rendered without C++ image buffer (e.g. QML unit tests)
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        visible: keyCell.imageUrl.length === 0
+                                        radius: 5
+                                        color: keyCell.isToggled ? "#F1F5F9" : String(keyCell.keyData.backgroundHex || "#1E293B")
+                                        border.width: keyCell.isToggled ? 2 : 0
+                                        border.color: "#10B981"
+
+                                        Text {
+                                            anchors.fill: parent
+                                            anchors.margins: 6
+                                            text: keyCell.shownText
+                                            color: keyCell.isToggled ? "#0F172A" : String(keyCell.keyData.textHex || "#F8FAFC")
+                                            font.pixelSize: 16
+                                            font.bold: true
+                                            wrapMode: Text.WordWrap
+                                            fontSizeMode: Text.Fit
+                                            minimumPixelSize: 8
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+                                    }
+
+                                    // Authentic LCD backlight dimming veil (keeps colors rich instead of muddy gray)
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        color: "#000000"
+                                        opacity: Math.max(0.0, Math.min(0.72, (1.0 - root.brightness / 100.0) * 0.72))
                                     }
 
                                     // Write / full-repaint confirmation sheen
                                     Rectangle {
                                         anchors.fill: parent
-                                        radius: parent.radius
                                         color: "#E0F2FE"
-                                        opacity: Math.max(root.repaintFlash * 0.45,
-                                                          keyCell.isFlashing ? root.keyFlash * 0.55 : 0.0)
+                                        opacity: Math.max(root.repaintFlash * 0.4,
+                                                          keyCell.isFlashing ? root.keyFlash * 0.45 : 0.0)
                                     }
                                 }
 
@@ -452,25 +485,12 @@ Item {
                                     anchors.right: parent.right
                                     anchors.top: parent.top
                                     anchors.margins: 1
-                                    height: parent.height * 0.36
+                                    height: parent.height * 0.34
                                     radius: 9
                                     gradient: Gradient {
-                                        GradientStop { position: 0.0; color: "#22FFFFFF" }
+                                        GradientStop { position: 0.0; color: "#1CFFFFFF" }
                                         GradientStop { position: 1.0; color: "#00FFFFFF" }
                                     }
-                                }
-
-                                // Discreet key index watermark in corner
-                                Text {
-                                    anchors.right: parent.right
-                                    anchors.bottom: parent.bottom
-                                    anchors.rightMargin: 6
-                                    anchors.bottomMargin: 4
-                                    text: keyCell.keyData.label
-                                    color: "#CBD5E1"
-                                    font.pixelSize: 8
-                                    font.bold: true
-                                    opacity: 0.55
                                 }
                             }
 
