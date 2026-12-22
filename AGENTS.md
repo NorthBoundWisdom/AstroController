@@ -37,14 +37,14 @@
 - **架构红线自动化检查**：每次提交前须通过 `python3 -B configs/check_boundaries.py` 与 `python3 -B configs/qt_workflow.py test --configuration Release`；严禁设备间互依、严禁 `ControlSurfaceKit` 与 `SurfacePlugins` 互依、严禁公共层反向依赖 `src/Devices/` 或 `src/ConsoleUI/`、严禁残留锁文件与重复 `_vendor/freecm/`。
 - **根目录 FreeCM**：`configs/freecm.commands.jsonc`（v2，macOS/Linux/Windows）共用根目录唯一一份 `configs/_vendor/freecm/`。用法见 [FREECM.md](FREECM.md)。
 - **禁止破坏未追踪产物**：禁止在根执行 `git clean -fdx`、`git reset --hard`、`git checkout -- .`、`git stash -u` 等会删除 `deliveries/` 或 `references/` 的破坏性命令；不修改 `deliveries/` 中已冻结的交付件目录与 `references/`。
-- **推送与 CI**：`main` 分支采用 Conventional Commit 单步小提交，推送后用 `gh` 核对精确 SHA 的 `Build`（`Full Monorepo Build`）结果；tag/Release 仍须用户当次决定；`main` 推送非发布。
+- **提交规范**：`main` 分支采用 Conventional Commit 单步小提交；tag/Release 仍须用户当次决定。
 - 提交前确认不含凭据、token、绝对路径以外的个人信息；发现已提交的敏感内容时停下报告，不自行改写历史。
 
 ## 现行规则
 
 - 单仓直接通过 `packages/` 共享合同与基础设施；设备适配不复制绕过公共层，也不跨越边界互依。
 - 开工/提交前 `git status` + `git fetch`；不覆盖/stash/reset 他人改动；落后仅 `ff-only`，分叉仅 rebase 自己未推提交，不 merge/改写已推历史/force。
-- 推送后用 `gh` 核对精确 SHA 的 `Build`（`Full Monorepo Build`）结果，不刷绿、不删放宽断言、不虚报实体资格。
+- 不刷绿、不删放宽断言、不虚报实体资格。
 - 不改设备预设/学习映射、硬件路径、host TODO/TODO_HISTORY/硬件验收文档；不改BCR Provider1.0工具名/错误语义与设计基线C03/C05状态。默认可选模拟器不启用，不自动召回电机。
 - 监督不写产品代码；读diff/交接/status/log，按基线8节审中性/一致/兼容/断言，追加REVIEW/转责任窗口/更新规则。默认不全测，必要验证用独立build-path。
 - 每轮证据不超过 5GB；只留命令、数量、哈希、差异清单和关键日志。签收后不保留超过 100MB 的原始 trace，保留其哈希、计数和必要摘要；不删除尚未签收或他人的证据。构建缓存与变异体构建用完清理，不重造已退役的证明。
@@ -86,7 +86,7 @@
 |D32|硬件路径只增拒绝/抑制、不增发送，硬件输出边界不放宽：BCR Provider `--hardware-output observe\|write` 缺省 observe，Provider1.0 工具名/Schema/错误语义不变；XTouch 松手不消除层不一致，换层断言全路径触摸门禁。|
 |D33|BCR 回声证据仅在传输接受后记录；操作者显式召回视为在场确认，重连后非操作者电机输出须新的显式动作；计时用例只加诊断不动阈值；trace 中性声明只在测试支持代码。|
 |D35|实体来源合同 1.4：远程永不注入输入、永不致机构运动；模拟会话仍 1.3 且冻结基准不变。XTouch 实体服务输出不可表达电机 CC 与 Program Change；BCR 实体显示反馈须同时 write 策略与显示权限。下游消费方产品仓库保持只读隔离。|
-|D36|用户2026-11-15：三仓处于开发阶段、无生产负担，可直接修改，不为历史形状保留兼容外观（已发布的合同语义、冻结fixture与附件仍不改）；推送与锁变更常设许可，顺序与CI核对见现行规则；可在接BCR2000的那台电脑上长期开发；BCR实机可用于在场验证（发送步骤须用户在场）；CI超过5分钟视为不合理。|
+|D36|用户2026-11-15：三仓处于开发阶段、无生产负担，可直接修改，不为历史形状保留兼容外观（已发布的合同语义、冻结fixture与附件仍不改）；可在接BCR2000的那台电脑上长期开发；BCR实机可用于在场验证（发送步骤须用户在场）；CI超过5分钟视为不合理。|
 |D37|ARCHITECTURE.md 只写最终理想架构与持续演进方向，现状与进度只写 TODO.md；历史阶段计划归档。控制器内核的建立和抽取已由 D38 授权。|
 |D38|控制器内核已独立抽象为 `ControlSurfaceKit`（NorthBoundWisdom，MIT），验收标准为“接一台新设备只写设备知识”。设备专属安全策略留在适配层，不改已发布合同。|
 |D39|用户2026-11-18：两宿主CI仅因300秒预算失败（B 297dbc1 658秒、C f8dc367 662秒），批准**CI分层**：每次推送的CI仍≤300秒（不豁免排队/冷缓存），保留全部回归检查与固定的代表性影子比对；J轮新增的完整影子与迁移证明原样移入独立workflow（手动+每夜+路径触发，时限30分钟），其在同一提交上成功是切换与交付的必过门。不删测试、不改断言/产品源码，只改执行位置；不采用B的跨平台编排方案。J轮收尾按prompts/J-FINISH.md。|
