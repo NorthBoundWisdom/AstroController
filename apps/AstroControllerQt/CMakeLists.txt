@@ -32,6 +32,7 @@ qt_add_qml_module(AstroControllerQt
         qml/panels/XTouchCompactPanel.qml
         qml/panels/BCR2000Panel.qml
         qml/panels/Command8Panel.qml
+        qml/panels/MiraboxM18Panel.qml
 )
 
 # Static GeoControls modules are registered explicitly in GeoControlsSetup.cpp.

@@ -7,6 +7,8 @@
 #include "AstroController/Devices/Command8/Command8NativeSession.h"
 #include "AstroController/Devices/FaderPort/FaderPortDevice.h"
 #include "AstroController/Devices/FaderPort/FaderPortNativeSession.h"
+#include "AstroController/Devices/MiraboxM18/MiraboxM18Device.h"
+#include "AstroController/Devices/MiraboxM18/MiraboxM18HidTransport.h"
 #include "AstroController/Devices/XTouchCompact/XTouchCompactDevice.h"
 #include "AstroController/Devices/XTouchOne/XTouchOneDevice.h"
 #include "AstroController/Devices/XTouchOne/XTouchOneNativeSession.h"
@@ -82,6 +84,12 @@ private slots:
     void testCommand8ProfilesValid();
     void testCommand8NativeSession();
     void testCommand8InputIdentity();
+
+    // --- Mirabox M18 Stream Dock (USB HID) ---
+    void testMiraboxM18CatalogAndInputDecode();
+    void testMiraboxM18OutputEncoding();
+    void testMiraboxM18ListenOnlyBlocksAllOutput();
+    void testMiraboxM18ProfilesValid();
 };
 
 void TestDevices::testFaderPortProtocolDecodeEncode()
@@ -1822,6 +1830,193 @@ void TestDevices::testCommand8InputIdentity()
         QVERIFY(key["pressed"].toBool());
         QVERIFY(key["receivedAtSec"].toDouble() <= events["serverTimeSec"].toDouble());
     }
+}
+
+void TestDevices::testMiraboxM18CatalogAndInputDecode()
+{
+    using namespace astro::devices::mirabox_m18;
+
+    QCOMPARE(static_cast<int>(keyCatalog().size()), kKeyCount);
+    QCOMPARE(keyCatalog().front().id, QStringLiteral("lcd.1"));
+    QCOMPARE(keyCatalog().back().id, QStringLiteral("button.3"));
+    QVERIFY(modelFor(0x6603, 0x1012).has_value());
+    QVERIFY(!modelFor(0x6603, 0x9999).has_value());
+
+    // Firmware report: "ACK\0\0OK\0\0" + code + state
+    QByteArray report(kInputReportSize, '\0');
+    report.replace(0, 3, "ACK");
+    report[9] = static_cast<char>(0x07);
+    report[10] = static_cast<char>(0x01);
+    auto ev = decodeInputReport(report);
+    QVERIFY(ev.has_value());
+    QCOMPARE(ev->keyIndex, 6);
+    QCOMPARE(ev->controlId, QStringLiteral("lcd.7"));
+    QVERIFY(ev->pressed);
+
+    report[9] = static_cast<char>(kBottomRightCode);
+    report[10] = static_cast<char>(0x00);
+    ev = decodeInputReport(report);
+    QVERIFY(ev.has_value());
+    QCOMPARE(ev->controlId, QStringLiteral("button.3"));
+    QVERIFY(!ev->pressed);
+
+    // Command acks (code 0), unknown codes and non-ACK reports are ignored.
+    report[9] = 0;
+    QVERIFY(!decodeInputReport(report).has_value());
+    report[9] = static_cast<char>(0x40);
+    QVERIFY(!decodeInputReport(report).has_value());
+    QVERIFY(!decodeInputReport(QByteArray("NAK\0\0\0\0\0\0\x01\x01", 11)).has_value());
+
+    // Simulated report round-trips and is recorded as Simulation input.
+    MiraboxM18Simulator sim;
+    sim.setConnected(true);
+    const QByteArray tx = sim.pressKey(15, true, 42);
+    QCOMPARE(tx.size(), kInputReportSize);
+    QCOMPARE(decodeInputReport(tx)->controlId, QStringLiteral("button.1"));
+    QVERIFY(sim.state().pressed[15]);
+    QCOMPARE(sim.recentInputEvents().back().source, astro::kit::DeviceSource::Simulation);
+
+    // Hardware report is recorded as Hardware / PhysicalUsb.
+    report[9] = static_cast<char>(0x01);
+    report[10] = static_cast<char>(0x01);
+    QVERIFY(sim.applyInputReport(report, 50, /*fromHardware=*/true).has_value());
+    QCOMPARE(sim.recentInputEvents().back().source, astro::kit::DeviceSource::Hardware);
+    QCOMPARE(sim.recentInputEvents().back().provenance.transportOrigin,
+             astro::kit::EndpointTransportOrigin::PhysicalUsb);
+    QCOMPARE(sim.state().inputReportCount, quint64(1));
+}
+
+void TestDevices::testMiraboxM18OutputEncoding()
+{
+    using namespace astro::devices::mirabox_m18;
+
+    const QByteArray lig = encodeBrightness(150);
+    QCOMPARE(lig.size(), kOutputReportSize);
+    QVERIFY(lig.startsWith(QByteArray("CRT\0\0LIG\0\0", 10)));
+    QCOMPARE(static_cast<uint8_t>(lig.at(10)), uint8_t(100));
+
+    QVERIFY(encodeKeepAlive().startsWith(QByteArray("CRT\0\0CONNECT", 12)));
+    QVERIFY(encodeCommit().startsWith(QByteArray("CRT\0\0STP", 8)));
+    QCOMPARE(static_cast<uint8_t>(encodeClearAll().at(11)), uint8_t(0xFF));
+
+    // Image slots flip rows: top-left key 0 -> slot 11, bottom-right key 14 -> slot 5.
+    QCOMPARE(*imageSlotForKey(0), uint8_t(11));
+    QCOMPARE(*imageSlotForKey(14), uint8_t(5));
+    QCOMPARE(*imageSlotForKey(7), uint8_t(8));
+    QVERIFY(!imageSlotForKey(15).has_value());
+    QCOMPARE(static_cast<uint8_t>(encodeClearKey(0).at(11)), uint8_t(11));
+
+    const QByteArray jpeg(2500, '\x5A');
+    const auto reports = encodeKeyImage(0, jpeg);
+    QCOMPARE(static_cast<int>(reports.size()), 1 + 3); // header + ceil(2500/1024)
+    QVERIFY(reports.front().startsWith(QByteArray("CRT\0\0BAT\0\0", 10)));
+    QCOMPARE(static_cast<uint8_t>(reports.front().at(10)), uint8_t(2500 >> 8));
+    QCOMPARE(static_cast<uint8_t>(reports.front().at(11)), uint8_t(2500 & 0xFF));
+    QCOMPARE(static_cast<uint8_t>(reports.front().at(12)), uint8_t(11));
+    for (const auto& r : reports)
+    {
+        QCOMPARE(r.size(), kOutputReportSize);
+    }
+    QCOMPARE(reports[3].at(2500 - 2048 - 1), '\x5A');
+    QCOMPARE(reports[3].at(2500 - 2048), '\0');
+    QVERIFY(encodeKeyImage(15, jpeg).empty());
+    QVERIFY(encodeKeyImage(0, {}).empty());
+
+    std::array<MiraboxRgb, kLedCount> leds{};
+    leds[0] = {1, 2, 3};
+    leds[23] = {7, 8, 9};
+    const QByteArray setlb = encodeLedColors(leds);
+    QVERIFY(setlb.startsWith(QByteArray("CRT\0\0SETLB", 10)));
+    QCOMPARE(static_cast<uint8_t>(setlb.at(10)), uint8_t(1));
+    QCOMPARE(static_cast<uint8_t>(setlb.at(12)), uint8_t(3));
+    QCOMPARE(static_cast<uint8_t>(setlb.at(10 + 23 * 3 + 2)), uint8_t(9));
+
+    QCOMPARE(parseHexColor(QStringLiteral("#3b82f6")).value(), (MiraboxRgb{0x3B, 0x82, 0xF6}));
+    QCOMPARE(toHexColor({0x3B, 0x82, 0xF6}), QStringLiteral("#3B82F6"));
+    QVERIFY(!parseHexColor(QStringLiteral("blue")).has_value());
+}
+
+void TestDevices::testMiraboxM18ListenOnlyBlocksAllOutput()
+{
+    using namespace astro::devices::mirabox_m18;
+
+    MiraboxM18Simulator sim;
+    sim.setConnected(true);
+    QVERIFY(sim.state().listenOnly); // safe default
+
+    const QByteArray jpeg(800, '\x11');
+    std::array<QByteArray, kLcdKeyCount> jpegs;
+    jpegs.fill(jpeg);
+    const MiraboxKeyFace face{QStringLiteral("GO"), QStringLiteral("#15803D"), QStringLiteral("#FFFFFF")};
+
+    const std::vector<MiraboxOutputResult> blocked = {
+        sim.initialize(0),        sim.keepAlive(0),        sim.setBrightness(10),
+        sim.setAllLeds({9, 9, 9}), sim.setKeyFace(0, face, jpeg), sim.clearKey(1),
+        sim.pushAllFaces(jpegs),
+    };
+    for (const auto& res : blocked)
+    {
+        QVERIFY(!res.accepted);
+        QVERIFY(res.reports.empty());
+        QCOMPARE(res.reason, QStringLiteral("listen-only"));
+    }
+    QCOMPARE(sim.state().brightness, kDefaultBrightness);
+    QVERIFY(sim.state().faces[0].text != QStringLiteral("GO"));
+
+    sim.setListenOnly(false);
+    const auto init = sim.initialize(5);
+    QVERIFY(init.accepted);
+    QCOMPARE(static_cast<int>(init.reports.size()), 5);
+    QVERIFY(init.reports.front().startsWith(QByteArray("CRT\0\0DIS", 8)));
+    QVERIFY(sim.state().initialized);
+
+    const auto faceRes = sim.setKeyFace(0, face, jpeg);
+    QVERIFY(faceRes.accepted);
+    QCOMPARE(static_cast<int>(faceRes.reports.size()), 3); // BAT + 1 chunk + STP
+    QCOMPARE(sim.state().faces[0].text, QStringLiteral("GO"));
+    QVERIFY(!sim.setKeyFace(15, face, jpeg).accepted); // bottom buttons have no display
+
+    const auto all = sim.pushAllFaces(jpegs);
+    QVERIFY(all.accepted);
+    QCOMPARE(static_cast<int>(all.reports.size()), kLcdKeyCount * 2 + 1);
+
+    sim.setConnected(false);
+    QCOMPARE(sim.setBrightness(30).reason, QStringLiteral("not connected"));
+    QVERIFY(!sim.state().initialized);
+
+    // Non-macOS builds must report a clear unsupported error rather than silently succeed.
+    auto transport = createPlatformMiraboxHidTransport();
+    QVERIFY(transport != nullptr);
+#if !defined(__APPLE__)
+    QVERIFY(!transport->isSupported());
+    QString err;
+    QVERIFY(!transport->open(QString(), &err));
+    QVERIFY(!err.isEmpty());
+#endif
+    QVERIFY(!transport->isOpen());
+}
+
+void TestDevices::testMiraboxM18ProfilesValid()
+{
+    using namespace astro::devices::mirabox_m18;
+
+    const auto sim = makeMiraboxM18ControlProfile(false);
+    QCOMPARE(sim.version, QStringLiteral("1.3"));
+    QVERIFY(sim.capabilities.contains(QStringLiteral("simulation")));
+    QVERIFY(sim.validate().isOk());
+
+    const auto hw = makeMiraboxM18ControlProfile(true);
+    QCOMPARE(hw.version, QStringLiteral("1.4"));
+    QVERIFY(hw.validate().isOk());
+    for (const auto& ctrl : hw.controls)
+    {
+        QCOMPARE(ctrl.acceptsInput.value_or(true), false);
+    }
+
+    const auto ws = makeMiraboxM18WorkspaceProfile();
+    QVERIFY(ws.isValid());
+    QCOMPARE(ws.deviceId, QStringLiteral("mirabox-m18"));
+    QCOMPARE(static_cast<int>(ws.defaultBindings.size()), kKeyCount);
 }
 
 QTEST_MAIN(TestDevices)

@@ -14,7 +14,7 @@ if str(REPO_ROOT / "configs") not in sys.path:
 from _vendor.freecm.errors import RepoCommandManifestError  # noqa: E402
 from _vendor.freecm.repo_commands import validate_repo_command_manifest  # noqa: E402
 
-DEVICES = ("FaderPort", "XTouchOne", "XTouchCompact", "BCR2000", "Command8")
+DEVICES = ("FaderPort", "XTouchOne", "XTouchCompact", "BCR2000", "Command8", "MiraboxM18")
 SHARED_LAYERS = (
     "SurfacePlugins",
     "ControlSurfaceKit",

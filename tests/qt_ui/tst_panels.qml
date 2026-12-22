@@ -60,6 +60,46 @@ Item {
         property var xTouchCompactState: _makeCompactState("A", false)
         property var bcr2000State: _makeBcrState(0)
         property var command8State: _makeCommand8State(true)
+        property var miraboxState: _makeMiraboxState()
+
+        function _makeMiraboxState() {
+            var keys = []
+            for (var k = 0; k < 18; ++k) {
+                var lcd = k < 15
+                keys.push({
+                    index: k,
+                    id: lcd ? ("lcd." + (k + 1)) : ("button." + (k - 14)),
+                    label: lcd ? ("K" + (k + 1)) : ("B" + (k - 14)),
+                    hasDisplay: lcd,
+                    row: lcd ? Math.floor(k / 5) : 3,
+                    column: lcd ? (k % 5) : (k - 15),
+                    pressed: k === 2,
+                    inputCode: lcd ? k + 1 : [0x25, 0x30, 0x31][k - 15],
+                    text: lcd ? ("K" + (k + 1)) : undefined,
+                    backgroundHex: lcd ? "#1D4ED8" : undefined,
+                    textHex: lcd ? "#F8FAFC" : undefined
+                })
+            }
+            var leds = []
+            for (var l = 0; l < 24; ++l) leds.push(l % 2 === 0 ? "#780000" : "#000000")
+            return { keys: keys, leds: leds, brightness: 60, connected: true, hidOpen: true, writeActive: false, columns: 5, rows: 3 }
+        }
+
+        function setMiraboxKeyFace(index, text, bgHex) {
+            calls.push({ fn: "setMiraboxKeyFace", index: index, text: String(text), bgHex: String(bgHex) })
+        }
+
+        function setMiraboxBrightness(percent) {
+            calls.push({ fn: "setMiraboxBrightness", percent: percent })
+        }
+
+        function setMiraboxLedColor(hex) {
+            calls.push({ fn: "setMiraboxLedColor", hex: String(hex) })
+        }
+
+        function pushMiraboxFaces() {
+            calls.push({ fn: "pushMiraboxFaces" })
+        }
 
         function _makeCompactState(layer, mismatch) {
             var faders = []
@@ -274,6 +314,13 @@ Item {
         controller: mockController
     }
 
+    MiraboxM18Panel {
+        id: miraboxPanel
+        anchors.fill: parent
+        visible: false
+        controller: mockController
+    }
+
     // Standalone null-controller panel instances to verify zero TypeErrors when controller === null
     Item {
         id: nullPanelsContainer
@@ -286,6 +333,7 @@ Item {
         XTouchCompactPanel { id: nullXtc; anchors.fill: parent; controller: null }
         BCR2000Panel { id: nullBcr; anchors.fill: parent; controller: null }
         Command8Panel { id: nullC8; anchors.fill: parent; controller: null }
+        MiraboxM18Panel { id: nullMb; anchors.fill: parent; controller: null }
     }
 
     TestCase {
@@ -299,6 +347,7 @@ Item {
             xTouchCompactPanel.visible = (panel === xTouchCompactPanel)
             bcr2000Panel.visible = (panel === bcr2000Panel)
             command8Panel.visible = (panel === command8Panel)
+            miraboxPanel.visible = (panel === miraboxPanel)
             waitForRendering(panel)
         }
 
@@ -362,6 +411,7 @@ Item {
             verify(xTouchCompactPanel.width > 0 && xTouchCompactPanel.height > 0)
             verify(bcr2000Panel.width > 0 && bcr2000Panel.height > 0)
             verify(command8Panel.width > 0 && command8Panel.height > 0)
+            verify(miraboxPanel.width > 0 && miraboxPanel.height > 0)
 
             // Verify null-controller standalone panels have positive geometry and safe defaults
             verify(nullFp.width > 0 && nullFp.height > 0)
@@ -369,6 +419,7 @@ Item {
             verify(nullXtc.width > 0 && nullXtc.height > 0)
             verify(nullBcr.width > 0 && nullBcr.height > 0)
             verify(nullC8.width > 0 && nullC8.height > 0)
+            verify(nullMb.width > 0 && nullMb.height > 0)
         }
 
         function test_02_faderport_interactions_and_touch_visual() {
@@ -582,12 +633,54 @@ Item {
             verify(hasCall("nudgeEncoder", function(c) { return c.index === 0 && c.delta > 0 }))
         }
 
+        function test_05c_mirabox_keys_face_editor_brightness_and_leds() {
+            showOnly(miraboxPanel)
+            mockController.resetCalls()
+
+            // Pressed state from the model and press/release forwarding on an LCD key
+            var key2 = findChild(miraboxPanel, "miraboxKey_2")
+            verify(key2 !== null)
+            verify(key2.isDown)
+            var key0 = findChild(miraboxPanel, "miraboxKey_0")
+            mouseClick(key0)
+            verify(hasCall("pressButton", function(c) { return c.buttonId === "lcd.1" && c.pressed === true }))
+            verify(hasCall("pressButton", function(c) { return c.buttonId === "lcd.1" && c.pressed === false }))
+            compare(mockController.selectedControlId, "lcd.1")
+
+            // Bottom mechanical button
+            mockController.resetCalls()
+            mouseClick(findChild(miraboxPanel, "miraboxButton_2"))
+            verify(hasCall("pressButton", function(c) { return c.buttonId === "button.3" && c.pressed === true }))
+
+            // Face editor writes the selected key
+            mockController.selectedControlId = "lcd.4"
+            mockController.resetCalls()
+            var input = findChild(miraboxPanel, "miraboxLabelInput")
+            verify(input !== null)
+            input.text = "REC"
+            mouseClick(findChild(miraboxPanel, "miraboxFaceSwatch_4"))
+            verify(hasCall("setMiraboxKeyFace", function(c) { return c.index === 3 && c.text === "REC" && c.bgHex === "#BE123C" }))
+
+            // Brightness track and LED ring swatches
+            mockController.resetCalls()
+            var track = findChild(miraboxPanel, "miraboxBrightness")
+            mouseClick(track, track.width * 0.25, track.height / 2)
+            verify(hasCall("setMiraboxBrightness", function(c) { return c.percent >= 20 && c.percent <= 30 }))
+            mouseClick(findChild(miraboxPanel, "miraboxLedSwatch_3"))
+            verify(hasCall("setMiraboxLedColor", function(c) { return c.hex === "#22C55E" }))
+            mouseClick(findChild(miraboxPanel, "miraboxRepaint"))
+            verify(hasCall("pushMiraboxFaces"))
+
+            compare(findChild(miraboxPanel, "miraboxLed_0").colorHex, "#780000")
+            mockController.selectedControlId = ""
+        }
+
         function test_06_responsive_viewport_sizing() {
             var sizes = [
                 { w: 960,  h: 640 },
                 { w: 1280, h: 820 }
             ]
-            var panels = [faderPortPanel, xTouchOnePanel, xTouchCompactPanel, bcr2000Panel, command8Panel]
+            var panels = [faderPortPanel, xTouchOnePanel, xTouchCompactPanel, bcr2000Panel, command8Panel, miraboxPanel]
             for (var s = 0; s < sizes.length; ++s) {
                 testRoot.width = sizes[s].w
                 testRoot.height = sizes[s].h

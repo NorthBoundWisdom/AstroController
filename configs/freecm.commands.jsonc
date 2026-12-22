@@ -285,6 +285,21 @@
         ]
       },
       {
+        "id": "mac-mirabox-m18",
+        "label": "Mirabox M18",
+        "command": "python3",
+        "args": [
+          "-B",
+          "configs/qt_workflow.py",
+          "run",
+          "--device",
+          "mirabox-m18"
+        ],
+        "configurations": [
+          "mac-qt"
+        ]
+      },
+      {
         "id": "linux-faderport",
         "label": "FaderPort v2",
         "command": "python3",

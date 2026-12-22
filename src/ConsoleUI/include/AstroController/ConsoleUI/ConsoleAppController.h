@@ -6,6 +6,8 @@
 #include "AstroController/Devices/BCR2000/BCR2000Device.h"
 #include "AstroController/Devices/Command8/Command8Device.h"
 #include "AstroController/Devices/FaderPort/FaderPortDevice.h"
+#include "AstroController/Devices/MiraboxM18/MiraboxM18Device.h"
+#include "AstroController/Devices/MiraboxM18/MiraboxM18HidTransport.h"
 #include "AstroController/Devices/XTouchCompact/XTouchCompactDevice.h"
 #include "AstroController/Devices/XTouchOne/XTouchOneDevice.h"
 #include "AstroController/SurfacePlugins/BusinessPlugins.h"
@@ -82,6 +84,7 @@ class ConsoleAppController : public QObject
     Q_PROPERTY(QVariantMap xTouchCompactState READ xTouchCompactState NOTIFY xTouchCompactStateChanged)
     Q_PROPERTY(QVariantMap bcr2000State READ bcr2000State NOTIFY bcr2000StateChanged)
     Q_PROPERTY(QVariantMap command8State READ command8State NOTIFY command8StateChanged)
+    Q_PROPERTY(QVariantMap miraboxState READ miraboxState NOTIFY miraboxStateChanged)
 
 public:
     explicit ConsoleAppController(
@@ -132,6 +135,10 @@ public:
     QVariantMap xTouchCompactState() const { return xTouchCompactState_; }
     QVariantMap bcr2000State() const { return bcr2000State_; }
     QVariantMap command8State() const { return command8State_; }
+    QVariantMap miraboxState() const { return miraboxState_; }
+
+    /// Replaces the Mirabox HID transport (tests inject fakes; default is created lazily).
+    void setMiraboxHidTransport(std::unique_ptr<astro::devices::mirabox_m18::IMiraboxHidTransport> transport);
 
     Q_INVOKABLE void selectDevice(const QString& deviceId);
     Q_INVOKABLE void setMode(const QString& mode);
@@ -172,6 +179,11 @@ public:
     Q_INVOKABLE void setParameterValue(const QString& controlId, double value01);
     Q_INVOKABLE void sendCommand8Heartbeat();
     Q_INVOKABLE void setCommand8LcdCell(int row, int stripIndex, const QString& text);
+    Q_INVOKABLE void setMiraboxKeyFace(int keyIndex, const QString& text, const QString& backgroundHex);
+    Q_INVOKABLE void setMiraboxBrightness(int percent);
+    Q_INVOKABLE void setMiraboxLedColor(const QString& hex);
+    Q_INVOKABLE void pushMiraboxFaces();
+    Q_INVOKABLE void sendMiraboxKeepAlive();
 
 signals:
     void activeDeviceChanged();
@@ -191,6 +203,7 @@ signals:
     void xTouchCompactStateChanged();
     void bcr2000StateChanged();
     void command8StateChanged();
+    void miraboxStateChanged();
     void deviceStateChanged();
 
 private:
@@ -212,6 +225,16 @@ private:
     void rebuildBcr2000State();
     void rebuildCommand8State();
     void updateCommand8HeartbeatTimer();
+    void rebuildMiraboxState();
+    bool isMiraboxHardwareActive() const;
+    bool connectMiraboxHid();
+    void closeMiraboxHid();
+    void handleMiraboxReport(const QByteArray& report);
+    void handleMiraboxRemoval();
+    void updateMiraboxOutputSession();
+    bool writeMiraboxReports(
+        const astro::devices::mirabox_m18::MiraboxOutputResult& result,
+        const QString& summary);
     void rebuildParameterList();
     void rebuildWorkspaceLists();
     void rebuildAgentSlots();
@@ -269,6 +292,11 @@ private:
     astro::devices::xtouch_compact::XTouchCompactSimulator xTouchCompact_;
     astro::devices::bcr2000::BCR2000Simulator bcr2000_;
     astro::devices::command8::Command8Simulator command8_;
+    astro::devices::mirabox_m18::MiraboxM18Simulator mirabox_;
+    std::unique_ptr<astro::devices::mirabox_m18::IMiraboxHidTransport> miraboxHid_;
+    astro::devices::mirabox_m18::MiraboxHidDeviceInfo miraboxHidInfo_;
+    QString miraboxHidNote_;
+    QTimer miraboxKeepAliveTimer_;
 
     double faderPortEncoder01_ = 0.5;
     double xTouchOneJogAngle_ = 0.0;
@@ -322,6 +350,7 @@ private:
     QVariantMap xTouchCompactState_;
     QVariantMap bcr2000State_;
     QVariantMap command8State_;
+    QVariantMap miraboxState_;
 };
 
 } // namespace astro::ui

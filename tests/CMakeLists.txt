@@ -29,7 +29,7 @@ if(TARGET Astro::ConsoleSurfaceHost AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test
     )
 endif()
 
-if(TARGET Astro::FaderPort AND TARGET Astro::XTouchOne AND TARGET Astro::XTouchCompact AND TARGET Astro::BCR2000 AND TARGET Astro::Command8
+if(TARGET Astro::FaderPort AND TARGET Astro::XTouchOne AND TARGET Astro::XTouchCompact AND TARGET Astro::BCR2000 AND TARGET Astro::Command8 AND TARGET Astro::MiraboxM18
    AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test_devices.cpp")
     astro_add_qt_test(test_devices test_devices.cpp
         Astro::FaderPort
@@ -37,6 +37,7 @@ if(TARGET Astro::FaderPort AND TARGET Astro::XTouchOne AND TARGET Astro::XTouchC
         Astro::XTouchCompact
         Astro::BCR2000
         Astro::Command8
+        Astro::MiraboxM18
         Astro::ControlSurfaceKit
         Astro::ConsoleCapture
         Astro::ConsoleMIDI

@@ -1,8 +1,10 @@
 add_library(ConsoleUI STATIC
     include/AstroController/ConsoleUI/GeoControlsSetup.h
     include/AstroController/ConsoleUI/ConsoleAppController.h
+    include/AstroController/ConsoleUI/MiraboxKeyRenderer.h
     src/GeoControlsSetup.cpp
     src/ConsoleAppController.cpp
+    src/MiraboxKeyRenderer.cpp
 )
 
 add_library(Astro::ConsoleUI ALIAS ConsoleUI)
@@ -31,6 +33,7 @@ target_link_libraries(ConsoleUI
         Astro::XTouchCompact
         Astro::BCR2000
         Astro::Command8
+        Astro::MiraboxM18
         Astro::ConsoleCapture
         Astro::ConsoleMIDI
         Astro::ConsoleWorkspace

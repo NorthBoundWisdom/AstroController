@@ -20,6 +20,7 @@ ApplicationShell {
         if (deviceId === "xtouch-compact") return Qt.resolvedUrl("panels/XTouchCompactPanel.qml")
         if (deviceId === "bcr2000") return Qt.resolvedUrl("panels/BCR2000Panel.qml")
         if (deviceId === "command8") return Qt.resolvedUrl("panels/Command8Panel.qml")
+        if (deviceId === "mirabox-m18") return Qt.resolvedUrl("panels/MiraboxM18Panel.qml")
         return Qt.resolvedUrl("panels/FaderPortPanel.qml")
     }
 
@@ -28,6 +29,7 @@ ApplicationShell {
         if (deviceId === "xtouch-compact") return 820
         if (deviceId === "bcr2000") return 810
         if (deviceId === "command8") return 880
+        if (deviceId === "mirabox-m18") return 760
         return 430
     }
 
@@ -36,6 +38,7 @@ ApplicationShell {
         if (deviceId === "xtouch-compact") return 610
         if (deviceId === "bcr2000") return 600
         if (deviceId === "command8") return 700
+        if (deviceId === "mirabox-m18") return 600
         return 640
     }
 

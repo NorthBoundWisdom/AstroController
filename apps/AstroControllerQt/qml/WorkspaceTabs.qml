@@ -101,6 +101,15 @@ Rectangle {
                     value01: ev2, display: String(Math.round(ev2 * 127)) + "  (" + Math.round(ev2 * 100) + "%)"
                 })
             }
+        } else if (dev === "mirabox-m18") {
+            var mb = appController.miraboxState || ({})
+            var bv = Number(mb.brightness !== undefined ? mb.brightness : 60) / 100.0
+            rows.push({
+                id: "display.brightness", badge: "LCD",
+                name: "屏幕亮度 (CRT LIG)",
+                kind: "brightness", index: 0,
+                value01: bv, display: String(Math.round(bv * 100)) + "%"
+            })
         } else {
             var bcr = appController.bcr2000State || ({})
             var tops = bcr.topEncoders || []
@@ -141,6 +150,10 @@ Rectangle {
         if (dev === "command8") {
             const buttons = appController.command8State.buttons || []
             return buttons.filter(button => button.hasLed)
+        }
+        if (dev === "mirabox-m18") {
+            const keys = (appController.miraboxState && appController.miraboxState.keys) ? appController.miraboxState.keys : []
+            return keys.filter(k => k.hasDisplay).map(k => ({ id: k.id, label: k.label + " · " + (k.text || ""), pressed: k.pressed, ledOn: true, rgbHex: k.backgroundHex, hasRgb: true }))
         }
         return (appController.bcr2000State && appController.bcr2000State.buttons) ? appController.bcr2000State.buttons : []
     }
