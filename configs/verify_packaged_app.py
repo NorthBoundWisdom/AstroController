@@ -154,7 +154,7 @@ def prepare_packaged_executable(
         exe = copied_app / "Contents" / "MacOS" / exe_name
         if not exe.is_file():
             raise RuntimeError(f"Missing bundle executable: {exe}")
-        return [str(exe)], None
+        return [str(exe)], exe.parent
 
     if sys.platform == "win32":
         installed = workdir / "installed"
@@ -262,6 +262,13 @@ def verify_package(
 
         # 3. Verify bundled CLI executes cleanly without SDK PATH when deployed alongside bin/.
         if cli_bin_dir is not None:
+            mock_exe = cli_bin_dir / ("astro-mock.exe" if sys.platform == "win32" else "astro-mock")
+            if mock_exe.is_file():
+                out = run_logged([str(mock_exe), "self-test", "--local"], workdir, env, "cli-mock-self-test")
+                result = json.loads(next(line for line in out.splitlines() if line.startswith("{")))
+                if result.get("ok") is not True or result.get("local") is not True:
+                    raise RuntimeError("Bundled astro-mock local self-test failed.")
+                report["mock_cli_verified"] = True
             monitor_exe = cli_bin_dir / ("astro-monitor.exe" if sys.platform == "win32" else "astro-monitor")
             if monitor_exe.is_file():
                 out = run_logged([str(monitor_exe), "list", "--json"], workdir, env, "cli-monitor-list")

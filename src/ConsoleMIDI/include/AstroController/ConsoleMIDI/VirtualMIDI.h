@@ -21,6 +21,10 @@ public:
 
 std::unique_ptr<IVirtualMIDIDevice> createVirtualMIDIDevice();
 
+/// Startup budget for native publication diagnostics. Only the Windows
+/// service worker enforces the timeout inside open().
+int virtualMIDIOpenTimeoutMs();
+
 class MIDIConnectionPolicy
 {
 public:

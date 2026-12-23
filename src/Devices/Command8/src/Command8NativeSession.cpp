@@ -2,6 +2,7 @@
 
 #include "AstroController/ConsoleCapture/CaptureSession.h"
 #include "AstroController/ConsoleMIDI/DeviceMatcher.h"
+#include "AstroController/ConsoleMIDI/VirtualMIDI.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -67,9 +68,24 @@ bool endpointStillOnline(const std::vector<astro::midi::MIDIEndpointInfo>& endpo
 {
     for (const auto& ep : endpoints)
     {
-        if (ep.id == endpointId && ep.direction == direction && !ep.isOffline)
+        if (ep.id == endpointId && ep.direction == direction && !ep.isOffline && !ep.isVirtual &&
+            !ep.isMock && ep.isHardware)
         {
             return true;
+        }
+    }
+    return false;
+}
+
+bool mockEndpointStillOnline(const std::vector<astro::midi::MIDIEndpointInfo>& endpoints,
+                             const QString& endpointId, astro::midi::MIDIDirection direction)
+{
+    for (const auto& ep : endpoints)
+    {
+        if (ep.id == endpointId && ep.direction == direction)
+        {
+            return ep.isMock && ep.mockDeviceId == QLatin1String("command8") &&
+                   astro::midi::MIDIConnectionPolicy::visible(ep, /*allowMockConnections=*/true);
         }
     }
     return false;
@@ -85,7 +101,7 @@ Command8NativeSession::Command8NativeSession(const Command8NativeSessionConfig& 
     {
         config_.heartbeatIntervalSec = 4.0;
     }
-    if (!config_.isHardware)
+    if (!usesMidiTransport())
     {
         connected_ = true;
         displayAuthorized_ = true;
@@ -129,7 +145,7 @@ void Command8NativeSession::resetGenerationState()
     lastAcceptedDisplay_.clear();
     lastHeartbeatSentSec_.reset();
     lastHeartbeatEchoSec_.reset();
-    online_ = !config_.isHardware;
+    online_ = connected_ && !config_.isHardware;
     displayTokens_ = 16.0;
     displayCooldownUntilSec_ = 0.0;
 }
@@ -138,11 +154,12 @@ void Command8NativeSession::attachHardware(double nowSec)
 {
     ++generation_;
     connected_ = true;
-    displayAuthorized_ = config_.allowDisplayWrite;
+    displayAuthorized_ = config_.allowDisplayWrite && !config_.outputEndpointId.isEmpty();
     resetGenerationState();
     lastTokenRefillSec_ = nowSec;
     appendLog(QStringLiteral("note"), {},
-              QStringLiteral("hardware attached (generation %1, write=%2, recall=%3)")
+              QStringLiteral("%1 attached (generation %2, write=%3, recall=%4)")
+                  .arg(config_.isHardware ? QStringLiteral("hardware") : QStringLiteral("mock"))
                   .arg(generation_)
                   .arg(displayAuthorized_ ? QStringLiteral("on") : QStringLiteral("off"))
                   .arg(config_.allowRecall ? QStringLiteral("on") : QStringLiteral("off")),
@@ -325,7 +342,7 @@ Command8NativeSession::deliverMessages(const QString& targetId,
         }
     }
 
-    if (!config_.isHardware)
+    if (!usesMidiTransport())
     {
         for (const QByteArray& msg : messages)
         {
@@ -370,8 +387,8 @@ Command8NativeSession::deliverMessages(const QString& targetId,
 
 void Command8NativeSession::pump(double nowSec, const WriteFn& writeFn)
 {
-    // Periodic online keepalive ONLY when hardware display write is explicitly enabled (--write).
-    if (config_.isHardware && isDisplayAvailable())
+    // Periodic online keepalive ONLY when display write is explicitly enabled (--write).
+    if (usesMidiTransport() && isDisplayAvailable())
     {
         if (!lastHeartbeatSentSec_.has_value() ||
             (nowSec - *lastHeartbeatSentSec_) >= config_.heartbeatIntervalSec)
@@ -387,7 +404,7 @@ void Command8NativeSession::pump(double nowSec, const WriteFn& writeFn)
         return;
     }
 
-    if (!config_.isHardware)
+    if (!usesMidiTransport())
     {
         while (!pendingQueue_.empty())
         {
@@ -685,26 +702,35 @@ QJsonObject Command8NativeSession::buildStatusJson() const
     st.insert(QStringLiteral("connected"), connected_);
     st.insert(QStringLiteral("online"), online_);
     st.insert(QStringLiteral("displayAvailable"), isDisplayAvailable());
+    st.insert(QStringLiteral("displayWrite"), isDisplayAvailable());
     st.insert(QStringLiteral("allowRecall"), config_.allowRecall);
+    st.insert(QStringLiteral("faderRecall"), config_.allowRecall && isDisplayAvailable());
     st.insert(QStringLiteral("generation"), static_cast<qint64>(generation_));
     if (inputEndpoint_)
     {
         const auto& ep = *inputEndpoint_;
-        st.insert(QStringLiteral("inputEndpoint"),
-                  QJsonObject{{QStringLiteral("id"), ep.id},
-                              {QStringLiteral("deviceId"),
-                               ep.physicalDeviceId.isEmpty() ? ep.deviceId : ep.physicalDeviceId},
-                              {QStringLiteral("name"), ep.name},
-                              {QStringLiteral("manufacturer"), ep.manufacturer},
-                              {QStringLiteral("model"), ep.model},
-                              {QStringLiteral("direction"), QStringLiteral("input")},
-                              {QStringLiteral("isHardware"), ep.isHardware},
-                              {QStringLiteral("isVirtual"), ep.isVirtual},
-                              {QStringLiteral("isOffline"), ep.isOffline},
-                              {QStringLiteral("usbVendorId"), ep.usbVendorId},
-                              {QStringLiteral("usbProductId"), ep.usbProductId},
-                              {QStringLiteral("portIndex"), ep.portIndex},
-                              {QStringLiteral("physicalPortVerified"), physicalControlPort(ep)}});
+        QJsonObject epObj{{QStringLiteral("id"), ep.id},
+                          {QStringLiteral("deviceId"),
+                           ep.physicalDeviceId.isEmpty() ? ep.deviceId : ep.physicalDeviceId},
+                          {QStringLiteral("name"), ep.name},
+                          {QStringLiteral("manufacturer"), ep.manufacturer},
+                          {QStringLiteral("model"), ep.model},
+                          {QStringLiteral("direction"), QStringLiteral("input")},
+                          {QStringLiteral("isHardware"), ep.isHardware},
+                          {QStringLiteral("isVirtual"), ep.isVirtual},
+                          {QStringLiteral("isOffline"), ep.isOffline},
+                          {QStringLiteral("isMock"), ep.isMock},
+                          {QStringLiteral("usbVendorId"), ep.usbVendorId},
+                          {QStringLiteral("usbProductId"), ep.usbProductId},
+                          {QStringLiteral("portIndex"), ep.portIndex},
+                          {QStringLiteral("physicalPortVerified"), physicalControlPort(ep)}};
+        if (ep.isMock)
+        {
+            epObj.insert(QStringLiteral("mockDeviceId"), ep.mockDeviceId);
+            epObj.insert(QStringLiteral("mockInstance"), ep.mockInstance);
+            epObj.insert(QStringLiteral("mockPid"), static_cast<qint64>(ep.mockPid));
+        }
+        st.insert(QStringLiteral("inputEndpoint"), epObj);
     }
     st.insert(QStringLiteral("faders"), fadersArr);
     st.insert(QStringLiteral("faderTouched"), touchesArr);
@@ -1027,6 +1053,15 @@ int Command8NativeSession::runInteractive(const Command8NativeSessionConfig& con
         return 2;
     }
 
+    if (config.isHardware && config.attachMockMidi)
+    {
+        if (errorOut != nullptr)
+        {
+            *errorOut = QStringLiteral("cannot combine hardware and mock MIDI attachment");
+        }
+        return 2;
+    }
+
     const auto startSteady = std::chrono::steady_clock::now();
     auto nowSec = [&startSteady]() -> double
     {
@@ -1055,8 +1090,8 @@ int Command8NativeSession::runInteractive(const Command8NativeSessionConfig& con
         {
             for (const auto& ep : endpoints)
             {
-                if (ep.id == id && ep.direction == dir &&
-                    astro::midi::DeviceMatcher::matches(ep, rule))
+                if (ep.id == id && ep.direction == dir && !ep.isOffline && !ep.isVirtual &&
+                    !ep.isMock && ep.isHardware && astro::midi::DeviceMatcher::matches(ep, rule))
                 {
                     return ep;
                 }
@@ -1100,6 +1135,82 @@ int Command8NativeSession::runInteractive(const Command8NativeSessionConfig& con
             }
         }
     }
+    else if (config.attachMockMidi)
+    {
+        if (transport == nullptr)
+        {
+            if (errorOut != nullptr)
+            {
+                *errorOut = QStringLiteral("mock MIDI session requires a MIDI transport");
+            }
+            return 2;
+        }
+        if (config.inputEndpointId.isEmpty() || config.outputEndpointId.isEmpty())
+        {
+            if (errorOut != nullptr)
+            {
+                *errorOut = QStringLiteral(
+                    "mock MIDI session requires paired --input and --output endpoints");
+            }
+            return 2;
+        }
+        if (config.allowRecall && !config.allowDisplayWrite)
+        {
+            if (errorOut != nullptr)
+            {
+                *errorOut = QStringLiteral("--allow-recall requires --write and --output");
+            }
+            return 2;
+        }
+
+        const auto endpoints = transport->listEndpoints();
+        bool isMock = false;
+        QString policyErr;
+        if (!astro::midi::MIDIConnectionPolicy::validate(
+                endpoints, config.inputEndpointId, config.outputEndpointId,
+                /*allowMockConnections=*/true, &isMock, &policyErr) ||
+            !isMock)
+        {
+            if (errorOut != nullptr)
+            {
+                *errorOut =
+                    (!isMock && policyErr.isEmpty())
+                        ? QStringLiteral("simulation mock MIDI session only accepts paired "
+                                         "AstroController Mock endpoints")
+                        : (policyErr.isEmpty() ? QStringLiteral("invalid mock MIDI endpoint pair")
+                                               : policyErr);
+            }
+            return 1;
+        }
+
+        auto findMockEp = [&endpoints](const QString& id, astro::midi::MIDIDirection dir)
+            -> std::optional<astro::midi::MIDIEndpointInfo>
+        {
+            for (const auto& ep : endpoints)
+            {
+                if (ep.id == id && ep.direction == dir && ep.isMock &&
+                    ep.mockDeviceId == QLatin1String("command8") &&
+                    astro::midi::MIDIConnectionPolicy::visible(ep, /*allowMockConnections=*/true))
+                {
+                    return ep;
+                }
+            }
+            return std::nullopt;
+        };
+
+        const auto inputEp = findMockEp(config.inputEndpointId, astro::midi::MIDIDirection::Input);
+        const auto outputEp =
+            findMockEp(config.outputEndpointId, astro::midi::MIDIDirection::Output);
+        if (!inputEp.has_value() || !outputEp.has_value())
+        {
+            if (errorOut != nullptr)
+            {
+                *errorOut = QStringLiteral("mock MIDI endpoints must match device 'command8'");
+            }
+            return 1;
+        }
+        session.inputEndpoint_ = inputEp;
+    }
 
     struct SharedState
     {
@@ -1112,7 +1223,8 @@ int Command8NativeSession::runInteractive(const Command8NativeSessionConfig& con
     };
     auto shared = std::make_shared<SharedState>();
 
-    if (config.isHardware)
+    const bool useTransport = config.isHardware || config.attachMockMidi;
+    if (useTransport)
     {
         transport->setReceiveCallback(
             [shared](const astro::midi::MIDIMessage& msg)
@@ -1166,6 +1278,7 @@ int Command8NativeSession::runInteractive(const Command8NativeSessionConfig& con
 
         const auto opened = transport->listEndpoints();
         if (!transport->isInputOpen() || transport->openedInputId() != config.inputEndpointId ||
+            !session.inputEndpoint_.has_value() ||
             std::find(opened.begin(), opened.end(), *session.inputEndpoint_) == opened.end())
         {
             transport->setReceiveCallback({});
@@ -1280,23 +1393,42 @@ int Command8NativeSession::runInteractive(const Command8NativeSessionConfig& con
         }
 
         const double t = nowSec();
-        if (config.isHardware && session.isConnected() &&
+        if (useTransport && session.isConnected() &&
             (inputLost || !localLines.empty() || (t - lastPresenceCheckSec) >= 0.2))
         {
             lastPresenceCheckSec = t;
             const auto currentEndpoints = transport->listEndpoints();
-            if (inputLost || !transport->isInputOpen() ||
-                transport->openedInputId() != config.inputEndpointId ||
-                std::find(currentEndpoints.begin(), currentEndpoints.end(),
-                          *session.inputEndpoint_) == currentEndpoints.end())
+            bool inputOk = !inputLost && transport->isInputOpen() &&
+                           transport->openedInputId() == config.inputEndpointId &&
+                           session.inputEndpoint_.has_value() &&
+                           std::find(currentEndpoints.begin(), currentEndpoints.end(),
+                                     *session.inputEndpoint_) != currentEndpoints.end();
+            bool outputOk = false;
+            if (config.isHardware)
+            {
+                outputOk = endpointStillOnline(currentEndpoints, config.outputEndpointId,
+                                               astro::midi::MIDIDirection::Output);
+            }
+            else
+            {
+                bool stillMock = false;
+                const bool pairValid = astro::midi::MIDIConnectionPolicy::validate(
+                    currentEndpoints, config.inputEndpointId, config.outputEndpointId,
+                    /*allowMockConnections=*/true, &stillMock, nullptr);
+                inputOk = inputOk &&
+                          mockEndpointStillOnline(currentEndpoints, config.inputEndpointId,
+                                                  astro::midi::MIDIDirection::Input);
+                outputOk = pairValid && stillMock &&
+                           mockEndpointStillOnline(currentEndpoints, config.outputEndpointId,
+                                                   astro::midi::MIDIDirection::Output);
+            }
+            if (!inputOk)
             {
                 session.detachHardware(t, QStringLiteral("input endpoint changed or input lost"));
                 transport->setReceiveCallback({});
                 transport->closeAll();
             }
-            else if (session.isDisplayAvailable() &&
-                     !endpointStillOnline(currentEndpoints, config.outputEndpointId,
-                                          astro::midi::MIDIDirection::Output))
+            else if (session.isDisplayAvailable() && !outputOk)
             {
                 session.withdrawDisplay(t);
             }
@@ -1306,18 +1438,42 @@ int Command8NativeSession::runInteractive(const Command8NativeSessionConfig& con
         {
             if (!session.isConnected())
                 break;
-            const double receivedAt =
-                std::chrono::duration<double>(frame.receivedAt - startSteady).count();
-            if (!frame.isHardwareOrigin || frame.endpointId != config.inputEndpointId ||
-                receivedAt < 0.0 || receivedAt > t)
+            if (config.isHardware)
             {
-                session.detachHardware(t,
-                                       QStringLiteral("invalid input provenance or arrival time"));
-                transport->setReceiveCallback({});
-                transport->closeAll();
-                break;
+                const double receivedAt =
+                    std::chrono::duration<double>(frame.receivedAt - startSteady).count();
+                if (!frame.isHardwareOrigin || frame.endpointId != config.inputEndpointId ||
+                    receivedAt < 0.0 || receivedAt > t)
+                {
+                    session.detachHardware(
+                        t, QStringLiteral("invalid input provenance or arrival time"));
+                    transport->setReceiveCallback({});
+                    transport->closeAll();
+                    break;
+                }
+                session.receiveInput(frame.data, receivedAt, &frame);
             }
-            session.receiveInput(frame.data, receivedAt, &frame);
+            else if (config.attachMockMidi)
+            {
+                if (frame.isHardwareOrigin || frame.endpointId != config.inputEndpointId)
+                {
+                    session.detachHardware(t, QStringLiteral("invalid mock input provenance"));
+                    transport->setReceiveCallback({});
+                    transport->closeAll();
+                    break;
+                }
+                double receivedAt = t;
+                if (frame.receivedAt != std::chrono::steady_clock::time_point{})
+                {
+                    const double stamped =
+                        std::chrono::duration<double>(frame.receivedAt - startSteady).count();
+                    if (stamped >= 0.0 && stamped <= t)
+                    {
+                        receivedAt = stamped;
+                    }
+                }
+                session.receiveInput(frame.data, receivedAt, &frame);
+            }
         }
 
         session.pump(t, writeFn);
@@ -1342,7 +1498,7 @@ int Command8NativeSession::runInteractive(const Command8NativeSessionConfig& con
         }
     }
 
-    if (config.isHardware && transport != nullptr)
+    if (useTransport && transport != nullptr)
     {
         transport->setReceiveCallback({});
         transport->closeAll();

@@ -139,10 +139,17 @@ QJsonObject MonitorCLI::endpointToJson(const MIDIEndpointInfo& ep)
         {QStringLiteral("isVirtual"), ep.isVirtual},
         {QStringLiteral("isHardware"), ep.isHardware},
         {QStringLiteral("isOffline"), ep.isOffline},
+        {QStringLiteral("isMock"), ep.isMock},
     };
     if (!ep.deviceId.isEmpty())
     {
         obj.insert(QStringLiteral("deviceId"), ep.deviceId);
+    }
+    if (ep.isMock)
+    {
+        obj.insert(QStringLiteral("mockDeviceId"), ep.mockDeviceId);
+        obj.insert(QStringLiteral("mockInstance"), ep.mockInstance);
+        obj.insert(QStringLiteral("mockPid"), static_cast<qint64>(ep.mockPid));
     }
     return obj;
 }

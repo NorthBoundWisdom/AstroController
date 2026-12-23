@@ -323,13 +323,40 @@ int main(int argc, char* argv[])
 
             if (!nativeCfg.isHardware)
             {
-                if (!inputEndpointId.isEmpty() || !outputPath.isEmpty() || allowWrite || allowRecall)
+                if (inputEndpointId.isEmpty() && outputPath.isEmpty())
                 {
-                    std::fputs("error: a simulation session takes no MIDI endpoints or --write\n", stderr);
-                    return 2;
+                    if (allowWrite || allowRecall)
+                    {
+                        std::fputs("error: a simulation session takes no MIDI endpoints or --write\n", stderr);
+                        return 2;
+                    }
+                    nativeCfg.attachMockMidi = false;
+                    nativeCfg.allowDisplayWrite = true;
+                    nativeCfg.allowRecall = true;
                 }
-                nativeCfg.allowDisplayWrite = true;
-                nativeCfg.allowRecall = true;
+                else
+                {
+                    if (inputEndpointId.isEmpty())
+                    {
+                        std::fputs("error: mock MIDI simulation session requires --input <endpoint-id>\n", stderr);
+                        return 2;
+                    }
+                    if (outputPath.isEmpty())
+                    {
+                        std::fputs("error: mock MIDI simulation session requires paired --output <endpoint-id>\n", stderr);
+                        return 2;
+                    }
+                    if (allowRecall && !allowWrite)
+                    {
+                        std::fputs("error: --allow-recall requires --write and --output\n", stderr);
+                        return 2;
+                    }
+                    nativeCfg.attachMockMidi = true;
+                    nativeCfg.inputEndpointId = inputEndpointId;
+                    nativeCfg.outputEndpointId = outputPath;
+                    nativeCfg.allowDisplayWrite = allowWrite;
+                    nativeCfg.allowRecall = allowRecall;
+                }
             }
             else
             {
@@ -402,13 +429,40 @@ int main(int argc, char* argv[])
 
             if (!nativeCfg.isHardware)
             {
-                if (!inputEndpointId.isEmpty() || !outputPath.isEmpty() || allowWrite || allowRecall)
+                if (inputEndpointId.isEmpty() && outputPath.isEmpty())
                 {
-                    std::fputs("error: a simulation session takes no MIDI endpoints or --write\n", stderr);
-                    return 2;
+                    if (allowWrite || allowRecall)
+                    {
+                        std::fputs("error: a simulation session takes no MIDI endpoints or --write\n", stderr);
+                        return 2;
+                    }
+                    nativeCfg.attachMockMidi = false;
+                    nativeCfg.allowDisplayWrite = true;
+                    nativeCfg.allowRecall = true;
                 }
-                nativeCfg.allowDisplayWrite = true;
-                nativeCfg.allowRecall = true;
+                else
+                {
+                    if (inputEndpointId.isEmpty())
+                    {
+                        std::fputs("error: mock MIDI simulation session requires --input <endpoint-id>\n", stderr);
+                        return 2;
+                    }
+                    if (outputPath.isEmpty())
+                    {
+                        std::fputs("error: mock MIDI simulation session requires paired --output <endpoint-id>\n", stderr);
+                        return 2;
+                    }
+                    if (allowRecall && !allowWrite)
+                    {
+                        std::fputs("error: --allow-recall requires --write and --output\n", stderr);
+                        return 2;
+                    }
+                    nativeCfg.attachMockMidi = true;
+                    nativeCfg.inputEndpointId = inputEndpointId;
+                    nativeCfg.outputEndpointId = outputPath;
+                    nativeCfg.allowDisplayWrite = allowWrite;
+                    nativeCfg.allowRecall = allowRecall;
+                }
             }
             else
             {
@@ -481,13 +535,40 @@ int main(int argc, char* argv[])
 
             if (!nativeCfg.isHardware)
             {
-                if (!inputEndpointId.isEmpty() || !outputPath.isEmpty() || allowWrite || allowRecall)
+                if (inputEndpointId.isEmpty() && outputPath.isEmpty())
                 {
-                    std::fputs("error: a simulation session takes no MIDI endpoints or --write\n", stderr);
-                    return 2;
+                    if (allowWrite || allowRecall)
+                    {
+                        std::fputs("error: a simulation session takes no MIDI endpoints or --write\n", stderr);
+                        return 2;
+                    }
+                    nativeCfg.attachMockMidi = false;
+                    nativeCfg.allowDisplayWrite = true;
+                    nativeCfg.allowRecall = true;
                 }
-                nativeCfg.allowDisplayWrite = true;
-                nativeCfg.allowRecall = true;
+                else
+                {
+                    if (inputEndpointId.isEmpty())
+                    {
+                        std::fputs("error: mock MIDI simulation session requires --input <endpoint-id>\n", stderr);
+                        return 2;
+                    }
+                    if (outputPath.isEmpty())
+                    {
+                        std::fputs("error: mock MIDI simulation session requires paired --output <endpoint-id>\n", stderr);
+                        return 2;
+                    }
+                    if (allowRecall && !allowWrite)
+                    {
+                        std::fputs("error: --allow-recall requires --write and --output\n", stderr);
+                        return 2;
+                    }
+                    nativeCfg.attachMockMidi = true;
+                    nativeCfg.inputEndpointId = inputEndpointId;
+                    nativeCfg.outputEndpointId = outputPath;
+                    nativeCfg.allowDisplayWrite = allowWrite;
+                    nativeCfg.allowRecall = allowRecall;
+                }
             }
             else
             {

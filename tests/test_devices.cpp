@@ -1,5 +1,6 @@
 #include "AstroController/ConsoleCapture/CaptureSession.h"
 #include "AstroController/ConsoleMIDI/DeviceMatcher.h"
+#include "AstroController/ConsoleMIDI/VirtualMIDI.h"
 #include "AstroController/ConsoleWorkspace/WorkspaceModels.h"
 #include "AstroController/ControlSurfaceKit/FeedbackPlanning.h"
 #include "AstroController/Devices/BCR2000/BCR2000Device.h"
@@ -16,11 +17,13 @@
 #include "AstroController/SurfacePlugins/SurfaceControlSession.h"
 
 #include <QByteArray>
+#include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QObject>
 #include <QTest>
+#include <QUuid>
 
 #include <cmath>
 #include <cstdint>
@@ -86,6 +89,7 @@ private slots:
     void testCommand8ProfilesValid();
     void testCommand8NativeSession();
     void testCommand8InputIdentity();
+    void testNativeSessionsMockMidiAttachment();
 
     // --- Mirabox M18 Stream Dock (USB HID) ---
     void testMiraboxM18CatalogAndInputDecode();
@@ -2143,6 +2147,493 @@ void TestDevices::testMockDawFeedback()
         QVERIFY(!sim.applyMockFeedback(encodeEncoderRingMask(1, 1).chopped(1), 107));
         QVERIFY(!sim.applyMockFeedback(bytes3(0x90, 0x7F, 9), 108));
         QVERIFY(sim.state() == before);
+    }
+}
+
+void TestDevices::testNativeSessionsMockMidiAttachment()
+{
+    using namespace astro::midi;
+
+    auto openTemp = []() -> std::unique_ptr<std::FILE, decltype(&std::fclose)>
+    {
+        std::FILE* stream = nullptr;
+#ifdef _MSC_VER
+        if (tmpfile_s(&stream))
+            stream = nullptr;
+#else
+        stream = std::tmpfile();
+#endif
+        return {stream, &std::fclose};
+    };
+
+    auto makeMockEp = [](const QString& id, MIDIDirection dir, const QString& deviceId,
+                         const QString& instance, qint64 pid)
+    {
+        MIDIEndpointInfo ep;
+        ep.id = id;
+        ep.name = QStringLiteral("Astro Mock %1").arg(deviceId);
+        ep.direction = dir;
+        ep.isVirtual = true;
+        ep.isHardware = false;
+        ep.isOffline = false;
+        ep.isMock = true;
+        ep.mockDeviceId = deviceId;
+        ep.mockInstance = instance;
+        ep.mockPid = pid;
+        return ep;
+    };
+
+    // Custom transport that can host both mock and real-looking hardware endpoints and inject
+    // an incoming frame upon openInput (mimicking a live AstroControllerQt virtual device).
+    class TestMockTransport final : public IMIDITransport
+    {
+    public:
+        std::vector<MIDIEndpointInfo> endpoints;
+        QByteArray onOpenFrame;
+        bool onOpenIsHardwareOrigin = false;
+        QString onOpenEndpointOverride;
+        QString openedIn;
+        QString openedOut;
+        ReceiveCallback cb;
+        std::vector<QByteArray> sent;
+
+        std::vector<MIDIEndpointInfo> listEndpoints() const override
+        {
+            return endpoints;
+        }
+        bool openInput(const QString& id, QString*) override
+        {
+            openedIn = id;
+            if (!onOpenFrame.isEmpty() && cb)
+            {
+                MIDIMessage msg;
+                msg.data = onOpenFrame;
+                msg.endpointId = onOpenEndpointOverride.isEmpty() ? id : onOpenEndpointOverride;
+                msg.isHardwareOrigin = onOpenIsHardwareOrigin;
+                msg.receivedAt = std::chrono::steady_clock::now();
+                cb(msg);
+            }
+            return true;
+        }
+        bool openOutput(const QString& id, QString*) override
+        {
+            openedOut = id;
+            return true;
+        }
+        void closeAll() override
+        {
+            openedIn.clear();
+            openedOut.clear();
+        }
+        bool send(const QByteArray& bytes, QString*) override
+        {
+            if (openedOut.isEmpty())
+                return false;
+            sent.push_back(bytes);
+            return true;
+        }
+        void setReceiveCallback(ReceiveCallback callback) override
+        {
+            cb = std::move(callback);
+        }
+        bool isInputOpen() const override
+        {
+            return !openedIn.isEmpty();
+        }
+        bool isOutputOpen() const override
+        {
+            return !openedOut.isEmpty();
+        }
+        QString openedInputId() const override
+        {
+            return openedIn;
+        }
+        QString openedOutputId() const override
+        {
+            return openedOut;
+        }
+    };
+
+    const QString mockInstance = QUuid::createUuid().toString(QUuid::Id128);
+    const qint64 foreignPid = QCoreApplication::applicationPid() + 4242;
+
+    // 1. FaderPort v2: bidirectional mock attachment + strict hardware/simulation isolation.
+    {
+        using namespace astro::devices::faderport;
+
+        TestMockTransport transport;
+        const QString inId = QStringLiteral("101|astro.m1.fp-mock");
+        const QString outId = QStringLiteral("102|astro.m1.fp-mock");
+        transport.endpoints.push_back(
+            makeMockEp(inId, MIDIDirection::Input, QStringLiteral("faderport"), mockInstance, foreignPid));
+        transport.endpoints.push_back(
+            makeMockEp(outId, MIDIDirection::Output, QStringLiteral("faderport"), mockInstance, foreignPid));
+
+        MIDIEndpointInfo realHwIn;
+        realHwIn.id = QStringLiteral("hw-fp-in");
+        realHwIn.deviceId = QStringLiteral("hw-fp-dev");
+        realHwIn.name = QStringLiteral("PreSonus FP2");
+        realHwIn.manufacturer = QStringLiteral("PreSonus");
+        realHwIn.model = QStringLiteral("PreSonus FP2");
+        realHwIn.direction = MIDIDirection::Input;
+        realHwIn.isHardware = true;
+        realHwIn.isVirtual = false;
+        realHwIn.isMock = false;
+        MIDIEndpointInfo realHwOut = realHwIn;
+        realHwOut.id = QStringLiteral("hw-fp-out");
+        realHwOut.direction = MIDIDirection::Output;
+        transport.endpoints.push_back(realHwIn);
+        transport.endpoints.push_back(realHwOut);
+
+        // Wrong-device mock pair
+        const QString wrongIn = QStringLiteral("201|astro.m1.xto-mock");
+        const QString wrongOut = QStringLiteral("202|astro.m1.xto-mock");
+        transport.endpoints.push_back(
+            makeMockEp(wrongIn, MIDIDirection::Input, QStringLiteral("xtouch-one"), mockInstance, foreignPid));
+        transport.endpoints.push_back(
+            makeMockEp(wrongOut, MIDIDirection::Output, QStringLiteral("xtouch-one"), mockInstance, foreignPid));
+
+        // 1a. Hardware mode MUST strictly reject mock endpoints.
+        {
+            FaderPortNativeSessionConfig hwCfg;
+            hwCfg.isHardware = true;
+            hwCfg.inputEndpointId = inId;
+            hwCfg.outputEndpointId = outId;
+            hwCfg.allowDisplayWrite = true;
+            auto in = openTemp();
+            auto out = openTemp();
+            QString err;
+            QCOMPARE(FaderPortNativeSession::runInteractive(hwCfg, &transport, in.get(), out.get(), &err), 1);
+            QVERIFY(!err.isEmpty());
+        }
+
+        // 1b. Simulation mock attachment MUST strictly reject real hardware endpoints.
+        {
+            FaderPortNativeSessionConfig simHwCfg;
+            simHwCfg.isHardware = false;
+            simHwCfg.attachMockMidi = true;
+            simHwCfg.inputEndpointId = realHwIn.id;
+            simHwCfg.outputEndpointId = realHwOut.id;
+            simHwCfg.allowDisplayWrite = true;
+            auto in = openTemp();
+            auto out = openTemp();
+            QString err;
+            QCOMPARE(FaderPortNativeSession::runInteractive(simHwCfg, &transport, in.get(), out.get(), &err), 1);
+            QVERIFY(!err.isEmpty());
+        }
+
+        // 1c. Simulation mock attachment MUST reject mismatched mockDeviceId.
+        {
+            FaderPortNativeSessionConfig wrongCfg;
+            wrongCfg.isHardware = false;
+            wrongCfg.attachMockMidi = true;
+            wrongCfg.inputEndpointId = wrongIn;
+            wrongCfg.outputEndpointId = wrongOut;
+            wrongCfg.allowDisplayWrite = true;
+            auto in = openTemp();
+            auto out = openTemp();
+            QString err;
+            QCOMPARE(FaderPortNativeSession::runInteractive(wrongCfg, &transport, in.get(), out.get(), &err), 1);
+            QVERIFY(!err.isEmpty());
+        }
+
+        // 1d. Valid paired mock FaderPort: bidirectional MIDI, source=="simulation", displayWrite==true.
+        transport.onOpenFrame = encodeButtonInput(FaderPortButton::Play, true);
+        FaderPortNativeSessionConfig mockCfg;
+        mockCfg.isHardware = false;
+        mockCfg.attachMockMidi = true;
+        mockCfg.inputEndpointId = inId;
+        mockCfg.outputEndpointId = outId;
+        mockCfg.allowDisplayWrite = true;
+        mockCfg.allowRecall = true;
+
+        auto in = openTemp();
+        auto out = openTemp();
+        QVERIFY(in && out);
+        std::fputs(
+            "{\"id\":\"1\",\"op\":\"status\"}\n"
+            "{\"id\":\"2\",\"op\":\"display\",\"args\":[\"led\",\"94\",\"flash\"]}\n"
+            "{\"id\":\"3\",\"op\":\"confirm-fader-released\",\"args\":[\"1\"]}\n"
+            "{\"id\":\"4\",\"op\":\"recall\",\"args\":[\"8192\"]}\n"
+            "{\"id\":\"5\",\"op\":\"events\",\"after\":0}\n"
+            "{\"id\":\"6\",\"op\":\"quit\"}\n",
+            in.get());
+        std::rewind(in.get());
+
+        QString err;
+        QCOMPARE(FaderPortNativeSession::runInteractive(mockCfg, &transport, in.get(), out.get(), &err), 0);
+        QVERIFY(err.isEmpty());
+        QCOMPARE(transport.sent.size(), std::size_t{2});
+        QCOMPARE(transport.sent[0], encodeLed(FaderPortButton::Play, FaderPortLedState::Flash));
+        QCOMPARE(transport.sent[1], encodeMotorFaderRaw(8192));
+
+        std::rewind(out.get());
+        QList<QJsonObject> replies;
+        char line[8192];
+        while (std::fgets(line, sizeof line, out.get()) != nullptr)
+        {
+            replies.append(QJsonDocument::fromJson(QByteArray(line).trimmed()).object());
+        }
+        QCOMPARE(replies.size(), 6);
+        const auto st = replies[0].value(QStringLiteral("result")).toObject();
+        QCOMPARE(st.value(QStringLiteral("source")).toString(), QStringLiteral("simulation"));
+        QVERIFY(st.value(QStringLiteral("connected")).toBool());
+        QVERIFY(st.value(QStringLiteral("displayWrite")).toBool());
+        QVERIFY(st.value(QStringLiteral("faderRecall")).toBool());
+        QCOMPARE(st.value(QStringLiteral("inputID")).toString(), inId);
+        QCOMPARE(st.value(QStringLiteral("outputID")).toString(), outId);
+        QVERIFY(replies[1].value(QStringLiteral("ok")).toBool());
+        QVERIFY(replies[2].value(QStringLiteral("ok")).toBool());
+        QCOMPARE(replies[3].value(QStringLiteral("result")).toObject().value(QStringLiteral("state")).toString(),
+                 QStringLiteral("applied"));
+        const auto entries = replies[4].value(QStringLiteral("result")).toObject().value(QStringLiteral("entries")).toArray();
+        bool sawPlayPress = false;
+        for (const auto& entryVal : entries)
+        {
+            if (entryVal.toObject().value(QStringLiteral("detail")).toString() == QStringLiteral("button.94 press true"))
+            {
+                sawPlayPress = true;
+            }
+        }
+        QVERIFY(sawPlayPress);
+    }
+
+    // 2. X-Touch One: bidirectional mock attachment + strict isolation.
+    {
+        using namespace astro::devices::xtouch_one;
+
+        TestMockTransport transport;
+        const QString inId = QStringLiteral("301|astro.m1.xto-mock");
+        const QString outId = QStringLiteral("302|astro.m1.xto-mock");
+        transport.endpoints.push_back(
+            makeMockEp(inId, MIDIDirection::Input, QStringLiteral("xtouch-one"), mockInstance, foreignPid));
+        transport.endpoints.push_back(
+            makeMockEp(outId, MIDIDirection::Output, QStringLiteral("xtouch-one"), mockInstance, foreignPid));
+
+        MIDIEndpointInfo realHwIn;
+        realHwIn.id = QStringLiteral("hw-xto-in");
+        realHwIn.name = QStringLiteral("X-Touch One");
+        realHwIn.manufacturer = QStringLiteral("Behringer");
+        realHwIn.direction = MIDIDirection::Input;
+        realHwIn.isHardware = true;
+        MIDIEndpointInfo realHwOut = realHwIn;
+        realHwOut.id = QStringLiteral("hw-xto-out");
+        realHwOut.direction = MIDIDirection::Output;
+        transport.endpoints.push_back(realHwIn);
+        transport.endpoints.push_back(realHwOut);
+
+        // Hardware mode rejects mock endpoints
+        {
+            XTouchOneNativeSessionConfig hwCfg;
+            hwCfg.isHardware = true;
+            hwCfg.inputEndpointId = inId;
+            hwCfg.outputEndpointId = outId;
+            hwCfg.allowDisplayWrite = true;
+            auto in = openTemp();
+            auto out = openTemp();
+            QString err;
+            QCOMPARE(XTouchOneNativeSession::runInteractive(hwCfg, &transport, in.get(), out.get(), &err), 1);
+        }
+
+        // Simulation mock mode rejects hardware endpoints
+        {
+            XTouchOneNativeSessionConfig simHwCfg;
+            simHwCfg.isHardware = false;
+            simHwCfg.attachMockMidi = true;
+            simHwCfg.inputEndpointId = realHwIn.id;
+            simHwCfg.outputEndpointId = realHwOut.id;
+            simHwCfg.allowDisplayWrite = true;
+            auto in = openTemp();
+            auto out = openTemp();
+            QString err;
+            QCOMPARE(XTouchOneNativeSession::runInteractive(simHwCfg, &transport, in.get(), out.get(), &err), 1);
+        }
+
+        // Valid paired mock X-Touch One
+        transport.onOpenFrame = bytes3(0x90, 10, 127); // button.10 press
+        XTouchOneNativeSessionConfig mockCfg;
+        mockCfg.isHardware = false;
+        mockCfg.attachMockMidi = true;
+        mockCfg.mode = XTouchOneProtocolMode::MidiRel;
+        mockCfg.channel = 1;
+        mockCfg.inputEndpointId = inId;
+        mockCfg.outputEndpointId = outId;
+        mockCfg.allowDisplayWrite = true;
+        mockCfg.allowRecall = false;
+
+        auto in = openTemp();
+        auto out = openTemp();
+        std::fputs(
+            "{\"id\":\"1\",\"op\":\"status\"}\n"
+            "{\"id\":\"2\",\"op\":\"display\",\"args\":[\"led\",\"10\",\"on\"]}\n"
+            "{\"id\":\"3\",\"op\":\"events\",\"after\":0}\n"
+            "{\"id\":\"4\",\"op\":\"quit\"}\n",
+            in.get());
+        std::rewind(in.get());
+
+        QString err;
+        QCOMPARE(XTouchOneNativeSession::runInteractive(mockCfg, &transport, in.get(), out.get(), &err), 0);
+        QVERIFY(err.isEmpty());
+        QCOMPARE(transport.sent.size(), std::size_t{1});
+        QCOMPARE(transport.sent[0], bytes3(0x90, 10, 127));
+
+        std::rewind(out.get());
+        char line[8192];
+        QVERIFY(std::fgets(line, sizeof line, out.get()));
+        const auto st = QJsonDocument::fromJson(QByteArray(line).trimmed()).object().value(QStringLiteral("result")).toObject();
+        QCOMPARE(st.value(QStringLiteral("source")).toString(), QStringLiteral("simulation"));
+        QVERIFY(st.value(QStringLiteral("connected")).toBool());
+        QVERIFY(st.value(QStringLiteral("displayWrite")).toBool());
+        QVERIFY(!st.value(QStringLiteral("faderRecall")).toBool());
+        QVERIFY(std::fgets(line, sizeof line, out.get())); // display reply
+        QVERIFY(std::fgets(line, sizeof line, out.get())); // events reply
+        const auto entries = QJsonDocument::fromJson(QByteArray(line).trimmed())
+                                 .object()
+                                 .value(QStringLiteral("result"))
+                                 .toObject()
+                                 .value(QStringLiteral("entries"))
+                                 .toArray();
+        bool sawBtn = false;
+        for (const auto& entryVal : entries)
+        {
+            if (entryVal.toObject().value(QStringLiteral("detail")).toString() == QStringLiteral("button.10 press true"))
+            {
+                sawBtn = true;
+            }
+        }
+        QVERIFY(sawBtn);
+    }
+
+    // 3. Command|8: bidirectional mock attachment + strict provenance isolation.
+    {
+        using namespace astro::devices::command8;
+
+        TestMockTransport transport;
+        const QString inId = QStringLiteral("401|astro.m1.c8-mock");
+        const QString outId = QStringLiteral("402|astro.m1.c8-mock");
+        transport.endpoints.push_back(
+            makeMockEp(inId, MIDIDirection::Input, QStringLiteral("command8"), mockInstance, foreignPid));
+        transport.endpoints.push_back(
+            makeMockEp(outId, MIDIDirection::Output, QStringLiteral("command8"), mockInstance, foreignPid));
+
+        MIDIEndpointInfo realHwIn;
+        realHwIn.id = QStringLiteral("hw-c8-in");
+        realHwIn.name = QStringLiteral("Command8 Port 1");
+        realHwIn.direction = MIDIDirection::Input;
+        realHwIn.isHardware = true;
+        MIDIEndpointInfo realHwOut = realHwIn;
+        realHwOut.id = QStringLiteral("hw-c8-out");
+        realHwOut.direction = MIDIDirection::Output;
+        transport.endpoints.push_back(realHwIn);
+        transport.endpoints.push_back(realHwOut);
+
+        // 3a. Hardware mode rejects mock endpoints
+        {
+            Command8NativeSessionConfig hwCfg;
+            hwCfg.isHardware = true;
+            hwCfg.inputEndpointId = inId;
+            hwCfg.outputEndpointId = outId;
+            hwCfg.allowDisplayWrite = true;
+            auto in = openTemp();
+            auto out = openTemp();
+            QString err;
+            QCOMPARE(Command8NativeSession::runInteractive(hwCfg, &transport, in.get(), out.get(), &err), 1);
+        }
+
+        // 3b. Simulation mock mode rejects real hardware endpoints
+        {
+            Command8NativeSessionConfig simHwCfg;
+            simHwCfg.isHardware = false;
+            simHwCfg.attachMockMidi = true;
+            simHwCfg.inputEndpointId = realHwIn.id;
+            simHwCfg.outputEndpointId = realHwOut.id;
+            simHwCfg.allowDisplayWrite = true;
+            auto in = openTemp();
+            auto out = openTemp();
+            QString err;
+            QCOMPARE(Command8NativeSession::runInteractive(simHwCfg, &transport, in.get(), out.get(), &err), 1);
+        }
+
+        // 3c. Valid paired mock Command|8 accepts non-hardware mock frames and writes LCD/heartbeat
+        transport.onOpenFrame = encodeButtonInput(QStringLiteral("transport.play"), true);
+        transport.onOpenIsHardwareOrigin = false;
+        Command8NativeSessionConfig mockCfg;
+        mockCfg.isHardware = false;
+        mockCfg.attachMockMidi = true;
+        mockCfg.inputEndpointId = inId;
+        mockCfg.outputEndpointId = outId;
+        mockCfg.allowDisplayWrite = true;
+        mockCfg.allowRecall = false;
+
+        auto in = openTemp();
+        auto out = openTemp();
+        std::fputs(
+            "{\"id\":\"1\",\"op\":\"status\"}\n"
+            "{\"id\":\"2\",\"op\":\"display\",\"args\":[\"lcd\",\"top\",\"1\",\"DRUMS\"]}\n"
+            "{\"id\":\"3\",\"op\":\"events\",\"after\":0}\n"
+            "{\"id\":\"4\",\"op\":\"quit\"}\n",
+            in.get());
+        std::rewind(in.get());
+
+        QString err;
+        QCOMPARE(Command8NativeSession::runInteractive(mockCfg, &transport, in.get(), out.get(), &err), 0);
+        QVERIFY(err.isEmpty());
+        // Heartbeat + LCD cell sent to mock output
+        QVERIFY(transport.sent.size() >= std::size_t{2});
+        QVERIFY(std::find(transport.sent.begin(), transport.sent.end(),
+                          encodeLcdCell(0, 0, QStringLiteral("DRUMS"))) != transport.sent.end());
+
+        std::rewind(out.get());
+        char line[8192];
+        QVERIFY(std::fgets(line, sizeof line, out.get()));
+        const auto st = QJsonDocument::fromJson(QByteArray(line).trimmed()).object().value(QStringLiteral("result")).toObject();
+        QCOMPARE(st.value(QStringLiteral("source")).toString(), QStringLiteral("simulation"));
+        QVERIFY(st.value(QStringLiteral("connected")).toBool());
+        QVERIFY(st.value(QStringLiteral("displayWrite")).toBool());
+        QVERIFY(st.value(QStringLiteral("displayAvailable")).toBool());
+        const auto epObj = st.value(QStringLiteral("inputEndpoint")).toObject();
+        QVERIFY(epObj.value(QStringLiteral("isMock")).toBool());
+        QVERIFY(!epObj.value(QStringLiteral("isHardware")).toBool());
+        QVERIFY(!epObj.value(QStringLiteral("physicalPortVerified")).toBool());
+        QCOMPARE(epObj.value(QStringLiteral("mockDeviceId")).toString(), QStringLiteral("command8"));
+
+        QVERIFY(std::fgets(line, sizeof line, out.get())); // display reply
+        QVERIFY(std::fgets(line, sizeof line, out.get())); // events reply
+        const auto evArr = QJsonDocument::fromJson(QByteArray(line).trimmed())
+                               .object()
+                               .value(QStringLiteral("result"))
+                               .toObject()
+                               .value(QStringLiteral("events"))
+                               .toArray();
+        bool sawPlay = false;
+        for (const auto& evVal : evArr)
+        {
+            const auto ev = evVal.toObject();
+            if (ev.value(QStringLiteral("kind")).toString() == QLatin1String("input")
+                && ev.value(QStringLiteral("controlId")).toString() == QLatin1String("transport.play"))
+            {
+                sawPlay = true;
+                QVERIFY(ev.value(QStringLiteral("pressed")).toBool());
+                QVERIFY(!ev.value(QStringLiteral("isHardwareOrigin")).toBool());
+                QCOMPARE(ev.value(QStringLiteral("endpointId")).toString(), inId);
+            }
+        }
+        QVERIFY(sawPlay);
+
+        // 3d. Spoofed hardware-origin frame on mock channel must detach immediately.
+        transport.sent.clear();
+        transport.onOpenIsHardwareOrigin = true;
+        auto inSpoof = openTemp();
+        auto outSpoof = openTemp();
+        std::fputs("{\"id\":\"1\",\"op\":\"status\"}\n{\"id\":\"2\",\"op\":\"quit\"}\n", inSpoof.get());
+        std::rewind(inSpoof.get());
+        QCOMPARE(Command8NativeSession::runInteractive(mockCfg, &transport, inSpoof.get(), outSpoof.get(), &err), 0);
+        std::rewind(outSpoof.get());
+        QVERIFY(std::fgets(line, sizeof line, outSpoof.get()));
+        const auto spoofSt =
+            QJsonDocument::fromJson(QByteArray(line).trimmed()).object().value(QStringLiteral("result")).toObject();
+        QVERIFY(!spoofSt.value(QStringLiteral("connected")).toBool());
+        QVERIFY(spoofSt.value(QStringLiteral("generation")).toInt() > 1);
     }
 }
 

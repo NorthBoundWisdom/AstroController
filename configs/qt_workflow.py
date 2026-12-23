@@ -485,6 +485,9 @@ def _test(args: argparse.Namespace, build_dir: Path) -> None:
     )
     if not args.skip_smoke:
         _smoke(args, build_dir)
+    if not args.skip_cli:
+        mock = _find_executable(build_dir, args.configuration, "astro-mock")
+        _run([sys.executable, "-B", REPO_ROOT / "tests" / "test_mock_cli.py", mock], env=env)
     cli_test = REPO_ROOT / "tests" / "test_cli_integration.py"
     if cli_test.is_file() and not args.skip_cli:
         _run(
@@ -560,6 +563,9 @@ def _package(args: argparse.Namespace, build_dir: Path) -> None:
         platform_label = "macOS"
     elif os.name == "nt":
         shutil.copy2(executable, staging_dir / executable.name)
+        if _cache_value(build_dir, "ASTRO_MIDI2_RUNTIME_DIR"):
+            for name in ("Windows.Devices.Midi2.dll", "Windows.Devices.Midi2.pri"):
+                shutil.copy2(executable.parent / name, staging_dir / name)
         deploy_tool = shutil.which("windeployqt.exe")
         if not deploy_tool:
             qt_prefix = _find_qt_prefix(args.qt_prefix, build_dir)
@@ -579,7 +585,7 @@ def _package(args: argparse.Namespace, build_dir: Path) -> None:
         shutil.copy2(executable, staging_dir / executable.name)
         platform_label = "Linux"
 
-    for cli_name in ("astro-surface", "astro-monitor", "astro-review"):
+    for cli_name in ("astro-surface", "astro-monitor", "astro-review", "astro-mock"):
         for candidate in _executable_candidates(build_dir, args.configuration, cli_name):
             if candidate.exists():
                 shutil.copy2(candidate, staging_dir / candidate.name)

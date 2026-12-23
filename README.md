@@ -25,7 +25,7 @@
 
 **AstroController** turns real or simulated MIDI hardware consoles—motorized faders, rotary encoders, LED rings, scribble strips, and illuminated buttons—into a safe, deterministic, programmatic control surface for robotics, creative tools, agent workflows, and automation.
 
-Built as a single cross-platform **C++20 + Qt 6 Quick/QML + [GeoControls](https://github.com/NorthBoundWisdom/GeoControls)** monorepo, it ships a native desktop console alongside headless CLIs (`astro-surface`, `astro-monitor`, `astro-review`) and a frozen **MCP 2025-11-25** stdio + Python SDK contract.
+Built as a single cross-platform **C++20 + Qt 6 Quick/QML + [GeoControls](https://github.com/NorthBoundWisdom/GeoControls)** monorepo, it ships a native desktop console alongside headless CLIs (`astro-mock`, `astro-surface`, `astro-monitor`, `astro-review`) and a frozen **MCP 2025-11-25** stdio + Python SDK contract.
 
 ---
 
@@ -83,7 +83,7 @@ cd AstroController
 # 1. Configure (auto-detects local Qt 6 and fetches pinned GeoControls)
 python3 -B configs/qt_workflow.py config --configuration Release
 
-# 2. Build all libraries, device adapters, desktop app, and 3 CLIs
+# 2. Build all libraries, device adapters, desktop app, and 4 CLIs
 python3 -B configs/qt_workflow.py build --configuration Release
 
 # 3. Run the regression suite (CTest, six-panel QML smoke, CLI integration)
@@ -118,7 +118,15 @@ $env:ASTRO_MIDI2_INCLUDE_DIR = (Resolve-Path projected).Path
 
 Return to the repository root in the same shell and run the configure and build steps above. CMake uses local headers. Builds without these headers still support local simulation and WinMM hardware connections. When publication fails, the power indicator turns amber. Check the error in the header and retry after resolving the problem.
 
-The SDK headers alone do not provide WinRT activation. Ensure the matching Windows MIDI Services runtime is available to the app. If the runtime is distributed with the SDK, follow the package's deployment instructions for the matching architecture, including the DLL and PRI resources. Set `ASTRO_MIDI_TRACE=1` to diagnose endpoint creation. Verify the ports in the desktop session where the DAW runs.
+The SDK headers alone do not provide WinRT activation. For app-local deployment, set `ASTRO_MIDI2_RUNTIME_DIR` before configuration to the extracted runtime directory for the target architecture (for example, `runtimes/win-x64/native`). The build copies both `Windows.Devices.Midi2.dll` and `Windows.Devices.Midi2.pri` beside the executables. Windows MIDI Services and its virtual device transport must also be available on the host.
+
+To diagnose Windows startup without opening the desktop app, run the native test in PowerShell. The default device creation timeout is five seconds. A longer diagnostic window lets the service finish its own retries. Set these variables only for the diagnostic process or shell.
+
+```powershell
+$env:ASTRO_MIDI_TRACE = "1"
+$env:ASTRO_MIDI_OPEN_TIMEOUT_MS = "25000"
+build/qt/bin/astro-mock.exe self-test
+```
 
 **Before entering Hardware mode**, be aware that the desktop app can connect to matching physical devices automatically. Opening an output enables sending, including on reconnect. Command|8 starts its heartbeat immediately and repeats it every four seconds. Mirabox M18 initializes the keypad, synchronizes its key faces and starts keepalive. Input-only MIDI connections cannot send.
 
@@ -127,6 +135,36 @@ To test with two processes, leave the first in **Mock**. In the second, select t
 For native integration tests, set `ASTRO_TEST_VIRTUAL_MIDI=1` and `ASTRO_TEST_MOCK_MIDI=1` when running the test workflow. These tests publish temporary system ports and only open test-owned endpoints. Other MIDI applications can see the ports while the tests run.
 
 ### 3. Use the Headless CLIs & MCP Server
+
+#### Run a virtual surface without opening a window
+
+```bash
+# Exercise local simulation on a machine without a MIDI service
+build/qt/bin/astro-mock self-test --local
+
+# Verify real system ports with two processes, without a DAW or physical device
+build/qt/bin/astro-mock self-test
+```
+
+The native test launches a temporary FaderPort simulation, finds its own child's ports, checks fader data and LED feedback, then verifies removal. Inspect the JSON result and process exit code in automation. A native failure returns a nonzero exit code. A passing local check only covers simulation.
+
+For scripted control, run `astro-mock serve` and send one JSON object per line on standard input. Read one JSON response per command. Keep stdin open while a DAW is using the ports. Use `serve --local` to exercise controls without publishing any ports.
+
+```jsonl
+{"op":"list"}
+{"op":"power","device":"faderport","on":true}
+{"op":"fader","device":"faderport","index":0,"value":0.75}
+{"op":"button","device":"faderport","id":"button.94","pressed":true}
+{"op":"button","device":"faderport","id":"button.94","pressed":false}
+{"op":"encoder","device":"faderport","index":0,"delta":1}
+{"op":"state","device":"faderport"}
+{"op":"power","device":"faderport","on":false}
+{"op":"shutdown"}
+```
+
+Use device IDs from `list` and control IDs from `state`. Indices start at zero and fader positions range from 0 to 1. Power is independent per device. Mirabox M18 simulates HID locally. The server accepts simulation commands only. Shutdown and end of input release its ports.
+
+#### Monitor and review MIDI
 
 ```bash
 # Discover connected USB MIDI hardware (strictly read-only; never opens ports)
@@ -197,7 +235,7 @@ AstroController/
 │   └── ConsoleUI/             # Qt Quick bridge (GeoControlsSetup, ConsoleAppController)
 ├── apps/
 │   ├── AstroControllerQt/     # Cross-platform Qt Quick/QML desktop console
-│   └── cli/                   # astro-surface, astro-monitor, astro-review
+│   └── cli/                   # astro-mock, astro-surface, astro-monitor, astro-review
 ├── packages/                  # Frozen cross-language JSON fixtures & Python SDK (161 tests)
 ├── configs/                   # FreeCM manifest, qt_workflow.py, package_release.py, check_boundaries.py
 ├── tests/                     # CTest C++ suites, QuickTest panel tests, Python CLI integration

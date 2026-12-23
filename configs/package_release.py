@@ -14,8 +14,8 @@ import subprocess
 import sys
 import tarfile
 import urllib.request
-from xml.etree import ElementTree
 from pathlib import Path
+from xml.etree import ElementTree
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
@@ -207,7 +207,7 @@ def install_windows_qt(output_dir: Path, cache_dir: Path) -> Path:
 def verify_macos_bundle_paths(app_bundle: Path) -> None:
     """Verify no Mach-O inside the .app references external Qt SDK or Homebrew paths."""
     forbidden_prefixes = ("/Users/", "/opt/homebrew/", "/usr/local/opt/", "/home/")
-    binaries: list[Path] = [app_bundle / "Contents" / "MacOS" / "AstroControllerQt"]
+    binaries = [app_bundle / "Contents" / "MacOS" / name for name in ("AstroControllerQt", "astro-mock")]
     for pattern in ("Contents/Frameworks/**/*.dylib", "Contents/PlugIns/**/*.dylib", "Contents/Resources/qml/**/*.dylib"):
         binaries.extend(p for p in app_bundle.glob(pattern) if p.is_file() and not p.is_symlink())
     for fw in (app_bundle / "Contents" / "Frameworks").glob("*.framework"):

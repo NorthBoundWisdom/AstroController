@@ -29,6 +29,7 @@ enum class Command8ProtocolMode
 struct Command8NativeSessionConfig
 {
     bool isHardware = false;
+    bool attachMockMidi = false;
     Command8ProtocolMode mode = Command8ProtocolMode::Native;
     uint8_t channel = 1; // Command|8 Native Mode operates exclusively on MIDI channel 1 (Port 1).
     QString inputEndpointId;
@@ -122,9 +123,14 @@ public:
         return online_;
     }
 
+    bool usesMidiTransport() const noexcept
+    {
+        return config_.isHardware || config_.attachMockMidi;
+    }
+
     bool isDisplayAvailable() const noexcept
     {
-        return !config_.isHardware || (connected_ && displayAuthorized_);
+        return !usesMidiTransport() || (connected_ && displayAuthorized_);
     }
 
     quint64 generation() const noexcept

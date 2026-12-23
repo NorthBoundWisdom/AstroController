@@ -4,6 +4,7 @@
 #include <QCoreApplication>
 #include <QRegularExpression>
 #include <QUuid>
+#include <algorithm>
 
 namespace astro::midi
 {
@@ -121,6 +122,18 @@ void classifyPublication(MIDIEndpointInfo& ep, const QString& tag)
 }
 
 } // namespace detail
+
+int virtualMIDIOpenTimeoutMs()
+{
+#if defined(ASTRO_HAVE_WINDOWS_MIDI_SERVICES)
+    // Optional cold-start diagnostic. Windows can spend two 10-second waits
+    // registering a software device. Keep the normal UI budget unchanged.
+    const int requested = qEnvironmentVariableIntValue("ASTRO_MIDI_OPEN_TIMEOUT_MS");
+    if (requested >= 5000)
+        return std::min(requested, 30000);
+#endif
+    return 5000;
+}
 
 std::unique_ptr<IVirtualMIDIDevice> createVirtualMIDIDevice()
 {

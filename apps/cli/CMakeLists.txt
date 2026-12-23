@@ -46,14 +46,23 @@ target_link_libraries(astro-review
         Astro::ConsoleSurfaceHost
 )
 
+add_executable(astro-mock astro_mock_main.cpp MockSelfTest.cpp)
+target_link_libraries(astro-mock PRIVATE Astro::ConsoleUI)
+
 if(UNIX AND NOT APPLE)
-    set_target_properties(astro-surface astro-monitor astro-review PROPERTIES
+    set_target_properties(astro-surface astro-monitor astro-review astro-mock PROPERTIES
         INSTALL_RPATH "$ORIGIN/../lib"
     )
 endif()
 
-if(NOT APPLE)
-    install(TARGETS astro-surface astro-monitor astro-review
+if(APPLE)
+    set_target_properties(astro-mock PROPERTIES
+        BUILD_RPATH "@executable_path/AstroControllerQt.app/Contents/Frameworks"
+        INSTALL_RPATH "@executable_path/../Frameworks"
+    )
+    install(TARGETS astro-mock RUNTIME DESTINATION AstroControllerQt.app/Contents/MacOS)
+else()
+    install(TARGETS astro-surface astro-monitor astro-review astro-mock
         RUNTIME DESTINATION bin
     )
 endif()

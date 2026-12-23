@@ -966,14 +966,51 @@ void TestConsoleWorkspaceHost::testMonitorCliListProbeShowRecordAndSession()
     otherEp.direction = MIDIDirection::Input;
     transport.registerEndpoint(otherEp);
 
+    MIDIEndpointInfo astroMockEp;
+    astroMockEp.id = QStringLiteral("12345|astro.m1.fakeuuid00000000000000.9999.faderport");
+    astroMockEp.name = QStringLiteral("Astro FaderPort v2");
+    astroMockEp.direction = MIDIDirection::Input;
+    astroMockEp.isMock = true;
+    astroMockEp.mockDeviceId = QStringLiteral("faderport");
+    astroMockEp.mockInstance = QStringLiteral("00112233445566778899aabbccddeeff");
+    astroMockEp.mockPid = 9999;
+    transport.registerEndpoint(astroMockEp);
+
     MonitorCLI monitor(adapter, &transport);
 
-    // 1. list (--json) — read-only, never opens ports or sends MIDI.
+    // 1. list (--json) — read-only, never opens ports or sends MIDI, exposes mock metadata.
     QString outText;
     QString errText;
     QCOMPARE(monitor.run({QStringLiteral("list"), QStringLiteral("--json")}, outText, errText), 0);
     const QJsonObject listJson = QJsonDocument::fromJson(outText.toUtf8()).object();
-    QCOMPARE(listJson.value(QStringLiteral("count")).toInt(), 2);
+    QCOMPARE(listJson.value(QStringLiteral("count")).toInt(), 3);
+    const QJsonArray listEndpoints = listJson.value(QStringLiteral("endpoints")).toArray();
+    QCOMPARE(listEndpoints.size(), 3);
+    bool sawNonMock = false;
+    bool sawAstroMock = false;
+    for (const QJsonValue& itemVal : listEndpoints)
+    {
+        const QJsonObject item = itemVal.toObject();
+        QVERIFY(item.contains(QStringLiteral("isMock")));
+        if (item.value(QStringLiteral("id")).toString() == astroMockEp.id)
+        {
+            sawAstroMock = true;
+            QCOMPARE(item.value(QStringLiteral("isMock")).toBool(), true);
+            QCOMPARE(item.value(QStringLiteral("mockDeviceId")).toString(), QStringLiteral("faderport"));
+            QCOMPARE(item.value(QStringLiteral("mockInstance")).toString(), astroMockEp.mockInstance);
+            QCOMPARE(item.value(QStringLiteral("mockPid")).toInteger(), qint64{9999});
+        }
+        else
+        {
+            sawNonMock = true;
+            QCOMPARE(item.value(QStringLiteral("isMock")).toBool(), false);
+            QVERIFY(!item.contains(QStringLiteral("mockDeviceId")));
+            QVERIFY(!item.contains(QStringLiteral("mockInstance")));
+            QVERIFY(!item.contains(QStringLiteral("mockPid")));
+        }
+    }
+    QVERIFY(sawNonMock);
+    QVERIFY(sawAstroMock);
     QVERIFY(!transport.isInputOpen());
     QVERIFY(!transport.isOutputOpen());
     QVERIFY(transport.sentMessages().empty());

@@ -23,6 +23,7 @@ namespace astro::devices::xtouch_one
 struct XTouchOneNativeSessionConfig
 {
     bool isHardware = false;
+    bool attachMockMidi = false;
     XTouchOneProtocolMode mode = XTouchOneProtocolMode::MidiRel;
     uint8_t channel = 1; // 1..16
     QString inputEndpointId;
@@ -121,9 +122,14 @@ public:
         return connected_;
     }
 
+    bool usesMidiTransport() const noexcept
+    {
+        return config_.isHardware || config_.attachMockMidi;
+    }
+
     bool isDisplayAvailable() const noexcept
     {
-        return !config_.isHardware || (connected_ && displayAuthorized_);
+        return !usesMidiTransport() || (connected_ && displayAuthorized_);
     }
 
     quint64 generation() const noexcept

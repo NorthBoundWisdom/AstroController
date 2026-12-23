@@ -1,6 +1,7 @@
 #include "AstroController/Devices/XTouchOne/XTouchOneNativeSession.h"
 
 #include "AstroController/ConsoleMIDI/DeviceMatcher.h"
+#include "AstroController/ConsoleMIDI/VirtualMIDI.h"
 
 #include <QElapsedTimer>
 #include <QJsonArray>
@@ -193,7 +194,23 @@ bool endpointStillOnline(
     {
         if (ep.id == endpointId && ep.direction == direction)
         {
-            return !ep.isOffline && !ep.isVirtual;
+            return !ep.isOffline && !ep.isVirtual && !ep.isMock && ep.isHardware;
+        }
+    }
+    return false;
+}
+
+bool mockEndpointStillOnline(
+    const std::vector<astro::midi::MIDIEndpointInfo>& endpoints,
+    const QString& endpointId,
+    astro::midi::MIDIDirection direction)
+{
+    for (const auto& ep : endpoints)
+    {
+        if (ep.id == endpointId && ep.direction == direction)
+        {
+            return ep.isMock && ep.mockDeviceId == QLatin1String("xtouch-one")
+                && astro::midi::MIDIConnectionPolicy::visible(ep, /*allowMockConnections=*/true);
         }
     }
     return false;
@@ -212,7 +229,7 @@ XTouchOneNativeSession::XTouchOneNativeSession(const XTouchOneNativeSessionConfi
     {
         config_.faderRateHz = 10;
     }
-    if (!config_.isHardware)
+    if (!usesMidiTransport())
     {
         connected_ = true;
         displayAuthorized_ = true;
@@ -518,7 +535,7 @@ void XTouchOneNativeSession::pump(double nowSec, const WriteFn& writeFn)
         return;
     }
 
-    if (config_.isHardware)
+    if (usesMidiTransport())
     {
         if (nowSec < displayCooldownUntilSec_)
         {
@@ -533,7 +550,7 @@ void XTouchOneNativeSession::pump(double nowSec, const WriteFn& writeFn)
 
     while (!pendingQueue_.empty())
     {
-        if (config_.isHardware)
+        if (usesMidiTransport())
         {
             if (displayTokens_ < 1.0)
             {
@@ -550,7 +567,7 @@ void XTouchOneNativeSession::pump(double nowSec, const WriteFn& writeFn)
         {
             lastAcceptedDisplay_[item.targetId] = item.bytes;
         }
-        else if (config_.isHardware)
+        else if (usesMidiTransport())
         {
             displayCooldownUntilSec_ = nowSec + kHardwareDisplayFailureCooldownSec;
             break;
@@ -570,7 +587,7 @@ XTouchOneNativeSendResult XTouchOneNativeSession::deliverBytes(
     {
         res = XTouchOneNativeSendResult::notAttempted(QStringLiteral("refused by final display gate"));
     }
-    else if (!config_.isHardware)
+    else if (!usesMidiTransport())
     {
         res = XTouchOneNativeSendResult::ok();
     }
@@ -944,7 +961,7 @@ QJsonObject XTouchOneNativeSession::buildStatusJson() const
         {QStringLiteral("cursor"), nextLogId_},
     };
 
-    if (!config_.isHardware)
+    if (!usesMidiTransport())
     {
         status.insert(QStringLiteral("faderPosition"), static_cast<int>(mockFader_));
     }
@@ -1288,6 +1305,13 @@ QJsonObject XTouchOneNativeSession::handleCommand(
                     QStringLiteral("endpoint or generation changed"));
             }
         }
+        else if (usesMidiTransport() && !isDisplayAvailable())
+        {
+            return makeErrorReply(
+                id,
+                QStringLiteral("recall_refused"),
+                QStringLiteral("endpoint or generation changed"));
+        }
 
         if (faderTouched_.value_or(false))
         {
@@ -1352,6 +1376,10 @@ QJsonObject XTouchOneNativeSession::handleCommand(
         if (!config_.isHardware)
         {
             mockFader_ = *target;
+            if (config_.attachMockMidi)
+            {
+                observedFader_ = *target;
+            }
         }
         return makeOkReply(id, QJsonObject{{QStringLiteral("state"), QStringLiteral("applied")}});
     }
@@ -1380,6 +1408,15 @@ int XTouchOneNativeSession::runInteractive(
         if (errorOut != nullptr)
         {
             *errorOut = QStringLiteral("session requires valid input and output streams");
+        }
+        return 2;
+    }
+
+    if (config.isHardware && config.attachMockMidi)
+    {
+        if (errorOut != nullptr)
+        {
+            *errorOut = QStringLiteral("cannot combine hardware and mock MIDI attachment");
         }
         return 2;
     }
@@ -1418,6 +1455,7 @@ int XTouchOneNativeSession::runInteractive(
             for (const auto& ep : endpoints)
             {
                 if (ep.id == id && ep.direction == dir && !ep.isOffline && !ep.isVirtual
+                    && !ep.isMock && ep.isHardware
                     && astro::midi::DeviceMatcher::matches(ep, rule))
                 {
                     return ep;
@@ -1467,6 +1505,66 @@ int XTouchOneNativeSession::runInteractive(
             }
         }
     }
+    else if (config.attachMockMidi)
+    {
+        if (transport == nullptr)
+        {
+            if (errorOut != nullptr)
+            {
+                *errorOut = QStringLiteral("mock MIDI session requires a MIDI transport");
+            }
+            return 2;
+        }
+        if (config.inputEndpointId.isEmpty() || config.outputEndpointId.isEmpty())
+        {
+            if (errorOut != nullptr)
+            {
+                *errorOut = QStringLiteral("mock MIDI session requires paired --input and --output endpoints");
+            }
+            return 2;
+        }
+        if (config.allowRecall && !config.allowDisplayWrite)
+        {
+            if (errorOut != nullptr)
+            {
+                *errorOut = QStringLiteral("--allow-recall requires --write and --output");
+            }
+            return 2;
+        }
+
+        const auto endpoints = transport->listEndpoints();
+        bool isMock = false;
+        QString policyErr;
+        if (!astro::midi::MIDIConnectionPolicy::validate(
+                endpoints,
+                config.inputEndpointId,
+                config.outputEndpointId,
+                /*allowMockConnections=*/true,
+                &isMock,
+                &policyErr)
+            || !isMock)
+        {
+            if (errorOut != nullptr)
+            {
+                *errorOut = (!isMock && policyErr.isEmpty())
+                    ? QStringLiteral("simulation mock MIDI session only accepts paired AstroController Mock endpoints")
+                    : (policyErr.isEmpty()
+                           ? QStringLiteral("invalid mock MIDI endpoint pair")
+                           : policyErr);
+            }
+            return 1;
+        }
+
+        if (!mockEndpointStillOnline(endpoints, config.inputEndpointId, astro::midi::MIDIDirection::Input)
+            || !mockEndpointStillOnline(endpoints, config.outputEndpointId, astro::midi::MIDIDirection::Output))
+        {
+            if (errorOut != nullptr)
+            {
+                *errorOut = QStringLiteral("mock MIDI endpoints must match device 'xtouch-one'");
+            }
+            return 1;
+        }
+    }
 
     struct SharedState
     {
@@ -1478,10 +1576,17 @@ int XTouchOneNativeSession::runInteractive(
     };
     auto shared = std::make_shared<SharedState>();
 
-    if (config.isHardware)
+    const bool useTransport = config.isHardware || config.attachMockMidi;
+    if (useTransport)
     {
-        transport->setReceiveCallback([shared](const astro::midi::MIDIMessage& msg) {
+        const bool expectMock = config.attachMockMidi;
+        const QString expectedInputId = config.inputEndpointId;
+        transport->setReceiveCallback([shared, expectMock, expectedInputId](const astro::midi::MIDIMessage& msg) {
             if (msg.data.isEmpty())
+            {
+                return;
+            }
+            if (expectMock && (msg.isHardwareOrigin || msg.endpointId != expectedInputId))
             {
                 return;
             }
@@ -1635,26 +1740,52 @@ int XTouchOneNativeSession::runInteractive(
             session.receiveMidi(frame, t);
         }
 
-        // Periodically verify hardware endpoints remain online (hot-unplug safety).
-        if (config.isHardware && session.isConnected() && (t - lastPresenceCheckSec) >= 0.2)
+        // Periodically verify hardware or mock endpoints remain online (hot-unplug safety).
+        if (useTransport && session.isConnected() && (t - lastPresenceCheckSec) >= 0.2)
         {
             lastPresenceCheckSec = t;
             const auto currentEndpoints = transport->listEndpoints();
-            if (!endpointStillOnline(
+            bool inputOnline = false;
+            bool outputOnline = false;
+            if (config.isHardware)
+            {
+                inputOnline = endpointStillOnline(
                     currentEndpoints,
                     config.inputEndpointId,
-                    astro::midi::MIDIDirection::Input))
+                    astro::midi::MIDIDirection::Input);
+                outputOnline = endpointStillOnline(
+                    currentEndpoints,
+                    config.outputEndpointId,
+                    astro::midi::MIDIDirection::Output);
+            }
+            else
+            {
+                bool stillMock = false;
+                const bool pairValid = astro::midi::MIDIConnectionPolicy::validate(
+                    currentEndpoints,
+                    config.inputEndpointId,
+                    config.outputEndpointId,
+                    /*allowMockConnections=*/true,
+                    &stillMock,
+                    nullptr);
+                inputOnline = transport->isInputOpen()
+                    && mockEndpointStillOnline(
+                        currentEndpoints,
+                        config.inputEndpointId,
+                        astro::midi::MIDIDirection::Input);
+                outputOnline = pairValid && stillMock
+                    && mockEndpointStillOnline(
+                        currentEndpoints,
+                        config.outputEndpointId,
+                        astro::midi::MIDIDirection::Output);
+            }
+            if (!inputOnline)
             {
                 session.detachHardware(t, QStringLiteral("input endpoint lost"));
                 transport->setReceiveCallback({});
                 transport->closeAll();
             }
-            else if (
-                session.isDisplayAvailable()
-                && !endpointStillOnline(
-                    currentEndpoints,
-                    config.outputEndpointId,
-                    astro::midi::MIDIDirection::Output))
+            else if (session.isDisplayAvailable() && !outputOnline)
             {
                 session.withdrawDisplay(t);
             }
@@ -1681,7 +1812,7 @@ int XTouchOneNativeSession::runInteractive(
         }
     }
 
-    if (config.isHardware && transport != nullptr)
+    if (useTransport && transport != nullptr)
     {
         transport->setReceiveCallback({});
         transport->closeAll();

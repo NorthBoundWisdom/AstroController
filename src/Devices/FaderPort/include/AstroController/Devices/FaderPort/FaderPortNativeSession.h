@@ -29,6 +29,7 @@ enum class FaderPortProtocolMode
 struct FaderPortNativeSessionConfig
 {
     bool isHardware = false;
+    bool attachMockMidi = false;
     FaderPortProtocolMode mode = FaderPortProtocolMode::Native;
     uint8_t channel = 1; // FaderPort v2 Native/MCU operates on MIDI channel 1.
     QString inputEndpointId;
@@ -126,9 +127,14 @@ public:
         return connected_;
     }
 
+    bool usesMidiTransport() const noexcept
+    {
+        return config_.isHardware || config_.attachMockMidi;
+    }
+
     bool isDisplayAvailable() const noexcept
     {
-        return !config_.isHardware || (connected_ && displayAuthorized_);
+        return !usesMidiTransport() || (connected_ && displayAuthorized_);
     }
 
     quint64 generation() const noexcept

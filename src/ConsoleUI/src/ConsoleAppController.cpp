@@ -12,6 +12,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QGuiApplication>
 #include <QMetaObject>
 #include <QPointer>
 #include <QScopedValueRollback>
@@ -5534,7 +5535,11 @@ void ConsoleAppController::rebuildMiraboxState()
             row.insert(QStringLiteral("toggled"), toggled);
             row.insert(QStringLiteral("backgroundHex"), face.backgroundHex);
             row.insert(QStringLiteral("textHex"), face.textHex);
-            row.insert(QStringLiteral("imageDataUrl"), miraboxKeyImage(info.index).dataUrl);
+            // A headless QCoreApplication has no font database for rendering key images.
+            if (qobject_cast<QGuiApplication*>(QCoreApplication::instance()))
+            {
+                row.insert(QStringLiteral("imageDataUrl"), miraboxKeyImage(info.index).dataUrl);
+            }
         }
         keys.append(row);
     }

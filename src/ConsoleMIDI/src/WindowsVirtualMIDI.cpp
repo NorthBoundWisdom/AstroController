@@ -3,6 +3,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <combaseapi.h>
 #include <roapi.h>
 // Include C++/WinRT before Qt's slots/signals macros.
 #include <winrt/Windows.Foundation.h>
@@ -17,6 +18,7 @@
 
 #include <QDebug>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <future>
 #include <thread>
@@ -30,12 +32,28 @@ using namespace winrt::Windows::Devices::Midi2;
 using namespace winrt::Windows::Devices::Midi2::Enumeration;
 using namespace winrt::Windows::Devices::Midi2::Transports::Virtual;
 
+// Per-device workers come and go as devices power-cycle. Keep the process
+// MTA alive between workers so cached WinRT activation factories remain valid.
+// This does not keep any MIDI session, endpoint or receive callback open.
+class ProcessMta
+{
+public:
+    ProcessMta() { winrt::check_hresult(CoIncrementMTAUsage(&cookie_)); }
+    ~ProcessMta() { CoDecrementMTAUsage(cookie_); }
+    ProcessMta(const ProcessMta&) = delete;
+    ProcessMta& operator=(const ProcessMta&) = delete;
+
+private:
+    CO_MTA_USAGE_COOKIE cookie_{};
+};
+
 // All service objects are created and released on an MTA worker.
 class Apartment
 {
 public:
     Apartment()
     {
+        static const ProcessMta lifetime;
         const auto result = RoInitialize(RO_INIT_MULTITHREADED);
         initialized_ = SUCCEEDED(result);
         if (!initialized_ && result != RPC_E_CHANGED_MODE)
@@ -60,6 +78,7 @@ struct Receiver
 
 struct Operation
 {
+    const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
     std::atomic<bool> cancelled{false};
     std::atomic<const char*> stage{"starting worker"};
 
@@ -67,7 +86,9 @@ struct Operation
     {
         stage = name;
         if (qEnvironmentVariableIsSet("ASTRO_MIDI_TRACE"))
-            qInfo() << "Mock MIDI:" << name;
+            qInfo() << "Mock MIDI:" << name << "at"
+                    << std::chrono::duration_cast<std::chrono::milliseconds>(
+                           std::chrono::steady_clock::now() - started).count() << "ms";
         return !cancelled;
     }
 };
@@ -92,8 +113,11 @@ public:
             apartment_ = std::make_unique<Apartment>();
             if (!operation.begin("checking service"))
                 return false;
-            if (!MidiApi::EnsureServiceAvailable() ||
-                !MidiVirtualDeviceManager::IsTransportAvailable())
+            if (!MidiApi::EnsureServiceAvailable())
+                return failed(error, QStringLiteral("Windows MIDI Services unavailable"));
+            if (!operation.begin("checking virtual transport"))
+                return false;
+            if (!MidiVirtualDeviceManager::IsTransportAvailable())
                 return failed(error,
                               QStringLiteral(
                                   "Enable Windows MIDI Services and its Virtual Device transport"));
@@ -116,6 +140,8 @@ public:
             if (!reservation_)
                 return failed(error, QStringLiteral("Windows MIDI device ID unavailable"));
 
+            if (!operation.begin("configuring endpoint"))
+                return false;
             MidiDeclaredEndpointInfo info;
             info.Name(winrt::hstring(portName.toStdWString()));
             info.ProductInstanceId(winrt::hstring(productId.toStdWString()));
@@ -316,6 +342,7 @@ public:
             return QStringLiteral("Windows MIDI Services operation still pending");
         Task request(std::move(fn));
         auto result = request.get_future();
+        const auto started = std::chrono::steady_clock::now();
         {
             std::lock_guard lock(state_->mutex);
             state_->pending = std::move(request);
@@ -324,8 +351,11 @@ public:
         if (result.wait_for(std::chrono::milliseconds(timeoutMs)) != std::future_status::ready)
         {
             cancel();
-            return QStringLiteral("Windows MIDI Services timed out while %1")
-                .arg(QString::fromLatin1(state_->operation.stage.load()));
+            const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - started);
+            return QStringLiteral("Windows MIDI Services timed out while %1 (%2 ms)")
+                .arg(QString::fromLatin1(state_->operation.stage.load()))
+                .arg(elapsed.count());
         }
         try
         {
@@ -373,7 +403,7 @@ public:
                            : (reason.isEmpty() ? QStringLiteral("MIDI publication cancelled")
                                                : reason);
             },
-            5000);
+            virtualMIDIOpenTimeoutMs());
         if (!failure.isEmpty())
         {
             close();
