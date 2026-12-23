@@ -7,7 +7,7 @@ DialogShell {
     id: root
 
     width: 640
-    height: 490
+    height: 530
     cornerRadius: 10
     showHeader: false
     showCloseButton: false
@@ -58,6 +58,173 @@ DialogShell {
         }
         if (pickedOutputId.length > 0 && !endpointListContains(appController.midiOutputEndpoints, pickedOutputId)) {
             pickedOutputId = ""
+        }
+    }
+
+    // Keep peer Mock devices in their own group. Selecting one picks only its
+    // matching return path; the controller also verifies both IDs before open.
+    function selectEndpoint(row, input) {
+        if (row.isMock) {
+            const other = input ? appController.midiOutputEndpoints : appController.midiInputEndpoints
+            const pair = other.find(ep => ep.isMock && ep.instance === row.instance
+                && ep.mockDeviceId === row.mockDeviceId)
+            pickedInputId = input ? row.id : (pair ? pair.id : "")
+            pickedOutputId = input ? (pair ? pair.id : "") : row.id
+        } else {
+            if (input) {
+                pickedInputId = pickedInputId === row.id ? "" : row.id
+                if (appController.midiOutputEndpoints.some(ep => ep.id === pickedOutputId && ep.isMock))
+                    pickedOutputId = ""
+            } else {
+                pickedOutputId = pickedOutputId === row.id ? "" : row.id
+                if (appController.midiInputEndpoints.some(ep => ep.id === pickedInputId && ep.isMock))
+                    pickedInputId = ""
+            }
+        }
+    }
+
+    readonly property bool incompleteMockPair:
+        appController.midiInputEndpoints.some(ep => ep.id === pickedInputId && ep.isMock)
+        !== appController.midiOutputEndpoints.some(ep => ep.id === pickedOutputId && ep.isMock)
+
+    component EndpointColumn: ColumnLayout {
+        id: column
+        required property bool input
+        readonly property var endpoints: input ? appController.midiInputEndpoints : appController.midiOutputEndpoints
+        readonly property string picked: input ? root.pickedInputId : root.pickedOutputId
+        readonly property string connectedId: input ? appController.selectedInputEndpointId : appController.selectedOutputEndpointId
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        Layout.fillHeight: true
+        spacing: 6
+
+        Text {
+            text: (column.input ? "MIDI 输入端点" : "MIDI 输出端点") + " (" + column.endpoints.length + ")"
+            color: Theme.textColor
+            font.pixelSize: 13
+            font.weight: Font.DemiBold
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            radius: 8
+            color: "#181614"
+            border.color: Theme.dividerColor
+            clip: true
+
+            CustomScrollView {
+                id: endpointScroll
+                anchors.fill: parent
+                anchors.margins: 6
+                contentWidth: availableWidth
+
+                ColumnLayout {
+                    width: endpointScroll.availableWidth
+                    spacing: 6
+
+                    Repeater {
+                        model: [false, true]
+                        delegate: ColumnLayout {
+                            id: group
+                            required property bool modelData
+                            readonly property var rows: column.endpoints.filter(ep => !!ep.isMock === modelData)
+                            Layout.fillWidth: true
+                            visible: rows.length > 0
+                            spacing: 6
+
+                            Text {
+                                visible: appController.allowMockConnections
+                                text: group.modelData ? "AstroController · Mock 联调" : "常规端点"
+                                color: group.modelData ? Theme.highlightColor : Theme.placeholderTextColor
+                                font.pixelSize: 12
+                            }
+
+                            Repeater {
+                                model: group.rows
+                                delegate: Rectangle {
+                                    id: card
+                                    required property var modelData
+                                    readonly property bool selected: column.picked === modelData.id
+                                    enabled: !modelData.isMock || modelData.mockDeviceId === appController.activeDeviceId
+                                    opacity: enabled ? 1 : 0.5
+                                    readonly property bool connected: root.hardwareConnected && column.connectedId === modelData.id
+                                    objectName: "endpoint-" + (column.input ? "in-" : "out-") + modelData.id
+                                    Layout.fillWidth: true
+                                    implicitHeight: 48
+                                    radius: 6
+                                    color: selected ? "#153832" : mouse.containsMouse ? "#272523" : "#1F1D1B"
+                                    border.color: selected ? Theme.highlightColor : connected ? "#22664A" : Theme.dividerColor
+
+                                    ColumnLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 10
+                                        anchors.rightMargin: 10
+                                        anchors.topMargin: 6
+                                        anchors.bottomMargin: 6
+                                        spacing: 2
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 6
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: card.modelData.name
+                                                textFormat: Text.PlainText
+                                                color: Theme.textColor
+                                                font.pixelSize: 14
+                                                font.weight: card.selected ? Font.Bold : Font.Medium
+                                                elide: Text.ElideRight
+                                            }
+                                            Text {
+                                                visible: card.connected
+                                                text: "已连接"
+                                                color: "#86EFAC"
+                                                font.pixelSize: 10
+                                            }
+                                            Text {
+                                                text: !card.enabled ? "型号不符" : card.modelData.isMock ? "MOCK" : card.modelData.isHardware ? "HW" : "VIRT"
+                                                color: card.modelData.isMock ? Theme.highlightColor
+                                                    : card.modelData.isHardware ? "#22C55E" : Theme.placeholderTextColor
+                                                font.family: Theme.monoFont.family
+                                                font.pixelSize: 11
+                                                font.weight: Font.Bold
+                                            }
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: card.modelData.isMock
+                                                ? "PID " + card.modelData.pid + " · " + card.modelData.instance
+                                                : String(card.modelData.manufacturer || card.modelData.id)
+                                            textFormat: Text.PlainText
+                                            color: Theme.placeholderTextColor
+                                            font.pixelSize: 12
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: mouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.selectEndpoint(card.modelData, column.input)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Text {
+                anchors.centerIn: parent
+                visible: column.endpoints.length === 0
+                text: column.input ? "未检测到 MIDI 输入端点" : "未检测到 MIDI 输出端点"
+                color: Theme.placeholderTextColor
+                font.pixelSize: 13
+            }
         }
     }
 
@@ -190,7 +357,7 @@ DialogShell {
 
                     Text {
                         Layout.fillWidth: true
-                        text: "安全守卫：硬件连接始终以「只监听」状态启动，扫描与连接过程不发送任何 MIDI 字节。"
+                        text: "连接输出后，设备可自动初始化并发送心跳，操作反馈控件会直接发送。电动推子需点击「发送位置」。"
                         color: Theme.placeholderTextColor
                         font.pixelSize: 12
                         wrapMode: Text.WordWrap
@@ -198,273 +365,25 @@ DialogShell {
                 }
             }
 
-            // Two-column Input / Output endpoint selector
+            CustomCheckBox {
+                objectName: "allowMockConnections"
+                Layout.fillWidth: true
+                text: "允许连接其他 AstroController 实例的虚拟设备"
+                tooltipText: "仅本次运行有效，关闭后立即断开联调连接"
+                font.pixelSize: 13
+                Binding on checked { value: appController.allowMockConnections }
+                onClicked: {
+                    appController.allowMockConnections = checked
+                    root.pruneStalePickedEndpoints()
+                }
+            }
+
             RowLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 spacing: 12
-
-            // MIDI Inputs column
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                spacing: 6
-
-                Text {
-                    text: "MIDI 输入端点 (" + appController.midiInputEndpoints.length + ")"
-                    color: Theme.textColor
-                    font.pixelSize: 13
-                    font.weight: Font.DemiBold
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    radius: 8
-                    color: "#181614"
-                    border.color: Theme.dividerColor
-                    border.width: 1
-                    clip: true
-
-                    CustomScrollView {
-                        id: inScroll
-                        anchors.fill: parent
-                        anchors.margins: 6
-                        contentWidth: availableWidth
-
-                        ColumnLayout {
-                            width: inScroll.availableWidth
-                            spacing: 6
-
-                            Repeater {
-                                model: appController.midiInputEndpoints
-
-                                delegate: Rectangle {
-                                    id: inCard
-                                    required property var modelData
-                                    readonly property bool selected: root.pickedInputId === modelData.id
-                                    readonly property bool isConnectedEndpoint: root.hardwareConnected
-                                        && appController.selectedInputEndpointId === modelData.id
-
-                                    Layout.fillWidth: true
-                                    implicitHeight: 48
-                                    radius: 6
-                                    color: selected
-                                        ? Qt.rgba(63 / 255, 213 / 255, 184 / 255, 0.16)
-                                        : (inMa.containsMouse ? "#272523" : "#1F1D1B")
-                                    border.color: selected ? "#3FD5B8" : (isConnectedEndpoint ? "#22664A" : "#312F2B")
-                                    border.width: 1
-
-                                    ColumnLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 10
-                                        anchors.rightMargin: 10
-                                        anchors.topMargin: 6
-                                        anchors.bottomMargin: 6
-                                        spacing: 2
-
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 6
-
-                                            Text {
-                                                Layout.fillWidth: true
-                                                text: String(inCard.modelData.name || "")
-                                                color: Theme.textColor
-                                                font.pixelSize: 14
-                                                font.weight: inCard.selected ? Font.Bold : Font.Medium
-                                                elide: Text.ElideRight
-                                            }
-
-                                            Rectangle {
-                                                visible: inCard.isConnectedEndpoint
-                                                implicitWidth: inConnLabel.implicitWidth + 10
-                                                implicitHeight: 16
-                                                radius: 4
-                                                color: "#143D2C"
-                                                border.color: "#22664A"
-                                                border.width: 1
-
-                                                Text {
-                                                    id: inConnLabel
-                                                    anchors.centerIn: parent
-                                                    text: "已连接"
-                                                    color: "#86EFAC"
-                                                    font.pixelSize: 10
-                                                    font.weight: Font.DemiBold
-                                                }
-                                            }
-
-                                            Text {
-                                                text: inCard.modelData.isHardware ? "HW" : "VIRT"
-                                                color: inCard.modelData.isHardware ? "#22C55E" : Theme.placeholderTextColor
-                                                font.family: Theme.monoFont.family
-                                                font.pixelSize: 11
-                                                font.weight: Font.Bold
-                                            }
-                                        }
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: String(inCard.modelData.manufacturer || inCard.modelData.id || "")
-                                            color: Theme.placeholderTextColor
-                                            font.pixelSize: 12
-                                            elide: Text.ElideRight
-                                        }
-                                    }
-
-                                    MouseArea {
-                                        id: inMa
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.pickedInputId = String(inCard.modelData.id)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Text {
-                        anchors.centerIn: parent
-                        visible: appController.midiInputEndpoints.length === 0
-                        text: "未检测到 MIDI 输入端点"
-                        color: Theme.placeholderTextColor
-                        font.pixelSize: 13
-                    }
-                }
-            }
-
-            // MIDI Outputs column
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                spacing: 6
-
-                Text {
-                    text: "MIDI 输出端点 (" + appController.midiOutputEndpoints.length + ")"
-                    color: Theme.textColor
-                    font.pixelSize: 13
-                    font.weight: Font.DemiBold
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    radius: 8
-                    color: "#181614"
-                    border.color: Theme.dividerColor
-                    border.width: 1
-                    clip: true
-
-                    CustomScrollView {
-                        id: outScroll
-                        anchors.fill: parent
-                        anchors.margins: 6
-                        contentWidth: availableWidth
-
-                        ColumnLayout {
-                            width: outScroll.availableWidth
-                            spacing: 6
-
-                            Repeater {
-                                model: appController.midiOutputEndpoints
-
-                                delegate: Rectangle {
-                                    id: outCard
-                                    required property var modelData
-                                    readonly property bool selected: root.pickedOutputId === modelData.id
-                                    readonly property bool isConnectedEndpoint: root.hardwareConnected
-                                        && appController.selectedOutputEndpointId === modelData.id
-
-                                    Layout.fillWidth: true
-                                    implicitHeight: 48
-                                    radius: 6
-                                    color: selected
-                                        ? Qt.rgba(63 / 255, 213 / 255, 184 / 255, 0.16)
-                                        : (outMa.containsMouse ? "#272523" : "#1F1D1B")
-                                    border.color: selected ? "#3FD5B8" : (isConnectedEndpoint ? "#22664A" : "#312F2B")
-                                    border.width: 1
-
-                                    ColumnLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 10
-                                        anchors.rightMargin: 10
-                                        anchors.topMargin: 6
-                                        anchors.bottomMargin: 6
-                                        spacing: 2
-
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 6
-
-                                            Text {
-                                                Layout.fillWidth: true
-                                                text: String(outCard.modelData.name || "")
-                                                color: Theme.textColor
-                                                font.pixelSize: 14
-                                                font.weight: outCard.selected ? Font.Bold : Font.Medium
-                                                elide: Text.ElideRight
-                                            }
-
-                                            Rectangle {
-                                                visible: outCard.isConnectedEndpoint
-                                                implicitWidth: outConnLabel.implicitWidth + 10
-                                                implicitHeight: 16
-                                                radius: 4
-                                                color: "#143D2C"
-                                                border.color: "#22664A"
-                                                border.width: 1
-
-                                                Text {
-                                                    id: outConnLabel
-                                                    anchors.centerIn: parent
-                                                    text: "已连接"
-                                                    color: "#86EFAC"
-                                                    font.pixelSize: 10
-                                                    font.weight: Font.DemiBold
-                                                }
-                                            }
-
-                                            Text {
-                                                text: outCard.modelData.isHardware ? "HW" : "VIRT"
-                                                color: outCard.modelData.isHardware ? "#22C55E" : Theme.placeholderTextColor
-                                                font.family: Theme.monoFont.family
-                                                font.pixelSize: 11
-                                                font.weight: Font.Bold
-                                            }
-                                        }
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: String(outCard.modelData.manufacturer || outCard.modelData.id || "")
-                                            color: Theme.placeholderTextColor
-                                            font.pixelSize: 12
-                                            elide: Text.ElideRight
-                                        }
-                                    }
-
-                                    MouseArea {
-                                        id: outMa
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.pickedOutputId = String(outCard.modelData.id)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Text {
-                        anchors.centerIn: parent
-                        visible: appController.midiOutputEndpoints.length === 0
-                        text: "未检测到 MIDI 输出端点"
-                        color: Theme.placeholderTextColor
-                        font.pixelSize: 13
-                    }
-                }
-            }
+                EndpointColumn { input: true }
+                EndpointColumn { input: false }
             }
         }
     }
@@ -528,7 +447,7 @@ DialogShell {
                 id: connectBtn
                 objectName: "connectEndpointsButton"
                 Layout.minimumWidth: 112
-                text: root.selectionMatchesConnected
+                text: root.incompleteMockPair ? "缺少配对端点" : root.selectionMatchesConnected
                     ? "已连接"
                     : (root.switchingEndpoints ? "切换连接端口" : "连接选中端点")
                 defaultHeight: 34
@@ -537,7 +456,7 @@ DialogShell {
                 rightPadding: 14
                 font.pixelSize: 13
                 font.weight: Font.DemiBold
-                enabled: root.hasPickedEndpoints && !root.selectionMatchesConnected
+                enabled: root.hasPickedEndpoints && !root.incompleteMockPair && !root.selectionMatchesConnected
                 buttonColor: "#363430"
                 hoveredColor: "#46433E"
                 pressedColor: "#2B2926"

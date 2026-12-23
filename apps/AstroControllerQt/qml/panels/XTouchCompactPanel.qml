@@ -22,7 +22,6 @@ Item {
     readonly property var faderList: (xcState && xcState.faders) ? xcState.faders : []
     readonly property var encoderList: (xcState && xcState.encoders) ? xcState.encoders : []
     readonly property var buttonList: (xcState && xcState.buttons) ? xcState.buttons : []
-    readonly property bool listenOnly: Boolean(controller && controller.listenOnly)
     readonly property string selectedControlId: (controller && controller.selectedControlId) ? String(controller.selectedControlId) : ""
 
     readonly property bool isLayerA: activeLayer === "A" || activeLayer === "LayerA"
@@ -261,6 +260,16 @@ Item {
         property real value: 0.5
         property int segmentCount: 13
         property string ringMode: "fan"
+        property int ringValue: -1
+        readonly property bool blinking: (ringValue >= 14 && ringValue <= 26) || ringValue === 28
+        property bool flashOn: true
+        Timer {
+            interval: 400
+            repeat: true
+            running: enc.blinking && enc.visible && enc.enabled
+            onTriggered: enc.flashOn = !enc.flashOn
+            onRunningChanged: enc.flashOn = true
+        }
         property color ledColor: root.amberLed
         property bool pushable: true
         property bool pushed: false
@@ -276,14 +285,17 @@ Item {
         readonly property real dialSize: Math.max(30, Math.min(width, height))
 
         function isSegmentLit(idx) {
-            if (segmentCount <= 0) {
+            if (segmentCount <= 0 || ringValue === 0 || (blinking && !flashOn)) {
                 return false
             }
+            if (ringValue === 27 || ringValue === 28)
+                return true
             var mode = (ringMode || "fan").toLowerCase()
             if (mode === "off") {
                 return false
             }
-            var target = Math.round(clampedValue * (segmentCount - 1))
+            var position = ringValue > 0 ? ((ringValue - 1) % 13) / 12 : clampedValue
+            var target = Math.round(position * (segmentCount - 1))
             var center = Math.floor((segmentCount - 1) / 2)
 
             if (mode === "single" || mode === "dot" || mode === "singledot") {
@@ -296,12 +308,12 @@ Item {
                 return idx <= center && idx >= target
             }
             if (mode === "spread") {
-                var span = Math.round(clampedValue * center)
+                var span = Math.round(position * center)
                 return Math.abs(idx - center) <= span
             }
             if (mode === "trim") {
                 var dist = Math.abs(idx - center)
-                var maxDist = Math.round(clampedValue * center)
+                var maxDist = Math.round(position * center)
                 return dist === maxDist || idx === center
             }
             return idx <= target
@@ -1020,6 +1032,7 @@ Item {
                                     height: 58
                                     segmentCount: 13
                                     value: Number(upperCol.encItem.value !== undefined ? upperCol.encItem.value : 0.5)
+                                    ringValue: upperCol.encItem.ringValue ?? -1
                                     ringMode: upperCol.encItem.ringStyle ? String(upperCol.encItem.ringStyle) : "fan"
                                     ledColor: root.amberLed
                                     pushable: true
@@ -1430,7 +1443,7 @@ Item {
                                         width: 8
                                         height: 3.5
                                         radius: 1
-                                        color: root.listenOnly ? "#2B4A35" : "#4ADE80"
+                                        color: root.controller && root.controller.canSendOutput ? "#4ADE80" : "#2B4A35"
                                     }
                                 }
                                 Text {
@@ -1654,6 +1667,7 @@ Item {
                                     height: 58
                                     segmentCount: 13
                                     value: Number(auxCell.encItem.value !== undefined ? auxCell.encItem.value : 0.5)
+                                    ringValue: auxCell.encItem.ringValue ?? -1
                                     ringMode: auxCell.encItem.ringStyle ? String(auxCell.encItem.ringStyle) : "fan"
                                     ledColor: root.amberLed
                                     pushable: true

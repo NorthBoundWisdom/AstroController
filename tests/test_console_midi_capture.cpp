@@ -4,6 +4,9 @@
 #include "AstroController/ConsoleMIDI/DeviceMatcher.h"
 #include "AstroController/ConsoleMIDI/MIDITransport.h"
 #include "AstroController/ConsoleMIDI/UniversalPackets.h"
+#include "AstroController/ConsoleMIDI/VirtualMIDI.h"
+#include <QProcess>
+#include <QUuid>
 #include "AstroController/ConsoleWorkspace/ConsoleWorkspace.h"
 
 #include <QFile>
@@ -67,6 +70,9 @@ private slots:
     void testLoopbackVirtualTransportSafeAndDeterministic();
     void testLoopbackVirtualTransportThreadSafety();
     void testPlatformTransportReadOnlySafety();
+    void testMockConnectionPolicy();
+    void testNativePublication_data();
+    void testNativePublication();
     void testDeviceMatcherRules();
     void testAutoConnectionStabilityAndBackoff();
     void testMidiFramerChannelSystemRunningStatusAndSysEx();
@@ -330,6 +336,143 @@ void TestConsoleMidiCapture::testPlatformTransportReadOnlySafety()
     QString err;
     QVERIFY(!transport->send(makeBytes({0x90, 0x00, 0x00}), &err));
     QVERIFY(!err.isEmpty());
+}
+
+void TestConsoleMidiCapture::testMockConnectionPolicy()
+{
+    MIDIEndpointInfo in;
+    in.id = QStringLiteral("in");
+    in.direction = MIDIDirection::Input;
+    in.isMock = in.isVirtual = true;
+    in.mockDeviceId = QStringLiteral("test");
+    in.mockInstance = MIDIConnectionPolicy::instanceId();
+    in.mockPid = QCoreApplication::applicationPid() + 1;
+    QVERIFY(!MIDIConnectionPolicy::visible(in, true));
+    in.mockInstance = QUuid::createUuid().toString(QUuid::Id128);
+    QVERIFY(!MIDIConnectionPolicy::visible(in, false));
+    QVERIFY(MIDIConnectionPolicy::visible(in, true));
+    DeviceMatchRule permissive;
+    permissive.excludeVirtual = permissive.requireHardware = false;
+    QVERIFY(!DeviceMatcher::matches(in, permissive));
+    auto out = in;
+    out.id = QStringLiteral("out");
+    out.direction = MIDIDirection::Output;
+    bool mock = false;
+    auto valid = [&]
+    { return MIDIConnectionPolicy::validate({in, out}, in.id, out.id, true, &mock); };
+    QVERIFY(valid());
+    QVERIFY(mock);
+    QVERIFY(!MIDIConnectionPolicy::validate({in, out}, in.id, out.id, false, &mock));
+    QVERIFY(!MIDIConnectionPolicy::validate({in, out}, in.id, {}, true, &mock));
+    QVERIFY(!MIDIConnectionPolicy::validate({in, out}, {}, out.id, true, &mock));
+    QVERIFY(
+        !MIDIConnectionPolicy::validate({in, out}, in.id, QStringLiteral("stale"), true, &mock));
+    out.mockDeviceId = QStringLiteral("other");
+    QVERIFY(!valid());
+    out.mockDeviceId = in.mockDeviceId;
+    out.mockInstance = QUuid::createUuid().toString(QUuid::Id128);
+    QVERIFY(!valid());
+    out.isMock = out.isVirtual = false;
+    out.isHardware = true;
+    QVERIFY(!valid());
+    QVERIFY(!mock);
+    QVERIFY(MIDIConnectionPolicy::validate({out}, {}, out.id, false, &mock));
+    QVERIFY(!mock);
+}
+
+void TestConsoleMidiCapture::testNativePublication_data()
+{
+    QTest::addColumn<QByteArray>("feedback");
+    QTest::addColumn<QByteArray>("input");
+    QTest::addColumn<int>("messageCount");
+    QTest::newRow("cc") << QByteArray::fromHex("905c7f") << QByteArray::fromHex("b00020b02030")
+                        << 2;
+    // Manufacturer 0x7d, multiple SysEx7 packets in each direction.
+    QTest::newRow("sysex7") << QByteArray::fromHex("f07d00112233445566770102030405f7")
+                            << QByteArray::fromHex("f07d55001122334455667701234567f7") << 1;
+}
+
+void TestConsoleMidiCapture::testNativePublication()
+{
+    // Explicit opt-in: publish only a test pair. The child is allowed to open
+    // only the parent's random instance ID, never an arbitrary local device.
+    if (!qEnvironmentVariableIsSet("ASTRO_TEST_VIRTUAL_MIDI"))
+        QSKIP("Set ASTRO_TEST_VIRTUAL_MIDI=1 to exercise system-visible ports");
+    const auto parent = qEnvironmentVariable("ASTRO_MIDI_TEST_PARENT");
+    const auto deviceId = QStringLiteral("test");
+    const auto actor = parent.isEmpty() ? MIDIConnectionPolicy::instanceId() : parent;
+    auto client = createPlatformMIDITransport();
+    QString source;
+    QString destination;
+    auto discover = [&]
+    {
+        source.clear();
+        destination.clear();
+        for (const auto& ep : client->listEndpoints())
+        {
+            if (ep.isMock && !ep.isHardware && ep.mockInstance == actor &&
+                ep.mockDeviceId == deviceId)
+                (ep.direction == MIDIDirection::Input ? source : destination) = ep.id;
+        }
+        return !source.isEmpty() && !destination.isEmpty();
+    };
+    QFETCH(QByteArray, feedback);
+    QFETCH(QByteArray, input);
+    QFETCH(int, messageCount);
+    std::atomic<int> received{0};
+    QString error;
+    if (!parent.isEmpty())
+    {
+        QTRY_VERIFY(discover());
+        bool mock = false;
+        QVERIFY(MIDIConnectionPolicy::validate(client->listEndpoints(), source, destination, true,
+                                               &mock));
+        QVERIFY(mock);
+        client->setReceiveCallback(
+            [&](const MIDIMessage& msg)
+            {
+                const auto expected = messageCount == 1 ? input : input.mid(3 * received.load(), 3);
+                if (!msg.isHardwareOrigin && msg.data == expected)
+                    ++received;
+            });
+        QVERIFY2(client->openInput(source, &error), qPrintable(error));
+        QVERIFY2(client->openOutput(destination, &error), qPrintable(error));
+        QVERIFY2(client->send(feedback, &error), qPrintable(error));
+        QTRY_COMPARE(received.load(), messageCount);
+        client->closeAll();
+        return;
+    }
+
+    auto device = createVirtualMIDIDevice();
+    QVERIFY2(device->open(
+                 deviceId, QStringLiteral("Astro Test"),
+                 [&](const QByteArray& bytes)
+                 {
+                     if (bytes == feedback)
+                         ++received;
+                 },
+                 &error),
+             qPrintable(error));
+    QTRY_VERIFY(discover());
+    QVERIFY(!client->openInput(source));
+    QVERIFY(!client->openOutput(destination));
+    QProcess child;
+    auto env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("ASTRO_MIDI_TEST_PARENT"), actor);
+    child.setProcessEnvironment(env);
+    child.setProcessChannelMode(QProcess::ForwardedChannels);
+    child.start(
+        QCoreApplication::applicationFilePath(),
+        {QStringLiteral("testNativePublication:") + QString::fromLatin1(QTest::currentDataTag())});
+    QVERIFY(child.waitForStarted());
+    QTRY_COMPARE(received.load(), 1);
+    QVERIFY2(device->send(input, &error), qPrintable(error));
+    QTRY_COMPARE(child.state(), QProcess::NotRunning);
+    QCOMPARE(child.exitStatus(), QProcess::NormalExit);
+    QCOMPARE(child.exitCode(), 0);
+    device->close();
+    QVERIFY(!device->send(input, &error));
+    QTRY_VERIFY((discover(), source.isEmpty() && destination.isEmpty()));
 }
 
 void TestConsoleMidiCapture::testDeviceMatcherRules()

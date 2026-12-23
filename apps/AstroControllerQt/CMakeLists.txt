@@ -17,6 +17,7 @@ qt_add_qml_module(AstroControllerQt
         qml/AppearancePalette.qml
         qml/Main.qml
         qml/HeaderBar.qml
+        qml/DeviceTabRail.qml
         qml/WorkspaceTabs.qml
         qml/InspectorPane.qml
         qml/ConsoleSlider.qml

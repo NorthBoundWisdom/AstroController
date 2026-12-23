@@ -52,6 +52,91 @@ void XTouchOneSimulator::initButtonMaps()
     }
 }
 
+bool XTouchOneSimulator::applyMockFeedback(const QByteArray& bytes)
+{
+    // The virtual X-Touch One speaks MCU, just like the simulator's transmit path.
+    if (bytes.size() == 2 && static_cast<uint8_t>(bytes[0]) == kStatusChannelPressure)
+    {
+        const auto level = static_cast<uint8_t>(bytes[1]);
+        if (level > 12 && level != 0x0E)
+        {
+            return false;
+        }
+        state_.meterLevel = level == 0x0E ? kMaxMeterLevel : (level * kMaxMeterLevel + 6) / 12;
+        return true;
+    }
+    if (bytes.size() == 15 && bytes.startsWith(QByteArray::fromHex("f000006614"))
+        && static_cast<uint8_t>(bytes.back()) == 0xF7)
+    {
+        const auto offset = static_cast<uint8_t>(bytes[6]);
+        if (bytes[5] == 0x72 && offset <= 7)
+        {
+            for (int i = 7; i < 14; ++i)
+            {
+                if (static_cast<uint8_t>(bytes[i]) > 127)
+                {
+                    return false;
+                }
+            }
+            state_.lcdColorIndex = offset;
+            return true;
+        }
+        if (bytes[5] != 0x12 || (offset != kLcdTopOffset && offset != kLcdBottomOffset))
+        {
+            return false;
+        }
+        const auto text = QString::fromLatin1(bytes.constData() + 7, kLcdLineLength);
+        if (formatLcdLine(text) != text)
+        {
+            return false;
+        }
+        (offset == kLcdTopOffset ? state_.lcdTopLine : state_.lcdBottomLine) = text;
+        return true;
+    }
+    if (bytes.size() != 3)
+    {
+        return false;
+    }
+    const auto status = static_cast<uint8_t>(bytes[0]);
+    const auto address = static_cast<uint8_t>(bytes[1]);
+    const auto value = static_cast<uint8_t>(bytes[2]);
+    if (address > 127 || value > 127)
+    {
+        return false;
+    }
+    if (status == kStatusPitchBend && !state_.faderTouched)
+    {
+        state_.faderTarget01 = static_cast<double>(decodePitchBend(address, value)) / kFaderMax14Bit;
+        state_.faderPosition01 = state_.faderTarget01;
+        return true;
+    }
+    if (status == kStatusControlChange)
+    {
+        if (address == kCcEncoderRing && (value & 0x0F) <= kMaxEncoderRingPos)
+        {
+            state_.encoderRingPos = value & 0x0F;
+            return true;
+        }
+        if (address >= kCcSevenSegFirst && address <= kCcSevenSegLast)
+        {
+            const auto glyph = value & 0x3F;
+            state_.sevenSegText[kCcSevenSegLast - address] = static_cast<char>(glyph < 32 ? glyph + '@' : glyph);
+            return true;
+        }
+    }
+    const auto button = buttonFromNote(address);
+    if (button && state_.buttonLeds.contains(*button) &&
+        (status == kStatusNoteOff ||
+         (status == kStatusNoteOn && (value == kLedOff || value == kLedOn || value == kLedFlash))))
+    {
+        state_.buttonLeds[*button] = status == kStatusNoteOff
+            ? XTouchOneLedState::Off
+            : static_cast<XTouchOneLedState>(value);
+        return true;
+    }
+    return false;
+}
+
 void XTouchOneSimulator::setConnected(bool connected) noexcept
 {
     state_.connected = connected;

@@ -22,20 +22,25 @@
 
 #include <atomic>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <vector>
 
+namespace astro::midi { class IVirtualMIDIDevice; }
+
 namespace astro::ui
 {
 
-/// Central desktop UI controller bridging QML panels/shell to all four device adapters,
+class MockDeviceManager;
+
+/// Central desktop UI controller bridging QML panels/shell to all device adapters,
 /// ConsoleWorkspace, AgentPlugin, CaptureWriter, and platform MIDI transport.
 ///
 /// Safety invariants:
-/// - Defaults to mode = "mock", listenOnly = true.
-/// - NEVER opens MIDI endpoints or sends MIDI bytes automatically on startup or connect.
+/// - Starts in Mock with all devices powered off.
+/// - A connected output enables feedback. Motor recall requires an explicit local action.
 /// - Dispatches background CoreMIDI/ALSA/WinMM callbacks onto the Qt main thread via QueuedConnection.
 class ConsoleAppController : public QObject
 {
@@ -47,8 +52,11 @@ class ConsoleAppController : public QObject
     Q_PROPERTY(QString activeDeviceSubtitle READ activeDeviceSubtitle NOTIFY activeDeviceChanged)
     Q_PROPERTY(QVariantList availableDevices READ availableDevices CONSTANT)
 
+    Q_PROPERTY(QVariantMap mockPowerStates READ mockPowerStates NOTIFY mockPowerStatesChanged)
+    Q_PROPERTY(bool allowMockConnections READ allowMockConnections WRITE setAllowMockConnections NOTIFY allowMockConnectionsChanged)
+    Q_PROPERTY(bool connectedToMock READ connectedToMock NOTIFY connectionChanged)
     Q_PROPERTY(QString mode READ mode WRITE setMode NOTIFY modeChanged)
-    Q_PROPERTY(bool listenOnly READ listenOnly WRITE setListenOnly NOTIFY safetyStateChanged)
+    Q_PROPERTY(bool canSendOutput READ canSendOutput NOTIFY connectionChanged)
 
     Q_PROPERTY(bool connected READ connected NOTIFY connectionChanged)
     Q_PROPERTY(QString connectionSummary READ connectionSummary NOTIFY connectionChanged)
@@ -89,7 +97,8 @@ class ConsoleAppController : public QObject
 public:
     explicit ConsoleAppController(
         std::unique_ptr<astro::midi::IMIDITransport> transport = nullptr,
-        QObject* parent = nullptr);
+        QObject* parent = nullptr,
+        std::function<std::unique_ptr<midi::IVirtualMIDIDevice>()> virtualFactory = {});
     ~ConsoleAppController() override;
 
     QString activeDeviceId() const { return activeDeviceId_; }
@@ -98,8 +107,14 @@ public:
     QString activeDeviceSubtitle() const;
     QVariantList availableDevices() const { return availableDevices_; }
 
+    QVariantMap mockPowerStates() const;
+    bool allowMockConnections() const { return allowMockConnections_; }
+    bool connectedToMock() const { return connectedToMock_; }
+    Q_INVOKABLE void setMockPower(const QString& id, bool enabled);
+    Q_INVOKABLE void setAllowMockConnections(bool enabled);
+
     QString mode() const { return mode_; }
-    bool listenOnly() const { return listenOnly_; }
+    bool canSendOutput() const;
 
     bool connected() const;
     QString connectionSummary() const;
@@ -142,7 +157,6 @@ public:
 
     Q_INVOKABLE void selectDevice(const QString& deviceId);
     Q_INVOKABLE void setMode(const QString& mode);
-    Q_INVOKABLE void setListenOnly(bool enabled);
     Q_INVOKABLE void setActiveTab(const QString& tab);
     Q_INVOKABLE void selectControl(
         const QString& controlId,
@@ -187,8 +201,9 @@ public:
 
 signals:
     void activeDeviceChanged();
+    void mockPowerStatesChanged();
+    void allowMockConnectionsChanged();
     void modeChanged();
-    void safetyStateChanged();
     void connectionChanged();
     void midiEndpointsChanged();
     void activeTabChanged();
@@ -211,10 +226,17 @@ private:
 
     qint64 nowMs() const;
     void setupAvailableDevices();
+    void resetSimulator(const QString& id, bool online);
+    bool applyMockFeedback(const QString& id, const QByteArray& bytes);
+    void publishMockInput(const QByteArray& bytes, const QString& summary);
+    bool physicalSession() const { return mode_ == QStringLiteral("hardware") && !connectedToMock_; }
+    void installReceiveCallback();
+    void checkMidiConnection();
+    void clearMidiSession();
+    bool connectMidiPair(const QString& inputId, const QString& outputId, bool manual);
     void loadDeviceWorkspace(const QString& deviceId);
     void saveDeviceWorkspaceSnapshot();
     void syncSafetyToSimulators();
-    bool effectiveListenOnly() const;
     void selectDefaultControlForActiveDevice();
     void rebuildSelectedControlInfo();
     void rebuildDeviceState(const QString& deviceId);
@@ -261,7 +283,8 @@ private:
         const QString& direction,
         const QByteArray& bytes,
         const QString& summary,
-        bool emitSignals = true);
+        bool emitSignals = true,
+        const QString& sourceId = {});
     bool sendHardwareBytesIfAllowed(
         const QByteArray& bytes,
         const QString& summary);
@@ -284,11 +307,22 @@ private:
         const QString& buttonId,
         int maxCount) const;
 
+    std::unique_ptr<MockDeviceManager> mockDevices_;
+    bool allowMockConnections_ = false;
+    bool connectedToMock_ = false;
+    QTimer midiConnectionTimer_;
+    struct ReceiveQueue
+    {
+        std::mutex mutex;
+        bool closed = false;
+        std::vector<midi::MIDIMessage> pending;
+    };
+    std::shared_ptr<ReceiveQueue> receiver_;
     QElapsedTimer clock_;
     QString activeDeviceId_ = QStringLiteral("faderport");
     QVariantList availableDevices_;
     QString mode_ = QStringLiteral("mock");
-    bool listenOnly_ = true;
+    bool connecting_ = false;
     QString activeTab_ = QStringLiteral("values");
 
     QString selectedControlId_;
@@ -314,6 +348,7 @@ private:
     std::unique_ptr<astro::devices::mirabox_m18::IMiraboxHidTransport> miraboxHid_;
     astro::devices::mirabox_m18::MiraboxHidDeviceInfo miraboxHidInfo_;
     QString miraboxHidNote_;
+    quint64 miraboxSession_ = 0;
     QTimer miraboxKeepAliveTimer_;
     QTimer miraboxReconnectTimer_;
     QString miraboxLastActionText_;
@@ -350,9 +385,6 @@ private:
         qint64 releaseAtMs = 0;
     };
 
-    std::mutex hardwareRxMutex_;
-    std::vector<astro::midi::MIDIMessage> hardwareRxQueue_;
-    std::atomic<bool> hardwareRxScheduled_{false};
     QTimer hardwareUiFlushTimer_;
     QTimer bcrPulseTimer_;
     QTimer command8HeartbeatTimer_;

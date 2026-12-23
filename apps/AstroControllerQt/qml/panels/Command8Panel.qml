@@ -20,7 +20,6 @@ Item {
     readonly property bool isOnline: Boolean(c8State && c8State.online)
     readonly property var stripList: (c8State && c8State.strips) ? c8State.strips : []
     readonly property var buttonList: (c8State && c8State.buttons) ? c8State.buttons : []
-    readonly property bool listenOnly: Boolean(controller && controller.listenOnly)
     readonly property string selectedControlId: (controller && controller.selectedControlId) ? String(controller.selectedControlId) : ""
 
     readonly property string monoFontFamily: Qt.platform.os === "osx"

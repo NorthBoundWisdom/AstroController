@@ -431,6 +431,18 @@ QVector<QByteArray> BCR2000Simulator::flushFeedback(qint64 nowMs)
 
 bool BCR2000Simulator::applyRxMIDI(const QByteArray& midiBytes)
 {
+    if (midiBytes.size() == 10 + kSevenSegmentDigits && static_cast<uint8_t>(midiBytes[0]) == 0xF0U)
+    {
+        // Accept only the exact printable four-character display frame, never arbitrary BCL.
+        const auto text = QString::fromLatin1(midiBytes.constData() + 9, kSevenSegmentDigits);
+        if (encodeDisplayText(text, 0) != midiBytes)
+        {
+            return false;
+        }
+        ++receivedCount_;
+        setSevenSegText(text);
+        return true;
+    }
     const auto decoded = !hardwareMap_.isEmpty()
         ? decodeMIDI(midiBytes, hardwareMap_)
         : decodeMIDI(midiBytes, channel_);

@@ -454,7 +454,7 @@ bool MonitorCLI::beginRecord(
         bool found = false;
         for (const auto& ep : endpoints)
         {
-            if (ep.id == targetEndpointId && ep.direction == MIDIDirection::Input)
+            if (ep.id == targetEndpointId && ep.direction == MIDIDirection::Input && !ep.isMock)
             {
                 found = true;
                 targetEndpointName = ep.name;

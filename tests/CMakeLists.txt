@@ -48,3 +48,8 @@ endif()
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/qt_ui/CMakeLists.txt")
     add_subdirectory(qt_ui)
 endif()
+
+if(TARGET Astro::ConsoleUI)
+    astro_add_qt_test(test_mock_controller test_mock_controller.cpp Astro::ConsoleUI)
+    set_tests_properties(test_mock_controller PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()

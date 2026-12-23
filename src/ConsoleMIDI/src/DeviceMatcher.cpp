@@ -22,6 +22,10 @@ bool containsAnyCaseInsensitive(const QString& haystack, const QStringList& need
 
 bool DeviceMatcher::matches(const MIDIEndpointInfo& endpoint, const DeviceMatchRule& rule)
 {
+    // Mock pairs are explicitly selected for integration tests only.
+    if (endpoint.isMock)
+        return false;
+
     if (rule.requiredDirection.has_value() && endpoint.direction != *rule.requiredDirection)
     {
         return false;

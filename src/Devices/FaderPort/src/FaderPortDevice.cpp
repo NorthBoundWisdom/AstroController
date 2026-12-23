@@ -68,6 +68,60 @@ void FaderPortSimulator::initButtonMaps()
     }
 }
 
+bool FaderPortSimulator::applyMockFeedback(const QByteArray& bytes)
+{
+    if (bytes.size() != 3)
+    {
+        return false;
+    }
+    const auto status = static_cast<uint8_t>(bytes[0]);
+    const auto address = static_cast<uint8_t>(bytes[1]);
+    const auto value = static_cast<uint8_t>(bytes[2]);
+    if (address > 127 || value > 127)
+    {
+        return false;
+    }
+    if (status == kStatusPitchBend && !state_.faderTouched)
+    {
+        state_.faderTarget01 = static_cast<double>(decodePitchBend(address, value)) / kFaderMax14Bit;
+        state_.faderPosition01 = state_.faderTarget01;
+        return true;
+    }
+    const auto button = buttonFromNote(address);
+    if (!button)
+    {
+        return false;
+    }
+    if (state_.buttonLedStates.contains(*button) &&
+        (status == kStatusNoteOff ||
+         (status == kStatusNoteOn && (value == kLedOff || value == kLedOn || value == kLedFlash))))
+    {
+        state_.buttonLedStates[*button] = status == kStatusNoteOff
+            ? FaderPortLedState::Off
+            : static_cast<FaderPortLedState>(value);
+        return true;
+    }
+    auto rgb = state_.buttonRgbColors.find(*button);
+    if (rgb == state_.buttonRgbColors.end())
+    {
+        return false;
+    }
+    switch (status)
+    {
+    case kStatusRedLed:
+        rgb->r = value;
+        return true;
+    case kStatusGreenLed:
+        rgb->g = value;
+        return true;
+    case kStatusBlueLed:
+        rgb->b = value;
+        return true;
+    default:
+        return false;
+    }
+}
+
 void FaderPortSimulator::setConnected(bool connected) noexcept
 {
     state_.connected = connected;

@@ -16,7 +16,7 @@ Rectangle {
     readonly property var tabKeys: ["values", "lights", "midi", "parameters", "organize", "agents", "capture"]
     readonly property var tabLabels: ["数值", "按键灯", "MIDI 监视", "参数", "组织", "Agent", "录制"]
     readonly property int tabIndex: Math.max(0, tabKeys.indexOf(appController.activeTab))
-    readonly property bool canSendOutput: appController.mode === "mock" || !appController.listenOnly
+    readonly property bool canSendOutput: appController.canSendOutput
 
     // Reactive continuous control rows for the "数值" (Values) tab (only evaluated when visible)
     readonly property var valueRows: {
@@ -278,7 +278,7 @@ Rectangle {
                                     anchors.fill: parent
                                     anchors.leftMargin: 12
                                     anchors.rightMargin: 10
-                                    spacing: 10
+                                    spacing: valRow.width < 440 ? 6 : 10
 
                                     // Badge pill
                                     Rectangle {
@@ -303,8 +303,10 @@ Rectangle {
 
                                     // Control name
                                     Text {
+                                        Layout.fillWidth: true
                                         Layout.preferredWidth: 145
-                                        Layout.minimumWidth: 96
+                                        Layout.maximumWidth: 145
+                                        Layout.minimumWidth: 76
                                         Layout.alignment: Qt.AlignVCenter
                                         text: valRow.rowData.name
                                         color: Theme.textColor
@@ -317,7 +319,8 @@ Rectangle {
                                     Rectangle {
                                         id: valBarTrack
                                         Layout.fillWidth: true
-                                        Layout.minimumWidth: 44
+                                        Layout.preferredWidth: 48
+                                        Layout.minimumWidth: 30
                                         Layout.alignment: Qt.AlignVCenter
                                         height: valRow.rowData.kind === "brightness" ? 10 : 8
                                         radius: height / 2
@@ -357,6 +360,7 @@ Rectangle {
 
                                     // Zero / reset button
                                     CustomButton {
+                                        objectName: "resetValue-" + valRow.rowData.id
                                         Layout.alignment: Qt.AlignVCenter
                                         text: valRow.rowData.kind === "brightness" ? "默认" : "清零"
                                         defaultHeight: 28
@@ -469,6 +473,7 @@ Rectangle {
                     }
 
                     CustomButton {
+                        objectName: "allLedsOff"
                         text: "全部熄灭"
                         defaultHeight: 30
                         defaultRadius: 6

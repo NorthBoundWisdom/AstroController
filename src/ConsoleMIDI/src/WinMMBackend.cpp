@@ -1,6 +1,8 @@
 #include "AstroController/ConsoleMIDI/MIDITransport.h"
 
+#include "VirtualMIDIPrivate.h"
 #include <QDateTime>
+#include <QHash>
 #include <QRegularExpression>
 
 // clang-format off
@@ -19,36 +21,48 @@
 namespace astro::midi
 {
 
+#if defined(ASTRO_HAVE_WINDOWS_MIDI_SERVICES)
+namespace detail
+{
+QString windowsPublication(const QString& path);
+}
+#endif
+
 namespace
 {
 
 constexpr std::size_t kSysExBufferCount = 4;
 constexpr std::size_t kSysExBufferSize = 1024;
 
-QString inputInterface(UINT index)
+QString deviceInterface(UINT index, MIDIDirection direction)
 {
     // DRV_QUERYDEVICEINTERFACESIZE / DRV_QUERYDEVICEINTERFACE take the
-    // enumeration index cast as HMIDIIN, not an open MIDI handle.
-    const auto device = reinterpret_cast<HMIDIIN>(static_cast<UINT_PTR>(index));
+    // enumeration index cast to a handle, not an open MIDI handle.
+    const auto device = static_cast<UINT_PTR>(index);
+    auto query = [=](UINT command, DWORD_PTR dest, DWORD_PTR size)
+    {
+        if (direction == MIDIDirection::Input)
+            return midiInMessage(reinterpret_cast<HMIDIIN>(device), command, dest, size);
+        return midiOutMessage(reinterpret_cast<HMIDIOUT>(device), command, dest, size);
+    };
     DWORD size = 0;
-    if (midiInMessage(device, DRV_QUERYDEVICEINTERFACESIZE, reinterpret_cast<DWORD_PTR>(&size),
-                      0) != MMSYSERR_NOERROR ||
+    if (query(DRV_QUERYDEVICEINTERFACESIZE, reinterpret_cast<DWORD_PTR>(&size), 0) !=
+            MMSYSERR_NOERROR ||
         size < sizeof(wchar_t) || size > 65536 || size % sizeof(wchar_t))
         return {};
     std::vector<wchar_t> path(size / sizeof(wchar_t) + 1);
-    if (midiInMessage(device, DRV_QUERYDEVICEINTERFACE, reinterpret_cast<DWORD_PTR>(path.data()),
-                      size) != MMSYSERR_NOERROR)
+    if (query(DRV_QUERYDEVICEINTERFACE, reinterpret_cast<DWORD_PTR>(path.data()), size) !=
+        MMSYSERR_NOERROR)
         return {};
     return QString::fromWCharArray(path.data()).toLower();
 }
 
-void describeUSB(MIDIEndpointInfo& ep, UINT index)
+void describeUSB(MIDIEndpointInfo& ep, const QString& path)
 {
     static const QRegularExpression usb(
         QStringLiteral(R"((?:^|[\\#])usb[\\#]vid_([a-f0-9]{4})&pid_([a-f0-9]{4})(?:&|[\\#]))"));
     static const QRegularExpression port(QStringLiteral(R"((?:port|midi)\s*([1-9][0-9]*)\b)"),
                                          QRegularExpression::CaseInsensitiveOption);
-    const QString path = inputInterface(index);
     const auto ids = usb.match(path);
     if (!ids.hasMatch())
         return;
@@ -73,6 +87,28 @@ public:
     {
         std::vector<MIDIEndpointInfo> result;
 
+        QHash<QString, QString> publications;
+        auto identify = [&](MIDIEndpointInfo& ep, UINT index)
+        {
+            const auto path = deviceInterface(index, ep.direction);
+            if (ep.direction == MIDIDirection::Input)
+                describeUSB(ep, path);
+            // No service, or metadata not ready yet. Reserved publication
+            // names can only deny a connection, never authorize one.
+            static const QRegularExpression reserved(QStringLiteral(R"((?:^|[ (:_-])Astro\s+)"),
+                                                     QRegularExpression::CaseInsensitiveOption);
+            if (!path.contains(QStringLiteral("astromock")) && !reserved.match(ep.name).hasMatch())
+                return;
+#if defined(ASTRO_HAVE_WINDOWS_MIDI_SERVICES)
+            if (!path.isEmpty() && !publications.contains(path))
+                publications.insert(path, detail::windowsPublication(path));
+#endif
+            auto tag = publications.value(path);
+            if (tag.isEmpty())
+                tag = QStringLiteral("astro.m1.");
+            detail::classifyPublication(ep, tag);
+        };
+
         const UINT inCount = midiInGetNumDevs();
         for (UINT i = 0; i < inCount; ++i)
         {
@@ -85,10 +121,10 @@ public:
                 ep.deviceId = ep.name.trimmed().toLower();
                 ep.model = ep.name;
                 ep.direction = MIDIDirection::Input;
-                describeUSB(ep, i);
                 ep.isVirtual = false;
                 ep.isHardware = true;
                 ep.isOffline = false;
+                identify(ep, i);
                 result.push_back(std::move(ep));
             }
         }
@@ -112,6 +148,7 @@ public:
                 ep.isVirtual = isSoftwareSynth;
                 ep.isHardware = !isSoftwareSynth;
                 ep.isOffline = false;
+                identify(ep, i);
                 result.push_back(std::move(ep));
             }
         }
@@ -126,7 +163,7 @@ public:
 
         UINT deviceId = 0;
         if (!parseDeviceIndex(endpointId, QStringLiteral("winmm-in-"), &deviceId)
-            || deviceId >= midiInGetNumDevs())
+            || deviceId >= midiInGetNumDevs() || !permitted(endpointId))
         {
             if (errorOut != nullptr)
             {
@@ -149,6 +186,13 @@ public:
             return false;
         }
 
+        UINT actualId = 0;
+        if (midiInGetID(handle, &actualId) != MMSYSERR_NOERROR || actualId != deviceId ||
+            !permitted(endpointId))
+        {
+            midiInClose(handle);
+            return detail::failMidi(errorOut, QStringLiteral("WinMM input changed"));
+        }
         {
             std::lock_guard<std::mutex> cbLock(callbackMutex_);
             callbackEndpointId_ = endpointId;
@@ -173,7 +217,7 @@ public:
 
         inputLost_.store(false);
         inputIndex_ = deviceId;
-        inputInterface_ = inputInterface(deviceId);
+        inputInterface_ = deviceInterface(deviceId, MIDIDirection::Input);
         inputEpoch_ = std::chrono::steady_clock::now();
         inputActive_.store(true, std::memory_order_release);
 
@@ -197,7 +241,7 @@ public:
 
         UINT deviceId = 0;
         if (!parseDeviceIndex(endpointId, QStringLiteral("winmm-out-"), &deviceId)
-            || deviceId >= midiOutGetNumDevs())
+            || deviceId >= midiOutGetNumDevs() || !permitted(endpointId))
         {
             if (errorOut != nullptr)
             {
@@ -217,6 +261,13 @@ public:
             return false;
         }
 
+        UINT actualId = 0;
+        if (midiOutGetID(handle, &actualId) != MMSYSERR_NOERROR || actualId != deviceId ||
+            !permitted(endpointId))
+        {
+            midiOutClose(handle);
+            return detail::failMidi(errorOut, QStringLiteral("WinMM output changed"));
+        }
         outputHandle_ = handle;
         openedOutputId_ = endpointId;
         return true;
@@ -329,7 +380,7 @@ public:
         UINT index = 0;
         return inputHandle_ && !inputLost_.load() &&
                midiInGetID(inputHandle_, &index) == MMSYSERR_NOERROR && index == inputIndex_ &&
-               inputInterface(index) == inputInterface_;
+               deviceInterface(index, MIDIDirection::Input) == inputInterface_;
     }
 
     bool isOutputOpen() const override
@@ -351,6 +402,16 @@ public:
     }
 
 private:
+    bool permitted(const QString& id) const
+    {
+        for (const auto& ep : listEndpoints())
+        {
+            if (ep.id == id)
+                return MIDIConnectionPolicy::visible(ep, true);
+        }
+        return false;
+    }
+
     static bool parseDeviceIndex(const QString& id, const QString& prefix, UINT* out)
     {
         if (!id.startsWith(prefix))
@@ -358,7 +419,7 @@ private:
             return false;
         }
         bool ok = false;
-        const UINT index = id.mid(prefix.size()).toUInt(&ok);
+        const UINT index = id.section(QLatin1Char('|'), 0, 0).mid(prefix.size()).toUInt(&ok);
         if (!ok)
         {
             return false;
@@ -453,7 +514,7 @@ private:
             msg.data = std::move(bytes);
             msg.timestampMs = QDateTime::currentMSecsSinceEpoch();
             msg.endpointId = epId;
-            msg.isHardwareOrigin = true;
+            msg.isHardwareOrigin = !epId.contains(QStringLiteral("|astro.m1."));
             const auto driverStamp = self->inputEpoch_ + std::chrono::milliseconds(timestampMs);
             msg.receivedAt = driverStamp < arrival ? driverStamp : arrival;
             cbCopy(msg);

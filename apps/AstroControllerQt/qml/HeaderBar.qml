@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Layouts
 import GeoControls 1.0
 
-// Unified single-row studio top bar consolidating mode/safety switches,
-// concise live status, scalable device selector, and hardware actions.
+// Unified single-row studio top bar consolidating the session mode,
+// live status and hardware actions.
 Rectangle {
     id: root
 
@@ -13,28 +13,19 @@ Rectangle {
     signal connectionsRequested()
 
     readonly property bool isMock: appController.mode !== "hardware"
-    readonly property bool isHwListen: !isMock && appController.listenOnly
-    readonly property bool isHwSend: !isMock && !appController.listenOnly
-
-    readonly property color barAccent: isMock
-        ? "#3FD5B8"
-        : (isHwListen ? "#F59E0B" : "#22C55E")
-
+    readonly property color barAccent: isMock ? "#3FD5B8"
+        : appController.canSendOutput ? "#22C55E" : "#F59E0B"
     readonly property string statusTooltip: isMock
         ? "模拟模式，不向真实硬件发送 MIDI"
-        : (isHwListen
-           ? "硬件只监听，不向设备发送 MIDI"
-           : "硬件允许发送，输出反馈与本机推子控制")
+        : appController.canSendOutput
+          ? "输出已连接，设备可自动初始化并发送心跳"
+          : "未连接输出，无法发送反馈"
 
-    function deviceIndexFor(deviceId) {
-        var list = appController.availableDevices || []
-        for (var i = 0; i < list.length; ++i) {
-            if (list[i] && list[i].id === deviceId) {
-                return i
-            }
-        }
-        return 0
-    }
+    readonly property var powerInfo: appController.mockPowerStates[appController.activeDeviceId] || ({})
+    readonly property string mockStatus: !powerInfo.powered ? "已关机"
+        : powerInfo.error ? "虚拟 MIDI 不可用"
+        : appController.activeDeviceId === "mirabox-m18" ? "HID 模拟"
+        : powerInfo.online ? "MIDI 在线" : "本地模拟"
 
     // Subtle mode-colored wash across the unified header bar
     Rectangle {
@@ -68,28 +59,6 @@ Rectangle {
             }
         }
 
-        // 2. Hardware Output Safety Gate (Hardware mode only): 只监听 | 允许发送
-        SegmentedControl {
-            id: safetySeg
-            objectName: "hardwareSafetySwitch"
-            visible: !root.isMock
-            Layout.alignment: Qt.AlignVCenter
-            Layout.preferredWidth: 132
-            implicitHeight: 32
-            radius: 7
-            color: Qt.rgba(0, 0, 0, 0.36)
-            border.color: Qt.rgba(1, 1, 1, 0.10)
-            indicatorColor: root.isHwListen ? "#F59E0B" : "#22C55E"
-            separatorColor: Qt.rgba(1, 1, 1, 0.16)
-            model: ["只监听", "允许发送"]
-            animateSelection: false
-            Binding on currentIndex { value: appController.listenOnly ? 0 : 1 }
-
-            onActivated: function (idx) {
-                appController.setListenOnly(idx === 0)
-            }
-        }
-
         // Subtle vertical separator
         Rectangle {
             Layout.alignment: Qt.AlignVCenter
@@ -98,7 +67,7 @@ Rectangle {
             color: Qt.rgba(1, 1, 1, 0.11)
         }
 
-        // 3. Concise Live Status & Protocol Info (single non-redundant summary, full detail on hover)
+        // Concise Live Status & Protocol Info (single non-redundant summary, full detail on hover)
         Item {
             id: statusSummaryArea
             Layout.fillWidth: true
@@ -118,22 +87,26 @@ Rectangle {
                     height: 7
                     radius: 3.5
                     color: root.isMock
-                        ? "#3FD5B8"
-                        : (appController.connected ? "#22C55E" : "#F59E0B")
+                        ? (!root.powerInfo.powered ? Theme.placeholderTextColor : root.powerInfo.error ? "#F59E0B" : "#3FD5B8")
+                        : root.barAccent
                 }
 
-                // Hardware connection state badge (Hardware mode only)
+                // Current device status
                 Text {
-                    visible: !root.isMock
                     Layout.alignment: Qt.AlignVCenter
-                    text: appController.connected ? "已连接" : "未连接"
-                    color: appController.connected ? "#4ADE80" : "#FBBF24"
+                    objectName: "connectionStatus"
+                    text: root.isMock ? root.mockStatus
+                        : appController.connectedToMock ? "已连接 · Mock 联调"
+                        : appController.canSendOutput ? "输出已连接"
+                        : appController.connected ? "仅输入已连接" : "未连接"
+                    color: root.isMock ? (root.powerInfo.error ? "#FBBF24" : Theme.textColor)
+                        : appController.canSendOutput ? "#4ADE80" : "#FBBF24"
                     font.pixelSize: 12
                     font.weight: Font.DemiBold
                 }
 
                 Text {
-                    visible: !root.isMock && statusSummaryArea.showProtocolText
+                    visible: statusSummaryArea.showProtocolText
                     Layout.alignment: Qt.AlignVCenter
                     text: "·"
                     color: Theme.disabledTextColor
@@ -145,7 +118,8 @@ Rectangle {
                     visible: statusSummaryArea.showProtocolText
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignVCenter
-                    text: appController.activeDeviceSubtitle
+                    text: root.isMock && root.powerInfo.error ? root.powerInfo.error
+                        : appController.activeDeviceSubtitle
                     color: "#B8B4AC"
                     font.family: Theme.monoFont.family
                     font.pixelSize: 12
@@ -162,70 +136,30 @@ Rectangle {
                 visible: statusHover.hovered
                 delay: ToolTipConfig.shortDelay
                 text: root.isMock
-                    ? root.statusTooltip
+                    ? (root.powerInfo.error || root.statusTooltip)
                     : (root.statusTooltip + "\n" + appController.connectionSummary)
             }
         }
 
-        // 4. Scalable Device Surface Selector ComboBox (driven by appController.availableDevices)
-        RowLayout {
-            Layout.alignment: Qt.AlignVCenter
-            spacing: 8
-
-            Text {
-                Layout.alignment: Qt.AlignVCenter
-                text: "设备"
-                color: Theme.placeholderTextColor
-                font.pixelSize: 12
-                font.weight: Font.Medium
-            }
-
-            CustomComboBox {
-                id: deviceCombo
-                objectName: "deviceSelectorCombo"
-                Layout.alignment: Qt.AlignVCenter
-                Layout.preferredWidth: 188
-                Layout.minimumWidth: 156
-                defaultHeight: 32
-                defaultRadius: 6
-                font.pixelSize: 13
-                font.weight: Font.Medium
-                model: appController.availableDevices
-                textRole: "name"
-                currentIndex: root.deviceIndexFor(appController.activeDeviceId)
-                readOnlyBackgroundColor: Theme.buttonColor
-                editableBackgroundColor: Theme.popupSurfaceColor
-                highlightColor: "#3FD5B8"
-                highlightedTextColor: Theme.highlightedTextColor
-                tooltipText: "切换控制台设备"
-
-                onActivated: function (idx) {
-                    var list = appController.availableDevices || []
-                    if (idx >= 0 && idx < list.length && list[idx] && list[idx].id) {
-                        appController.selectDevice(String(list[idx].id))
-                    }
-                }
-
-                Connections {
-                    target: deviceCombo.popup
-                    function onClosed() {
-                        deviceCombo.isExpanded = false
-                    }
-                }
-            }
+        Text {
+            visible: root.isMock && !!root.powerInfo.powered && !!root.powerInfo.portName && !!root.powerInfo.online
+            text: "DAW  ·  " + (root.powerInfo.portName || "")
+            color: root.barAccent
+            font.pixelSize: 13
+            Layout.maximumWidth: 320
+            elide: Text.ElideMiddle
         }
 
-        // Subtle vertical separator before actions
-        Rectangle {
-            Layout.alignment: Qt.AlignVCenter
-            width: 1
-            height: 20
-            color: Qt.rgba(1, 1, 1, 0.11)
+        CustomButton {
+            visible: root.isMock && !!root.powerInfo.powered && !!root.powerInfo.error
+            text: "重试 MIDI"
+            onClicked: appController.setMockPower(appController.activeDeviceId, true)
         }
 
-        // 5. Hardware MIDI Connections Action
+        // Hardware MIDI Connections Action
         CustomButton {
             id: midiConnBtn
+            visible: !root.isMock
             Layout.alignment: Qt.AlignVCenter
             Layout.preferredWidth: 96
             Layout.minimumWidth: 96
@@ -238,16 +172,6 @@ Rectangle {
             text: "MIDI 连接..."
             tooltipText: "扫描、匹配并连接硬件 MIDI 输入/输出端点"
             onClicked: root.connectionsRequested()
-        }
-    }
-
-    Connections {
-        target: appController
-        function onActiveDeviceChanged() {
-            var targetIdx = root.deviceIndexFor(appController.activeDeviceId)
-            if (deviceCombo.currentIndex !== targetIdx) {
-                deviceCombo.currentIndex = targetIdx
-            }
         }
     }
 

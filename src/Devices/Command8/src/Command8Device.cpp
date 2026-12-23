@@ -1,6 +1,7 @@
 #include "AstroController/Devices/Command8/Command8Device.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 
 namespace astro::devices::command8
@@ -62,6 +63,74 @@ void Command8Simulator::initDefaultState()
     state_.motorRecallEnabled = false;
     motorGate_.setRecallEnabled(false);
     motorGate_.resetMotionState();
+}
+
+bool Command8Simulator::applyMockFeedback(const QByteArray& bytes, qint64 nowMs)
+{
+    if (bytes.size() == 3 && static_cast<uint8_t>(bytes[0]) == kStatusControlChange)
+    {
+        const auto event = decodeMIDI(bytes);
+        if (!event || event->kind != Command8DecodedEvent::Kind::FaderMove ||
+            state_.faderTouched[event->stripIndex])
+        {
+            return false;
+        }
+        state_.faderPositions01[event->stripIndex] = event->normalizedValue;
+        state_.faderTargets01[event->stripIndex] = event->normalizedValue;
+        return true;
+    }
+    if (!isSafeDisplayMessage(bytes))
+    {
+        return false;
+    }
+    if (static_cast<uint8_t>(bytes[0]) == kStatusSysExStart)
+    {
+        const auto address = static_cast<uint8_t>(bytes[4]);
+        const auto strip = address & 7;
+        if (bytes[3] == kSysExCommandRing)
+        {
+            state_.encoderRingMasks[strip] = static_cast<uint16_t>(((address >> 3) << 7) | bytes[5]);
+            return true;
+        }
+        const auto row = address & 0x78;
+        if ((row != kLcdTopRowBase && row != kLcdBottomRowBase) || bytes[5] != 0x7F || bytes[6] != 0)
+        {
+            return false;
+        }
+        const auto text = QString::fromLatin1(bytes.constData() + 7, kLcdCellChars);
+        if (formatLcdCellText(text) != text)
+        {
+            return false;
+        }
+        (row == kLcdTopRowBase ? state_.lcdTopCells : state_.lcdBottomCells)[strip] = text;
+        return true;
+    }
+    const auto note = static_cast<uint8_t>(bytes[1]);
+    const auto value = static_cast<uint8_t>(bytes[2]);
+    if (note == kHeartbeatNote && value == kHeartbeatVelocity)
+    {
+        state_.online = true;
+        state_.lastHeartbeatMs = nowMs;
+        return true;
+    }
+    if ((note & kMeterNoteFlag) && value < kStripCount)
+    {
+        state_.meterLevels[value] = static_cast<uint8_t>(std::popcount(static_cast<unsigned>(note & 0x3F)));
+        return true;
+    }
+    const auto index = static_cast<uint8_t>(value & kVelocitySubIdMask);
+    const bool lit = (value & kVelocityActiveBit) != 0;
+    if (index < kStripCount && (note == kNoteStripSelectGreenLed || note == kNoteStripRecArmLed))
+    {
+        (note == kNoteStripSelectGreenLed ? state_.stripSelectGreenLeds : state_.stripRecArmLeds)[index] = lit;
+        return true;
+    }
+    if (const auto info = buttonInfoByMatrix(note, index); info && info->hasLed)
+    {
+        state_.buttonLedStates[info->id] = lit;
+        return true;
+    }
+    return false;
 }
 
 void Command8Simulator::setConnected(bool connected) noexcept

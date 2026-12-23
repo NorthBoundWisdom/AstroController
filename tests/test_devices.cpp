@@ -53,6 +53,8 @@ class TestDevices final : public QObject
     Q_OBJECT
 
 private slots:
+    void testMockDawFeedback();
+
     // --- PreSonus FaderPort v2 ---
     void testFaderPortProtocolDecodeEncode();
     void testFaderPortMotorGateSafetyAndRemoteRefusal();
@@ -2041,6 +2043,107 @@ void TestDevices::testMiraboxM18ProfilesValid()
     QVERIFY(ws.isValid());
     QCOMPARE(ws.deviceId, QStringLiteral("mirabox-m18"));
     QCOMPARE(static_cast<int>(ws.defaultBindings.size()), kKeyCount);
+}
+
+void TestDevices::testMockDawFeedback()
+{
+    {
+        using namespace astro::devices::faderport;
+        FaderPortSimulator sim;
+        const auto button = FaderPortButton::Bypass;
+        QVERIFY(sim.applyMockFeedback(encodeLed(button, FaderPortLedState::Flash)));
+        QCOMPARE(sim.state().buttonLedStates.value(button), FaderPortLedState::Flash);
+        for (const auto& message : encodeRgbLed(button, 5, 55, 105))
+        {
+            QVERIFY(sim.applyMockFeedback(message));
+        }
+        const FaderPortRgbColor expected{5, 55, 105};
+        QVERIFY(sim.state().buttonRgbColors.value(button) == expected);
+        QVERIFY(!sim.state().buttonStates.value(button));
+        QVERIFY(sim.applyMockFeedback(encodeMotorFaderRaw(12345)));
+        QCOMPARE(sim.state().faderPosition01, 12345.0 / kFaderMax14Bit);
+        QVERIFY(sim.recentInputEvents().empty());
+        sim.touchFader(true);
+        const auto before = sim.state();
+        QVERIFY(!sim.applyMockFeedback(encodeMotorFaderRaw(0)));
+        QVERIFY(!sim.applyMockFeedback(bytes3(0x90, 3, 0xFF)));
+        QVERIFY(!sim.applyMockFeedback(encodeFaderTouch(false)));
+        QVERIFY(sim.state() == before);
+    }
+    {
+        using namespace astro::devices::xtouch_one;
+        XTouchOneSimulator sim;
+        QVERIFY(sim.applyMockFeedback(encodeLed(XTouchOneButton::Play, true)));
+        QCOMPARE(sim.state().buttonLeds.value(XTouchOneButton::Play), XTouchOneLedState::On);
+        QVERIFY(sim.applyMockFeedback(encodeMotorFader(1.0)));
+        QCOMPARE(sim.state().faderPosition01, 1.0);
+        QVERIFY(sim.applyMockFeedback(encodeEncoderRing(7)));
+        QCOMPARE(sim.state().encoderRingPos, 7);
+        for (const auto& message : encodeScribbleStrip(QStringLiteral("TRACK"), QStringLiteral("VOCAL"), 4))
+        {
+            QVERIFY(sim.applyMockFeedback(message));
+        }
+        QCOMPARE(sim.state().lcdTopLine, QStringLiteral("TRACK  "));
+        QCOMPARE(sim.state().lcdBottomLine, QStringLiteral("VOCAL  "));
+        QCOMPARE(sim.state().lcdColorIndex, 4);
+        QVERIFY(sim.applyMockFeedback(encodeSevenSegDigit(11, 'A')));
+        QCOMPARE(sim.state().sevenSegText[11], 'A');
+        for (uint8_t level = 0; level <= kMaxMeterLevel; ++level)
+        {
+            QVERIFY(sim.applyMockFeedback(encodeMeter(level)));
+            QCOMPARE(sim.state().meterLevel, static_cast<int>(level));
+        }
+        QVERIFY(sim.recentInputEvents().empty());
+        sim.touchFader(true);
+        const auto before = sim.state();
+        QVERIFY(!sim.applyMockFeedback(encodeMotorFader(0)));
+        QVERIFY(!sim.applyMockFeedback(encodeScribbleColor(2).chopped(1)));
+        QVERIFY(!sim.applyMockFeedback(bytes3(0xB0, kCcEncoderRing, 0x0F)));
+        QVERIFY(sim.state() == before);
+    }
+    {
+        using namespace astro::devices::xtouch_compact;
+        XTouchCompactSimulator sim;
+        QVERIFY(sim.applyRxMIDI(encodeMotorFader(9, 113)));
+        QCOMPARE(sim.state().faderValues[8], 113);
+        QVERIFY(sim.applyRxMIDI(encodeEncoderRingValue(16, 28)));
+        QVERIFY(sim.state().encoderRings[15] == RingDisplay::allBlinking());
+        QVERIFY(!sim.applyRxMIDI(encodeMotorFader(9, 5, 1)));
+    }
+    {
+        using namespace astro::devices::bcr2000;
+        BCR2000Simulator sim;
+        QVERIFY(sim.applyRxMIDI(encodeDisplayText(QStringLiteral("P-12"), 0)));
+        QCOMPARE(sim.state().sevenSegText, QStringLiteral("P-12"));
+        QVERIFY(!sim.applyRxMIDI(encodeDisplayText(QStringLiteral("P-13"), 0).chopped(1)));
+        QCOMPARE(sim.state().sevenSegText, QStringLiteral("P-12"));
+    }
+    {
+        using namespace astro::devices::command8;
+        Command8Simulator sim;
+        QVERIFY(sim.applyMockFeedback(encodeHeartbeat(), 100));
+        QCOMPARE(sim.state().lastHeartbeatMs, 100);
+        for (int i = 0; i < kStripCount; ++i)
+        {
+            QVERIFY(sim.applyMockFeedback(encodeMotorFaderRaw(i, 789), 101));
+            QCOMPARE(sim.state().faderPositions01[i], 789.0 / kFaderMax10Bit);
+            QVERIFY(sim.applyMockFeedback(encodeEncoderRingMask(i, 0x555), 102));
+            QCOMPARE(sim.state().encoderRingMasks[i], 0x555);
+            QVERIFY(sim.applyMockFeedback(encodeStripRecArmLed(i, true), 103));
+            QVERIFY(sim.state().stripRecArmLeds[i]);
+            QVERIFY(sim.applyMockFeedback(encodeMeter(i, 5), 104));
+            QCOMPARE(sim.state().meterLevels[i], 5);
+            QVERIFY(sim.applyMockFeedback(encodeLcdCell(1, i, QStringLiteral("MIX")), 105));
+            QCOMPARE(sim.state().lcdBottomCells[i], QStringLiteral("MIX    "));
+        }
+        QVERIFY(sim.recentInputEvents().empty());
+        sim.touchFader(3, true);
+        const auto before = sim.state();
+        QVERIFY(!sim.applyMockFeedback(encodeMotorFaderRaw(3, 1), 106));
+        QVERIFY(!sim.applyMockFeedback(encodeEncoderRingMask(1, 1).chopped(1), 107));
+        QVERIFY(!sim.applyMockFeedback(bytes3(0x90, 0x7F, 9), 108));
+        QVERIFY(sim.state() == before);
+    }
 }
 
 QTEST_MAIN(TestDevices)

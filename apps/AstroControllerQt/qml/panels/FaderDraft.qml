@@ -1,12 +1,17 @@
 import QtQuick
 
 QtObject {
+    id: draft
     required property var controller
     readonly property string controlId: controller.selectedControlId
     readonly property bool mock: controller.mode === "mock"
-    readonly property bool canEdit: mock || (controller.mode === "hardware" && !controller.listenOnly)
+    readonly property bool canEdit: controller.canSendOutput
     readonly property string session: controller.activeDeviceId + "/" + controller.mode
     property real pending: -1
+    readonly property Connections sessionEvents: Connections {
+        target: draft.controller
+        function onConnectionChanged() { draft.pending = -1 }
+    }
     onControlIdChanged: pending = -1
     onSessionChanged: pending = -1
     onCanEditChanged: pending = -1

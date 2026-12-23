@@ -4,6 +4,8 @@ add_library(ConsoleUI STATIC
     include/AstroController/ConsoleUI/MiraboxKeyRenderer.h
     src/GeoControlsSetup.cpp
     src/ConsoleAppController.cpp
+    src/MockDeviceManager.cpp
+    src/MockFeedback.cpp
     src/MiraboxKeyRenderer.cpp
 )
 

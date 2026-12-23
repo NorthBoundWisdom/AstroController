@@ -38,6 +38,13 @@ struct MIDIEndpointInfo
     QString physicalDeviceId{};  // USB identity for opt-in physical input consumers
     QString transportInstance{}; // OS-local attachment identity, never a display name
 
+    // Published by an AstroController Mock. An incomplete identity must never
+    // fall back to ordinary hardware or third-party virtual routing.
+    bool isMock = false;
+    QString mockInstance{};
+    QString mockDeviceId{};
+    qint64 mockPid = 0;
+
     bool operator==(const MIDIEndpointInfo& other) const = default;
 };
 

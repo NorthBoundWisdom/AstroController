@@ -1004,6 +1004,12 @@ void TestConsoleWorkspaceHost::testMonitorCliListProbeShowRecordAndSession()
     QVERIFY(tempDir.isValid());
     const QString capPath = tempDir.filePath(QStringLiteral("recorded.jsonl"));
     QString recErr;
+    MIDIEndpointInfo published = inEp;
+    published.id = QStringLiteral("astro-published");
+    published.isMock = true;
+    transport.registerEndpoint(published);
+    QVERIFY(!monitor.beginRecord(capPath, published.id, QStringLiteral("observe"), true, &recErr));
+    QVERIFY(!transport.isInputOpen());
     QVERIFY(monitor.beginRecord(capPath, QStringLiteral("virt-mock-in"), QStringLiteral("observe"), true, &recErr));
     QVERIFY(monitor.isRecording());
     QVERIFY(transport.isInputOpen());

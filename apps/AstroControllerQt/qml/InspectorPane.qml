@@ -34,7 +34,7 @@ Rectangle {
     readonly property string txAddress: info.txAddress !== undefined ? String(info.txAddress) : "--"
     readonly property string rxAddress: info.rxAddress !== undefined ? String(info.rxAddress) : "--"
 
-    readonly property bool canSendOutput: appController.mode === "mock" || !appController.listenOnly
+    readonly property bool canSendOutput: appController.canSendOutput
     readonly property bool canSendFader: canSendOutput && !touched && faderIndex >= 0
 
     required property var draft
@@ -218,6 +218,7 @@ Rectangle {
                                 CustomButton {
                                     Layout.alignment: Qt.AlignVCenter
                                     visible: !root.draft.mock
+                                    objectName: "sendFaderPosition"
                                     text: "发送位置"
                                     defaultHeight: 32
                                     defaultRadius: 6
@@ -233,8 +234,8 @@ Rectangle {
                                     tooltipText: root.touched
                                         ? "触摸中：松手后再发送位置"
                                         : (!root.canSendOutput
-                                           ? "当前处于硬件「只监听」状态"
-                                           : "向本地电动推子发送目标位置")
+                                           ? "未连接输出端点"
+                                           : "向当前设备发送目标位置")
                                     onClicked: {
                                         appController.recallMotor(root.faderIndex, root.recallDraft)
                                         root.draft.pending = -1
@@ -280,7 +281,7 @@ Rectangle {
                                     visible: !root.draft.mock && !root.canSendFader
                                     text: root.touched
                                         ? "松手后可发送"
-                                        : "只监听已锁定"
+                                        : "未连接输出"
                                     color: Theme.warningColor
                                     font.pixelSize: 12
                                 }
@@ -444,6 +445,7 @@ Rectangle {
 
                                 CustomButton {
                                     Layout.fillWidth: true
+                                    objectName: "toggleSelectedLed"
                                     text: root.ledOn ? "熄灭按键灯" : "切换按键灯"
                                     defaultHeight: 32
                                     defaultRadius: 6

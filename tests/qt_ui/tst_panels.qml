@@ -13,7 +13,8 @@ Item {
 
         property string mode: "hardware"
         property string activeDeviceId: "test"
-        property bool listenOnly: false
+        property bool canSendOutput: true
+        signal connectionChanged()
         property string selectedControlId: ""
 
         property var calls: []
@@ -378,7 +379,12 @@ Item {
             verify(cap.y > y)
             compare(findChild(fader, "faderTouchBadge").visible, false)
 
-            mockController.listenOnly = true
+            mockController.connectionChanged()
+            compare(draftState.pending, -1)
+            verify(!cap.visible)
+            draftState.edit(index, 0.5)
+            compare(draftState.pending, 0.5)
+            mockController.canSendOutput = false
             mockController.resetCalls()
             compare(draftState.canEdit, false)
             compare(draftState.pending, -1)
@@ -390,6 +396,8 @@ Item {
             verify(hasCall("selectControl"))
 
             mockController.mode = "mock"
+            compare(draftState.canEdit, false)
+            mockController.canSendOutput = true
             mockController.resetCalls()
             compare(draftState.canEdit, true)
             mouseDrag(fader, fader.width / 2, fader.height * 0.7, 0, -50)
@@ -402,7 +410,7 @@ Item {
             compare(draftState.pending, -1)
             verify(!cap.visible)
             mockController.mode = "hardware"
-            mockController.listenOnly = false
+            mockController.canSendOutput = true
             draftState.edit(index, 0)
             verify(cap.visible)
         }
@@ -687,6 +695,19 @@ Item {
             verify(hasCall("pushMiraboxFaces"))
 
             compare(findChild(miraboxPanel, "miraboxLed_0").colorHex, "#780000")
+            mockController.resetCalls()
+            mockController.canSendOutput = false
+            verify(!input.enabled)
+            verify(!track.enabled)
+            verify(!findChild(miraboxPanel, "miraboxLedSwatch_3").enabled)
+            verify(!findChild(miraboxPanel, "miraboxRepaint").enabled)
+            mouseClick(track)
+            mouseClick(findChild(miraboxPanel, "miraboxRepaint"))
+            verify(!hasCall("setMiraboxBrightness"))
+            verify(!hasCall("pushMiraboxFaces"))
+            mockController.canSendOutput = true
+            verify(input.enabled && track.enabled)
+            verify(!hasCall("pushMiraboxFaces"))
             // Mock mode hides 全部重绘 and applies text edits immediately on typing
             mockController.mode = "mock"
             verify(!findChild(miraboxPanel, "miraboxRepaint").visible)

@@ -68,11 +68,19 @@ ApplicationShell {
         }
     }
 
+    DeviceTabRail {
+        id: rail
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+    }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
 
-        // 1. Unified Top Mode, Device Switcher & Hardware Actions Bar
+        anchors.leftMargin: rail.width
+
         HeaderBar {
             id: headerBar
             Layout.fillWidth: true
@@ -86,8 +94,9 @@ ApplicationShell {
             Layout.fillHeight: true
             clip: true
 
-            readonly property real pad: 18
-            readonly property real gap: 18
+            readonly property bool poweredOff: headerBar.isMock && !headerBar.powerInfo.powered
+            readonly property real pad: width < 1000 ? 12 : 18
+            readonly property real gap: pad
             readonly property real minSideWidth: 460
             readonly property real minSideHeight: 290
 
@@ -134,12 +143,30 @@ ApplicationShell {
                     id: panelLoader
                     anchors.fill: parent
                     asynchronous: false
+                    enabled: !workspaceArea.poweredOff
+                    opacity: enabled ? 1 : 0.14
+                }
+
+                CustomButton {
+                    visible: workspaceArea.poweredOff
+                    anchors.centerIn: parent
+                    readonly property var device: appController.availableDevices.find(d => d.id === appController.activeDeviceId)
+                    text: "开启 " + (device ? device.name : "")
+                    leftPadding: 16
+                    rightPadding: 16
+                    defaultHeight: 40
+                    defaultRadius: 8
+                    buttonColor: Theme.highlightColor
+                    buttonTextColor: Theme.highlightedTextColor
+                    onClicked: appController.setMockPower(appController.activeDeviceId, true)
                 }
             }
 
             // Adaptive Side Panel: Vertical split beside tall consoles, Horizontal split below wide consoles
             CustomSplitView {
                 id: sideSplit
+                enabled: !workspaceArea.poweredOff
+                opacity: enabled ? 1 : 0.42
                 orientation: workspaceArea.stacked ? Qt.Horizontal : Qt.Vertical
                 x: workspaceArea.stacked
                     ? workspaceArea.pad

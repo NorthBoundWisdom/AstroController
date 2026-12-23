@@ -1,6 +1,7 @@
 #include "AstroController/ConsoleUI/ConsoleAppController.h"
 
 #include "AstroController/ConsoleMIDI/DeviceMatcher.h"
+#include "MockDeviceManager.h"
 #include "AstroController/ConsoleUI/MiraboxKeyRenderer.h"
 #include "AstroController/Devices/BCR2000/BCR2000Protocol.h"
 #include "AstroController/Devices/Command8/Command8Protocol.h"
@@ -13,6 +14,7 @@
 #include <QFile>
 #include <QMetaObject>
 #include <QPointer>
+#include <QScopedValueRollback>
 #include <QStandardPaths>
 #include <QUuid>
 
@@ -222,7 +224,8 @@ astro::devices::bcr2000::BCR2000HardwareMap loadBcrHardwareMap()
 
 ConsoleAppController::ConsoleAppController(
     std::unique_ptr<astro::midi::IMIDITransport> transport,
-    QObject* parent)
+    QObject* parent,
+    std::function<std::unique_ptr<midi::IVirtualMIDIDevice>()> virtualFactory)
     : QObject(parent)
     , transport_(transport ? std::move(transport) : astro::midi::createPlatformMIDITransport())
 {
@@ -253,53 +256,49 @@ ConsoleAppController::ConsoleAppController(
     bcrPulseTimer_.setSingleShot(true);
     connect(&bcrPulseTimer_, &QTimer::timeout, this, &ConsoleAppController::releaseExpiredBcrPulses);
 
-    // Periodic Command|8 online keepalive (`90 00 7F`, 4s) — ONLY runs in hardware write mode
+    // Periodic Command|8 online keepalive (`90 00 7F`, 4s) — runs with an open output
     command8HeartbeatTimer_.setInterval(4000);
     connect(&command8HeartbeatTimer_, &QTimer::timeout, this, &ConsoleAppController::sendCommand8Heartbeat);
 
-    // Mirabox M18 firmware keep-alive (`CRT CONNECT`, 10s) — ONLY runs in hardware write mode
+    // Mirabox M18 firmware keep-alive (`CRT CONNECT`, 10s) — runs with an open output
     miraboxKeepAliveTimer_.setInterval(astro::devices::mirabox_m18::kKeepAliveIntervalMs);
     connect(&miraboxKeepAliveTimer_, &QTimer::timeout, this, &ConsoleAppController::sendMiraboxKeepAlive);
 
-    // Hotplug recovery for M18 USB re-enumeration (read-only enumerate; never writes in listen-only)
+    // Hotplug recovery for M18 USB re-enumeration
     miraboxReconnectTimer_.setInterval(1500);
     connect(&miraboxReconnectTimer_, &QTimer::timeout, this, &ConsoleAppController::pollMiraboxReconnect);
 
-    // Wire thread-safe background MIDI receive callback onto the Qt main thread (batched, max 1 wakeup in flight)
-    if (transport_)
-    {
-        QPointer<ConsoleAppController> self(this);
-        transport_->setReceiveCallback([self](const astro::midi::MIDIMessage& msg) {
-            if (!self)
+    midiConnectionTimer_.setInterval(1000);
+    connect(&midiConnectionTimer_, &QTimer::timeout, this, &ConsoleAppController::checkMidiConnection);
+    mockDevices_ = std::make_unique<MockDeviceManager>(
+        availableDevices_, std::move(virtualFactory),
+        [this](const QString& id, const QByteArray& bytes) {
+            if (mode_ != QStringLiteral("mock") || !mockDevices_->powered(id))
             {
                 return;
             }
-            bool needWake = false;
+            if (bytes.isEmpty())
             {
-                std::lock_guard<std::mutex> lock(self->hardwareRxMutex_);
-                self->hardwareRxQueue_.push_back(msg);
-                needWake = !self->hardwareRxScheduled_.exchange(true, std::memory_order_acq_rel);
+                appendMidiLog(QStringLiteral("out"), {}, id + QStringLiteral(" MIDI 接收溢出或数据无效，已丢弃"), false, id);
+                scheduleHardwareUiFlush();
+                return;
             }
-            if (needWake)
+            const bool applied = applyMockFeedback(id, bytes);
+            appendMidiLog(QStringLiteral("out"), bytes,
+                          QStringLiteral("%1 DAW → Mock %2").arg(id, applied
+                              ? QStringLiteral("反馈") : QStringLiteral("未识别")), false, id);
+            if (applied && id == activeDeviceId_)
             {
-                QMetaObject::invokeMethod(
-                    self.data(),
-                    [self]() {
-                        if (self)
-                        {
-                            self->drainHardwareMidiQueue();
-                        }
-                    },
-                    Qt::QueuedConnection);
+                dirtyDeviceState_ = true;
+                dirtyParameters_ = true;
+                dirtyActiveDevice_ = true;
             }
+            scheduleHardwareUiFlush();
         });
-    }
-
-    // Strictly enforce safe defaults: mock mode, listenOnly = true
-    faderPort_.setConnected(true);
-    xTouchOne_.setConnected(true);
-    command8_.setConnected(true);
-    mirabox_.setConnected(true);
+    faderPort_.setConnected(false);
+    xTouchOne_.setConnected(false);
+    command8_.setConnected(false);
+    mirabox_.setConnected(false);
     syncSafetyToSimulators();
 
     loadDeviceWorkspace(activeDeviceId_);
@@ -317,16 +316,8 @@ ConsoleAppController::~ConsoleAppController()
     miraboxKeepAliveTimer_.stop();
     miraboxReconnectTimer_.stop();
     closeMiraboxHid();
-    if (transport_)
-    {
-        transport_->setReceiveCallback(nullptr);
-        transport_->closeAll();
-    }
-    {
-        std::lock_guard<std::mutex> lock(hardwareRxMutex_);
-        hardwareRxQueue_.clear();
-        hardwareRxScheduled_.store(false, std::memory_order_release);
-    }
+    mockDevices_.reset();
+    clearMidiSession();
     if (captureActive_)
     {
         captureWriter_.close();
@@ -452,7 +443,7 @@ QString ConsoleAppController::activeDeviceSubtitle() const
     }
     if (activeDeviceId_ == QStringLiteral("bcr2000"))
     {
-        return (mode_ == QStringLiteral("hardware"))
+        return physicalSession()
             ? QStringLiteral("P1 映射")
             : QStringLiteral("模拟预设");
     }
@@ -475,9 +466,24 @@ QString ConsoleAppController::activeDeviceSubtitle() const
     return QString();
 }
 
-bool ConsoleAppController::effectiveListenOnly() const
+bool ConsoleAppController::canSendOutput() const
 {
-    return (mode_ == QStringLiteral("hardware")) ? listenOnly_ : false;
+    if (mode_ == QStringLiteral("mock"))
+    {
+        return mockDevices_ && mockDevices_->powered(activeDeviceId_);
+    }
+    if (isMiraboxHardwareActive())
+    {
+        return miraboxHid_ && miraboxHid_->isOpen() && !miraboxHidInfo_.id.isEmpty()
+            && miraboxHid_->openedId() == miraboxHidInfo_.id;
+    }
+    if (!transport_ || selectedOutputEndpointId_.isEmpty() || !transport_->isOutputOpen()
+        || transport_->openedOutputId() != selectedOutputEndpointId_)
+    {
+        return false;
+    }
+    return !connectedToMock_ || (allowMockConnections_ && !selectedInputEndpointId_.isEmpty()
+        && transport_->isInputOpen() && transport_->openedInputId() == selectedInputEndpointId_);
 }
 
 int ConsoleAppController::litButtonCount() const
@@ -689,7 +695,7 @@ bool ConsoleAppController::connected() const
 {
     if (mode_ == QStringLiteral("mock"))
     {
-        return true;
+        return mockDevices_->powered(activeDeviceId_);
     }
     if (activeDeviceId_ == QStringLiteral("mirabox-m18"))
     {
@@ -702,7 +708,8 @@ QString ConsoleAppController::connectionSummary() const
 {
     if (mode_ == QStringLiteral("mock"))
     {
-        return QStringLiteral("Simulation Active (%1)").arg(activeDeviceTitle());
+        return connected() ? QStringLiteral("Simulation Active (%1)").arg(activeDeviceTitle())
+                           : QStringLiteral("Mock · 已关机");
     }
     if (activeDeviceId_ == QStringLiteral("mirabox-m18"))
     {
@@ -715,11 +722,10 @@ QString ConsoleAppController::connectionSummary() const
         const QString name = miraboxHidInfo_.modelName.isEmpty()
             ? miraboxHidInfo_.product
             : miraboxHidInfo_.modelName;
-        return QStringLiteral("HID: %1 (%2:%3)%4")
+        return QStringLiteral("HID: %1 (%2:%3)")
             .arg(name)
             .arg(miraboxHidInfo_.vendorId, 4, 16, QLatin1Char('0'))
-            .arg(miraboxHidInfo_.productId, 4, 16, QLatin1Char('0'))
-            .arg(listenOnly_ ? QStringLiteral(" [gated]") : QString());
+            .arg(miraboxHidInfo_.productId, 4, 16, QLatin1Char('0'));
     }
     if (!transport_)
     {
@@ -746,6 +752,10 @@ QString ConsoleAppController::connectionSummary() const
     };
 
     QStringList parts;
+    if (connectedToMock_)
+    {
+        parts.append(QStringLiteral("Mock · simulation"));
+    }
     if (inOpen)
     {
         parts.append(QStringLiteral("IN: %1").arg(
@@ -753,9 +763,8 @@ QString ConsoleAppController::connectionSummary() const
     }
     if (outOpen)
     {
-        parts.append(QStringLiteral("OUT: %1%2").arg(
-            endpointNameFor(transport_->openedOutputId(), astro::midi::MIDIDirection::Output),
-            listenOnly_ ? QStringLiteral(" [gated]") : QString()));
+        parts.append(QStringLiteral("OUT: %1").arg(
+            endpointNameFor(transport_->openedOutputId(), astro::midi::MIDIDirection::Output)));
     }
     return parts.join(QStringLiteral("  |  "));
 }
@@ -779,18 +788,22 @@ void ConsoleAppController::selectDevice(const QString& deviceId)
         return;
     }
 
+    if (captureActive_)
+    {
+        toggleCapture();
+    }
+    if (mode_ == QStringLiteral("hardware"))
+    {
+        disconnectHardware();
+    }
     saveDeviceWorkspaceSnapshot();
     activeDeviceId_ = normalized;
     loadDeviceWorkspace(activeDeviceId_);
 
     if (mode_ == QStringLiteral("hardware"))
     {
-        // Switching consoles in hardware mode resets to safe listen-only and reconnects to the selected hardware.
-        listenOnly_ = true;
         syncSafetyToSimulators();
-        disconnectHardware();
         (void)autoConnectHardware();
-        emit safetyStateChanged();
     }
 
     rebuildDeviceState(activeDeviceId_);
@@ -812,62 +825,98 @@ void ConsoleAppController::setMode(const QString& mode)
         return;
     }
 
-    if (normalized == QStringLiteral("mock"))
+    if (captureActive_)
+    {
+        toggleCapture();
+    }
+    if (mode_ == QStringLiteral("hardware"))
     {
         disconnectHardware();
-        faderPort_.setConnected(true);
-        xTouchOne_.setConnected(true);
-        command8_.setConnected(true);
-        mirabox_.setConnected(true);
-        xTouchOne_.setProtocolMode(astro::devices::xtouch_one::XTouchOneProtocolMode::Auto);
-        bcr2000_.setHardwareMap(astro::devices::bcr2000::BCR2000HardwareMap::mockDefault());
-        bcr2000_.setPresetName(QStringLiteral("AstroController Default"));
     }
-    else
-    {
-        // Entering hardware mode ALWAYS resets to safe listen-only default
-        mode_ = normalized;
-        listenOnly_ = true;
-        xTouchOne_.setProtocolMode(astro::devices::xtouch_one::XTouchOneProtocolMode::Auto);
-        bcr2000_.setHardwareMap(loadBcrHardwareMap());
-        syncSafetyToSimulators();
-        (void)autoConnectHardware();
-        rebuildSelectedControlInfo();
-        rebuildParameterList();
-        emit modeChanged();
-        emit activeDeviceChanged();
-        emit safetyStateChanged();
-        emit selectedControlChanged();
-        emit connectionChanged();
-        return;
-    }
-
     mode_ = normalized;
+    for (const auto& row : availableDevices_)
+    {
+        const auto id = row.toMap().value(QStringLiteral("id")).toString();
+        mockDevices_->setPower(id, false);
+        resetSimulator(id, false);
+    }
+    emit mockPowerStatesChanged();
     syncSafetyToSimulators();
+    if (mode_ == QStringLiteral("hardware"))
+    {
+        (void)autoConnectHardware();
+    }
     rebuildAllDeviceStates();
     rebuildSelectedControlInfo();
     rebuildParameterList();
     emit modeChanged();
     emit activeDeviceChanged();
-    emit safetyStateChanged();
     emit selectedControlChanged();
     emit connectionChanged();
 }
 
-void ConsoleAppController::setListenOnly(bool enabled)
+QVariantMap ConsoleAppController::mockPowerStates() const
 {
-    if (listenOnly_ == enabled)
+    return mockDevices_->states();
+}
+
+void ConsoleAppController::setMockPower(const QString& deviceId, bool enabled)
+{
+    const QString id = normalizeDeviceId(deviceId);
+    if (mode_ != QStringLiteral("mock") || id.isEmpty())
     {
         return;
     }
-    listenOnly_ = enabled;
-    syncSafetyToSimulators();
-    updateCommand8HeartbeatTimer();
-    updateMiraboxOutputSession();
-    rebuildAllDeviceStates();
-    rebuildParameterList();
-    emit safetyStateChanged();
-    emit connectionChanged();
+    const bool changingPower = mockDevices_->powered(id) != enabled;
+    if (!mockDevices_->setPower(id, enabled))
+    {
+        return;
+    }
+    if (changingPower)
+    {
+        if (!enabled && captureActive_ && id == activeDeviceId_)
+        {
+            toggleCapture();
+        }
+        resetSimulator(id, enabled);
+        syncSafetyToSimulators();
+        rebuildDeviceState(id);
+    }
+    emit mockPowerStatesChanged();
+    if (id == activeDeviceId_)
+    {
+        rebuildParameterList();
+        emit activeDeviceChanged();
+        emit connectionChanged();
+    }
+}
+
+void ConsoleAppController::publishMockInput(const QByteArray& bytes, const QString& summary)
+{
+    if (mode_ != QStringLiteral("mock") || !connected() || bytes.isEmpty())
+    {
+        return;
+    }
+    if (!mockDevices_->send(activeDeviceId_, bytes))
+    {
+        emit mockPowerStatesChanged();
+    }
+    appendMidiLog(QStringLiteral("in"), bytes, summary);
+}
+
+void ConsoleAppController::setAllowMockConnections(bool enabled)
+{
+    if (allowMockConnections_ == enabled)
+    {
+        return;
+    }
+    allowMockConnections_ = enabled;
+    if (!enabled && connectedToMock_)
+    {
+        disconnectHardware();
+    }
+    refreshMidiEndpoints();
+    emit allowMockConnectionsChanged();
 }
 
 void ConsoleAppController::setActiveTab(const QString& tab)
@@ -965,7 +1014,7 @@ void ConsoleAppController::rebuildSelectedControlInfo()
         return;
     }
 
-    const QString modeTag = (mode_ == QStringLiteral("hardware"))
+    const QString modeTag = physicalSession()
         ? QStringLiteral("Hardware")
         : QStringLiteral("Mock");
 
@@ -1260,7 +1309,7 @@ void ConsoleAppController::rebuildSelectedControlInfo()
         const auto& st = bcr2000_.state();
         const auto& hmap = bcr2000_.hardwareMap();
         protocolTag = QStringLiteral("BCR %1 · G%2 · %3")
-                          .arg(mode_ == QStringLiteral("hardware") ? QStringLiteral("P1") : QStringLiteral("CC ch1"))
+                          .arg(physicalSession() ? QStringLiteral("P1") : QStringLiteral("CC ch1"))
                           .arg(st.activeGroup + 1)
                           .arg(modeTag);
 
@@ -1522,6 +1571,10 @@ void ConsoleAppController::rebuildSelectedControlInfo()
 
 void ConsoleAppController::pressButton(const QString& buttonId, bool pressed)
 {
+    if (mode_ == QStringLiteral("mock") && !connected())
+    {
+        return;
+    }
     // Hardware mode strictly forbids fabricating simulated input events ("模拟不冒充实体").
     // Clicking a button on screen still selects it in the Inspector via FaderPortPanel/emitSelect.
     if (mode_ == QStringLiteral("hardware"))
@@ -1566,9 +1619,7 @@ void ConsoleAppController::pressButton(const QString& buttonId, bool pressed)
         const QString label = info ? info->label : buttonId;
         const QString cid = astro::devices::faderport::buttonControlId(*btn);
         updateWorkspaceValue(cid, pressed ? 1.0 : 0.0);
-        appendMidiLog(
-            QStringLiteral("in"),
-            tx,
+        publishMockInput(tx,
             QStringLiteral("FP2 Button %1 %2").arg(label, pressed ? QStringLiteral("DOWN") : QStringLiteral("UP")));
         selectControl(
             cid,
@@ -1593,9 +1644,7 @@ void ConsoleAppController::pressButton(const QString& buttonId, bool pressed)
         const QString label = info ? info->label : buttonId;
         const QString cid = astro::devices::xtouch_one::buttonControlId(*btn);
         updateWorkspaceValue(cid, pressed ? 1.0 : 0.0);
-        appendMidiLog(
-            QStringLiteral("in"),
-            tx,
+        publishMockInput(tx,
             QStringLiteral("XTO Button %1 %2").arg(label, pressed ? QStringLiteral("DOWN") : QStringLiteral("UP")));
         selectControl(
             cid,
@@ -1618,9 +1667,7 @@ void ConsoleAppController::pressButton(const QString& buttonId, bool pressed)
         const QString label = xTouchCompactButtonLabel(*idx);
         const QString cid = QStringLiteral("button.%1").arg(*idx);
         updateWorkspaceValue(cid, pressed ? 1.0 : 0.0);
-        appendMidiLog(
-            QStringLiteral("in"),
-            tx,
+        publishMockInput(tx,
             QStringLiteral("XTC Button %1 (#%2) %3")
                 .arg(label)
                 .arg(oneBased)
@@ -1650,9 +1697,7 @@ void ConsoleAppController::pressButton(const QString& buttonId, bool pressed)
             : QStringLiteral("U%1").arg(*idx - 15);
         const QString cid = QStringLiteral("button.%1").arg(*idx);
         updateWorkspaceValue(cid, pressed ? 1.0 : 0.0);
-        appendMidiLog(
-            QStringLiteral("in"),
-            tx,
+        publishMockInput(tx,
             QStringLiteral("BCR Button %1 %2").arg(label, pressed ? QStringLiteral("DOWN") : QStringLiteral("UP")));
         selectControl(
             cid,
@@ -1672,9 +1717,7 @@ void ConsoleAppController::pressButton(const QString& buttonId, bool pressed)
         }
         const QByteArray tx = command8_.pressButton(info->id, pressed, ts);
         updateWorkspaceValue(info->id, pressed ? 1.0 : 0.0);
-        appendMidiLog(
-            QStringLiteral("in"),
-            tx,
+        publishMockInput(tx,
             QStringLiteral("C8 Button %1 %2").arg(info->label, pressed ? QStringLiteral("DOWN") : QStringLiteral("UP")));
         selectControl(
             info->id,
@@ -1690,12 +1733,16 @@ void ConsoleAppController::pressButton(const QString& buttonId, bool pressed)
 
 void ConsoleAppController::toggleButtonLed(const QString& buttonId)
 {
-    if (effectiveListenOnly())
+    if (mode_ == QStringLiteral("mock") && !connected())
+    {
+        return;
+    }
+    if (!canSendOutput())
     {
         appendMidiLog(
             QStringLiteral("out"),
             {},
-            QStringLiteral("Blocked LED toggle for '%1' (INV-01 listen-only active)").arg(buttonId));
+            QStringLiteral("Blocked LED toggle for '%1' (output unavailable)").arg(buttonId));
         return;
     }
 
@@ -1828,7 +1875,7 @@ void ConsoleAppController::toggleButtonLed(const QString& buttonId)
         (void)bcr2000_.enqueueButtonLedFeedback(
             *idx + 1,
             nextVal,
-            mode_ == QStringLiteral("hardware")
+            physicalSession()
                 ? astro::kit::DeviceSource::Hardware
                 : astro::kit::DeviceSource::Simulation);
         const QVector<QByteArray> msgs = bcr2000_.flushFeedback(ts);
@@ -1891,16 +1938,20 @@ void ConsoleAppController::toggleButtonLed(const QString& buttonId)
 
 void ConsoleAppController::setFaderPortButtonRgb(const QString& buttonId, int r, int g, int b)
 {
+    if (mode_ == QStringLiteral("mock") && !connected())
+    {
+        return;
+    }
     if (activeDeviceId_ != QStringLiteral("faderport"))
     {
         return;
     }
-    if (effectiveListenOnly())
+    if (!canSendOutput())
     {
         appendMidiLog(
             QStringLiteral("out"),
             {},
-            QStringLiteral("Blocked RGB update for '%1' (INV-01 listen-only active)").arg(buttonId));
+            QStringLiteral("Blocked RGB update for '%1' (output unavailable)").arg(buttonId));
         return;
     }
 
@@ -1948,6 +1999,10 @@ void ConsoleAppController::setFaderPortButtonRgb(const QString& buttonId, int r,
 
 void ConsoleAppController::setFader(int index, double value01)
 {
+    if (mode_ == QStringLiteral("mock") && !connected())
+    {
+        return;
+    }
     if (mode_ == QStringLiteral("hardware"))
     {
         return;
@@ -1963,9 +2018,7 @@ void ConsoleAppController::setFader(int index, double value01)
     {
         const QByteArray tx = faderPort_.moveFader(clamped, ts);
         updateWorkspaceValue(QStringLiteral("fader.0"), clamped);
-        appendMidiLog(
-            QStringLiteral("in"),
-            tx,
+        publishMockInput(tx,
             QStringLiteral("FP2 Fader %1%").arg(qRound(clamped * 100.0)));
         selectControl(
             QStringLiteral("fader.0"),
@@ -1980,9 +2033,7 @@ void ConsoleAppController::setFader(int index, double value01)
     {
         const QByteArray tx = xTouchOne_.moveFader(clamped, ts);
         updateWorkspaceValue(QStringLiteral("fader.0"), clamped);
-        appendMidiLog(
-            QStringLiteral("in"),
-            tx,
+        publishMockInput(tx,
             QStringLiteral("XTO Fader %1%").arg(qRound(clamped * 100.0)));
         selectControl(
             QStringLiteral("fader.0"),
@@ -2004,9 +2055,7 @@ void ConsoleAppController::setFader(int index, double value01)
         const QString cid = QStringLiteral("fader.%1").arg(index);
         const QString label = (index < 8) ? QStringLiteral("CH %1").arg(index + 1) : QStringLiteral("MAIN");
         updateWorkspaceValue(cid, clamped);
-        appendMidiLog(
-            QStringLiteral("in"),
-            tx,
+        publishMockInput(tx,
             QStringLiteral("XTC Fader %1 -> %2").arg(label).arg(val7));
         selectControl(
             cid,
@@ -2030,9 +2079,7 @@ void ConsoleAppController::setFader(int index, double value01)
         const QString label = QStringLiteral("CH %1").arg(index + 1);
         updateWorkspaceValue(cid, clamped);
         updateWorkspaceValue(astro::devices::command8::faderControlId(index), clamped, false);
-        appendMidiLog(
-            QStringLiteral("in"),
-            tx,
+        publishMockInput(tx,
             QStringLiteral("C8 Fader %1 -> %2%")
                 .arg(index + 1)
                 .arg(qRound(clamped * 100.0)));
@@ -2047,6 +2094,10 @@ void ConsoleAppController::setFader(int index, double value01)
 
 void ConsoleAppController::setFaderTouch(int index, bool touched)
 {
+    if (mode_ == QStringLiteral("mock") && !connected())
+    {
+        return;
+    }
     if (mode_ == QStringLiteral("hardware"))
     {
         return;
@@ -2056,9 +2107,7 @@ void ConsoleAppController::setFaderTouch(int index, bool touched)
     if (activeDeviceId_ == QStringLiteral("faderport"))
     {
         const QByteArray tx = faderPort_.touchFader(touched, ts);
-        appendMidiLog(
-            QStringLiteral("in"),
-            tx,
+        publishMockInput(tx,
             QStringLiteral("FP2 Fader Touch %1").arg(touched ? QStringLiteral("ENGAGED") : QStringLiteral("RELEASED")));
         rebuildFaderPortState();
         return;
@@ -2067,9 +2116,7 @@ void ConsoleAppController::setFaderTouch(int index, bool touched)
     if (activeDeviceId_ == QStringLiteral("xtouch-one"))
     {
         const QByteArray tx = xTouchOne_.touchFader(touched, ts);
-        appendMidiLog(
-            QStringLiteral("in"),
-            tx,
+        publishMockInput(tx,
             QStringLiteral("XTO Fader Touch %1").arg(touched ? QStringLiteral("ENGAGED") : QStringLiteral("RELEASED")));
         rebuildXTouchOneState();
         return;
@@ -2082,9 +2129,7 @@ void ConsoleAppController::setFaderTouch(int index, bool touched)
             return;
         }
         const QByteArray tx = xTouchCompact_.simulateFaderTouch(index + 1, touched);
-        appendMidiLog(
-            QStringLiteral("in"),
-            tx,
+        publishMockInput(tx,
             QStringLiteral("XTC Fader %1 Touch %2")
                 .arg(index + 1)
                 .arg(touched ? QStringLiteral("ENGAGED") : QStringLiteral("RELEASED")));
@@ -2099,9 +2144,7 @@ void ConsoleAppController::setFaderTouch(int index, bool touched)
             return;
         }
         const QByteArray tx = command8_.touchFader(index, touched, ts);
-        appendMidiLog(
-            QStringLiteral("in"),
-            tx,
+        publishMockInput(tx,
             QStringLiteral("C8 Fader %1 Touch %2")
                 .arg(index + 1)
                 .arg(touched ? QStringLiteral("ENGAGED") : QStringLiteral("RELEASED")));
@@ -2111,18 +2154,22 @@ void ConsoleAppController::setFaderTouch(int index, bool touched)
 
 void ConsoleAppController::recallMotor(int index, double target01)
 {
+    if (mode_ == QStringLiteral("mock") && !connected())
+    {
+        return;
+    }
     if (!std::isfinite(target01))
     {
         return;
     }
     const double clamped = std::clamp(target01, 0.0, 1.0);
 
-    if (effectiveListenOnly())
+    if (!canSendOutput())
     {
         appendMidiLog(
             QStringLiteral("out"),
             {},
-            QStringLiteral("Blocked motor recall fader %1 -> %2% (listenOnly=true)")
+            QStringLiteral("Blocked motor recall fader %1 -> %2% (output unavailable)")
                 .arg(index)
                 .arg(qRound(clamped * 100.0)));
         return;
@@ -2231,6 +2278,10 @@ void ConsoleAppController::recallMotor(int index, double target01)
 
 void ConsoleAppController::nudgeEncoder(int index, double delta)
 {
+    if (mode_ == QStringLiteral("mock") && !connected())
+    {
+        return;
+    }
     if (mode_ == QStringLiteral("hardware"))
     {
         return;
@@ -2248,9 +2299,7 @@ void ConsoleAppController::nudgeEncoder(int index, double delta)
         const QByteArray tx = faderPort_.turnEncoder(steps, ts);
         faderPortEncoder01_ = std::clamp(faderPortEncoder01_ + delta * 0.1, 0.0, 1.0);
         updateWorkspaceValue(QStringLiteral("encoder.0"), faderPortEncoder01_);
-        appendMidiLog(
-            QStringLiteral("in"),
-            tx,
+        publishMockInput(tx,
             QStringLiteral("FP2 Encoder delta %1%2").arg(steps > 0 ? QStringLiteral("+") : QString()).arg(steps));
         selectControl(
             QStringLiteral("encoder.0"),
@@ -2269,9 +2318,7 @@ void ConsoleAppController::nudgeEncoder(int index, double delta)
         const double norm = static_cast<double>(xTouchOne_.state().encoderRingPos)
             / static_cast<double>(astro::devices::xtouch_one::kMaxEncoderRingPos);
         updateWorkspaceValue(QStringLiteral("encoder.0"), norm);
-        appendMidiLog(
-            QStringLiteral("in"),
-            tx,
+        publishMockInput(tx,
             QStringLiteral("XTO V-Pot delta %1%2").arg(steps > 0 ? QStringLiteral("+") : QString()).arg(steps));
         selectControl(
             QStringLiteral("encoder.0"),
@@ -2296,9 +2343,7 @@ void ConsoleAppController::nudgeEncoder(int index, double delta)
         const QString cid = QStringLiteral("encoder.%1").arg(index);
         const QString label = QStringLiteral("ENC %1").arg(index + 1);
         updateWorkspaceValue(cid, next01);
-        appendMidiLog(
-            QStringLiteral("in"),
-            tx,
+        publishMockInput(tx,
             QStringLiteral("XTC %1 -> %2").arg(label).arg(val7));
         selectControl(
             cid,
@@ -2320,9 +2365,7 @@ void ConsoleAppController::nudgeEncoder(int index, double delta)
             const QString cid = QStringLiteral("topEncoder.%1").arg(index);
             const QString label = QStringLiteral("G%1·E%2").arg(bcr2000_.state().activeGroup + 1).arg(index + 1);
             updateWorkspaceValue(cid, next01);
-            appendMidiLog(
-                QStringLiteral("in"),
-                tx,
+            publishMockInput(tx,
                 QStringLiteral("BCR Top %1 -> %2").arg(label).arg(val7));
             selectControl(
                 cid,
@@ -2343,9 +2386,7 @@ void ConsoleAppController::nudgeEncoder(int index, double delta)
             const QString cid = QStringLiteral("lowerEncoder.%1").arg(lowerZeroBased);
             const QString label = QStringLiteral("R%1·E%2").arg(lowerZeroBased / 8 + 1).arg(lowerZeroBased % 8 + 1);
             updateWorkspaceValue(cid, next01);
-            appendMidiLog(
-                QStringLiteral("in"),
-                tx,
+            publishMockInput(tx,
                 QStringLiteral("BCR Lower %1 -> %2").arg(label).arg(val7));
             selectControl(
                 cid,
@@ -2371,9 +2412,7 @@ void ConsoleAppController::nudgeEncoder(int index, double delta)
         const QString label = QStringLiteral("CH %1 PAN").arg(index + 1);
         updateWorkspaceValue(cid, nextVal);
         updateWorkspaceValue(astro::devices::command8::encoderControlId(index), nextVal, false);
-        appendMidiLog(
-            QStringLiteral("in"),
-            tx,
+        publishMockInput(tx,
             QStringLiteral("C8 Encoder %1 delta %2%3")
                 .arg(index + 1)
                 .arg(steps > 0 ? QStringLiteral("+") : QString())
@@ -2389,6 +2428,10 @@ void ConsoleAppController::nudgeEncoder(int index, double delta)
 
 void ConsoleAppController::pushEncoder(int index, bool pressed)
 {
+    if (mode_ == QStringLiteral("mock") && !connected())
+    {
+        return;
+    }
     if (mode_ == QStringLiteral("hardware"))
     {
         return;
@@ -2418,9 +2461,7 @@ void ConsoleAppController::pushEncoder(int index, bool pressed)
             return;
         }
         const QByteArray tx = xTouchCompact_.simulateEncoderPush(index + 1, pressed);
-        appendMidiLog(
-            QStringLiteral("in"),
-            tx,
+        publishMockInput(tx,
             QStringLiteral("XTC ENC %1 Push %2").arg(index + 1).arg(pressed ? QStringLiteral("DOWN") : QStringLiteral("UP")));
         selectControl(
             QStringLiteral("encoderPush.%1").arg(index),
@@ -2438,9 +2479,7 @@ void ConsoleAppController::pushEncoder(int index, bool pressed)
             return;
         }
         const QByteArray tx = bcr2000_.simulateTopEncoderPush(index + 1, pressed);
-        appendMidiLog(
-            QStringLiteral("in"),
-            tx,
+        publishMockInput(tx,
             QStringLiteral("BCR G%1·E%2 Push %3")
                 .arg(bcr2000_.state().activeGroup + 1)
                 .arg(index + 1)
@@ -2457,6 +2496,10 @@ void ConsoleAppController::pushEncoder(int index, bool pressed)
 
 void ConsoleAppController::nudgeJog(double delta)
 {
+    if (mode_ == QStringLiteral("mock") && !connected())
+    {
+        return;
+    }
     if (mode_ == QStringLiteral("hardware"))
     {
         return;
@@ -2478,9 +2521,7 @@ void ConsoleAppController::nudgeJog(double delta)
     {
         xTouchOneJogAngle_ += 360.0;
     }
-    appendMidiLog(
-        QStringLiteral("in"),
-        tx,
+    publishMockInput(tx,
         QStringLiteral("XTO Jog Wheel %1%2").arg(steps > 0 ? QStringLiteral("+") : QString()).arg(steps));
     selectControl(
         QStringLiteral("jog.0"),
@@ -2492,6 +2533,10 @@ void ConsoleAppController::nudgeJog(double delta)
 
 void ConsoleAppController::setActiveLayer(const QString& layer)
 {
+    if (mode_ == QStringLiteral("mock") && !connected())
+    {
+        return;
+    }
     if (activeDeviceId_ != QStringLiteral("xtouch-compact"))
     {
         return;
@@ -2529,7 +2574,7 @@ void ConsoleAppController::setActiveLayer(const QString& layer)
             }
         }
     }
-    else if (!listenOnly_)
+    else if (canSendOutput())
     {
         const auto dec = xTouchCompact_.requestLayerChange(target, /*isRemote=*/false);
         if (dec.allowed)
@@ -2552,6 +2597,10 @@ void ConsoleAppController::setActiveLayer(const QString& layer)
 
 void ConsoleAppController::setEncoderGroup(int group)
 {
+    if (mode_ == QStringLiteral("mock") && !connected())
+    {
+        return;
+    }
     if (group < 0 || group >= astro::devices::bcr2000::kEncoderGroupCount)
     {
         return;
@@ -2571,13 +2620,24 @@ void ConsoleAppController::refreshMidiEndpoints()
 
     if (transport_)
     {
-        cachedEndpoints_ = transport_->listEndpoints();
-        for (const auto& ep : cachedEndpoints_)
+        for (const auto& ep : transport_->listEndpoints())
         {
+            if (!midi::MIDIConnectionPolicy::visible(ep, allowMockConnections_))
+            {
+                continue;
+            }
+            if (!ep.isMock)
+            {
+                cachedEndpoints_.push_back(ep); // Only these are automatic connection candidates.
+            }
             QVariantMap row{
                 {QStringLiteral("id"), ep.id},
                 {QStringLiteral("name"), ep.name},
                 {QStringLiteral("manufacturer"), ep.manufacturer},
+                {QStringLiteral("isMock"), ep.isMock},
+                {QStringLiteral("instance"), ep.mockInstance},
+                {QStringLiteral("pid"), ep.mockPid},
+                {QStringLiteral("mockDeviceId"), ep.mockDeviceId},
                 {QStringLiteral("isHardware"), ep.isHardware}
             };
             if (ep.direction == astro::midi::MIDIDirection::Input)
@@ -2596,100 +2656,153 @@ void ConsoleAppController::refreshMidiEndpoints()
 
 bool ConsoleAppController::connectHardware(const QString& inputId, const QString& outputId)
 {
+    if (mode_ != QStringLiteral("hardware"))
+    {
+        return false;
+    }
     if (activeDeviceId_ == QStringLiteral("mirabox-m18"))
     {
-        // The M18 is a USB HID keypad: MIDI endpoint ids do not apply.
-        Q_UNUSED(inputId);
-        Q_UNUSED(outputId);
-        return connectMiraboxHid();
+        return inputId.isEmpty() && outputId.isEmpty() && connectMiraboxHid();
     }
-    if (!transport_)
+    return connectMidiPair(inputId.trimmed(), outputId.trimmed(), true);
+}
+
+void ConsoleAppController::installReceiveCallback()
+{
+    receiver_ = std::make_shared<ReceiveQueue>();
+    transport_->setReceiveCallback([this, queue = receiver_](const midi::MIDIMessage& message) {
+        std::lock_guard lock(queue->mutex);
+        if (queue->closed)
+        {
+            return;
+        }
+        if (queue->pending.empty())
+        {
+            QMetaObject::invokeMethod(this, [this, queue]() {
+                if (queue == receiver_)
+                {
+                    drainHardwareMidiQueue();
+                }
+            }, Qt::QueuedConnection);
+        }
+        queue->pending.push_back(message);
+    });
+}
+
+void ConsoleAppController::clearMidiSession()
+{
+    midiConnectionTimer_.stop();
+    if (receiver_)
     {
-        lastConnectionNote_ = QStringLiteral("MIDI transport unavailable");
+        auto queue = std::move(receiver_);
+        std::lock_guard lock(queue->mutex);
+        queue->closed = true;
+        queue->pending.clear();
+    }
+    if (transport_)
+    {
+        transport_->setReceiveCallback(nullptr);
+        transport_->closeAll();
+    }
+    connectedToMock_ = false;
+    selectedInputEndpointId_.clear();
+    selectedOutputEndpointId_.clear();
+}
+
+bool ConsoleAppController::connectMidiPair(const QString& inputId, const QString& outputId, bool manual)
+{
+    if (!transport_ || connecting_ || mode_ != QStringLiteral("hardware") || isMiraboxHardwareActive())
+    {
+        return false;
+    }
+    QScopedValueRollback guard(connecting_, true);
+    const auto device = activeDeviceId_;
+    // Validate both ends using fresh metadata before disturbing an existing valid session.
+    const auto endpoints = transport_->listEndpoints();
+    bool mock = false;
+    QString error;
+    if (!midi::MIDIConnectionPolicy::validate(endpoints, inputId, outputId,
+                                               manual && allowMockConnections_, &mock, &error))
+    {
+        lastConnectionNote_ = error;
+        emit connectionChanged();
+        return false;
+    }
+    for (const auto& ep : endpoints)
+    {
+        if (mock && ep.direction == midi::MIDIDirection::Input && ep.id == inputId
+            && ep.mockDeviceId != activeDeviceId_)
+        {
+            lastConnectionNote_ = QStringLiteral("请选择当前设备对应的 Mock 端口");
+            emit connectionChanged();
+            return false;
+        }
+    }
+
+    disconnectHardware();
+    if (mode_ != QStringLiteral("hardware") || activeDeviceId_ != device || (mock && !allowMockConnections_))
+    {
+        return false;
+    }
+    installReceiveCallback();
+    const bool inputOpen = !inputId.isEmpty() && transport_->openInput(inputId, &error);
+    const bool outputOpen = !outputId.isEmpty() && transport_->openOutput(outputId, &error);
+    if ((!inputOpen && !outputOpen) || (mock && (!inputOpen || !outputOpen)))
+    {
+        clearMidiSession();
+        lastConnectionNote_ = error;
         emit connectionChanged();
         return false;
     }
 
-    transport_->closeAll();
-    selectedInputEndpointId_.clear();
-    selectedOutputEndpointId_.clear();
-
-    bool okAny = false;
-    QString errorText;
-
-    if (!inputId.trimmed().isEmpty())
-    {
-        if (transport_->openInput(inputId.trimmed(), &errorText))
-        {
-            selectedInputEndpointId_ = inputId.trimmed();
-            okAny = true;
-        }
-        else
-        {
-            lastConnectionNote_ = QStringLiteral("Input open failed: %1").arg(errorText);
-        }
-    }
-
-    if (!outputId.trimmed().isEmpty())
-    {
-        QString outErr;
-        if (transport_->openOutput(outputId.trimmed(), &outErr))
-        {
-            selectedOutputEndpointId_ = outputId.trimmed();
-            okAny = true;
-        }
-        else if (lastConnectionNote_.isEmpty())
-        {
-            lastConnectionNote_ = QStringLiteral("Output open failed: %1").arg(outErr);
-        }
-    }
-
-    if (okAny)
-    {
-        lastConnectionNote_.clear();
-        if (mode_ != QStringLiteral("hardware"))
-        {
-            mode_ = QStringLiteral("hardware");
-            listenOnly_ = true;
-            xTouchOne_.setProtocolMode(astro::devices::xtouch_one::XTouchOneProtocolMode::Auto);
-            bcr2000_.setHardwareMap(loadBcrHardwareMap());
-            syncSafetyToSimulators();
-            emit modeChanged();
-            emit activeDeviceChanged();
-            emit safetyStateChanged();
-        }
-        faderPort_.setConnected(true);
-        faderPort_.motorGate().clearObservedPosition();
-        faderPort_.motorGate().resetMotionState();
-        xTouchOne_.setConnected(true);
-        xTouchOne_.motorGate().clearObservedPosition();
-        xTouchOne_.motorGate().resetMotionState();
-        command8_.setConnected(true);
-        command8_.motorGate().resetMotionState();
-    }
-    else
-    {
-        faderPort_.setConnected(mode_ == QStringLiteral("mock"));
-        xTouchOne_.setConnected(mode_ == QStringLiteral("mock"));
-        command8_.setConnected(mode_ == QStringLiteral("mock"));
-    }
-
+    selectedInputEndpointId_ = inputOpen ? inputId : QString();
+    selectedOutputEndpointId_ = outputOpen ? outputId : QString();
+    connectedToMock_ = mock;
+    midiConnectionTimer_.start();
+    resetSimulator(activeDeviceId_, true);
+    syncSafetyToSimulators();
+    const auto session = receiver_;
     updateCommand8HeartbeatTimer();
-    rebuildAllDeviceStates();
+    if (receiver_ != session)
+    {
+        return false;
+    }
+    rebuildDeviceState(activeDeviceId_);
+    rebuildParameterList();
+    emit activeDeviceChanged();
     emit connectionChanged();
-    return okAny;
+    return true;
+}
+
+void ConsoleAppController::checkMidiConnection()
+{
+    if (!receiver_ || !transport_)
+    {
+        return;
+    }
+    bool mock = false;
+    if ((!selectedInputEndpointId_.isEmpty() && (!transport_->isInputOpen()
+            || transport_->openedInputId() != selectedInputEndpointId_))
+        || (!selectedOutputEndpointId_.isEmpty() && !canSendOutput())
+        || !midi::MIDIConnectionPolicy::validate(transport_->listEndpoints(),
+            selectedInputEndpointId_, selectedOutputEndpointId_, allowMockConnections_, &mock)
+        || mock != connectedToMock_)
+    {
+        disconnectHardware();
+        refreshMidiEndpoints();
+    }
 }
 
 bool ConsoleAppController::autoConnectHardware()
 {
+    if (mode_ != QStringLiteral("hardware"))
+    {
+        return false;
+    }
     refreshMidiEndpoints();
 
     if (activeDeviceId_ == QStringLiteral("mirabox-m18"))
     {
-        // Auto-connect ALWAYS enforces listen-only!
-        listenOnly_ = true;
-        syncSafetyToSimulators();
-        emit safetyStateChanged();
         return connectMiraboxHid();
     }
 
@@ -2731,18 +2844,21 @@ bool ConsoleAppController::autoConnectHardware()
         return false;
     }
 
-    // Auto-connect ALWAYS enforces listen-only!
-    listenOnly_ = true;
-    syncSafetyToSimulators();
-    emit safetyStateChanged();
-
     const QString inId = matchedIn.empty() ? QString() : matchedIn.front().id;
     const QString outId = matchedOut.empty() ? QString() : matchedOut.front().id;
-    return connectHardware(inId, outId);
+    return connectMidiPair(inId, outId, false);
 }
 
 void ConsoleAppController::disconnectHardware()
 {
+    if (mode_ != QStringLiteral("hardware"))
+    {
+        return;
+    }
+    if (captureActive_)
+    {
+        toggleCapture();
+    }
     hardwareUiFlushTimer_.stop();
     bcrPulseTimer_.stop();
     command8HeartbeatTimer_.stop();
@@ -2750,33 +2866,18 @@ void ConsoleAppController::disconnectHardware()
     miraboxReconnectTimer_.stop();
     closeMiraboxHid();
     pendingBcrPulses_.clear();
-    if (transport_)
-    {
-        transport_->closeAll();
-    }
-    {
-        std::lock_guard<std::mutex> lock(hardwareRxMutex_);
-        hardwareRxQueue_.clear();
-        hardwareRxScheduled_.store(false, std::memory_order_release);
-    }
+    clearMidiSession();
     dirtyDeviceState_ = false;
     dirtyActiveDevice_ = false;
     dirtyParameters_ = false;
     dirtyMidiLog_ = false;
     dirtyCapture_ = false;
-    selectedInputEndpointId_.clear();
-    selectedOutputEndpointId_.clear();
     lastConnectionNote_.clear();
-
-    if (mode_ == QStringLiteral("hardware"))
-    {
-        faderPort_.setConnected(false);
-        xTouchOne_.setConnected(false);
-        command8_.setConnected(false);
-        mirabox_.setConnected(false);
-        xTouchOne_.setProtocolMode(astro::devices::xtouch_one::XTouchOneProtocolMode::Auto);
-        rebuildAllDeviceStates();
-    }
+    resetSimulator(activeDeviceId_, false);
+    syncSafetyToSimulators();
+    rebuildDeviceState(activeDeviceId_);
+    rebuildParameterList();
+    emit activeDeviceChanged();
     emit connectionChanged();
 }
 
@@ -2793,6 +2894,10 @@ void ConsoleAppController::clearMidiLog()
 
 void ConsoleAppController::triggerAgentState(int slotIndex, const QString& state)
 {
+    if (mode_ == QStringLiteral("mock") && !connected())
+    {
+        return;
+    }
     if (!agentPlugin_.has_value())
     {
         return;
@@ -2858,6 +2963,10 @@ void ConsoleAppController::saveCurrentScene(const QString& name)
 
 void ConsoleAppController::recallScene(const QString& sceneId)
 {
+    if (mode_ == QStringLiteral("mock") && !connected())
+    {
+        return;
+    }
     if (!workspace_.recallScene(sceneId))
     {
         return;
@@ -2878,6 +2987,10 @@ void ConsoleAppController::toggleCapture()
         return;
     }
 
+    if (mode_ == QStringLiteral("mock") && !connected())
+    {
+        return;
+    }
     QString baseDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     if (baseDir.isEmpty())
     {
@@ -2888,13 +3001,13 @@ void ConsoleAppController::toggleCapture()
 
     const QString stamp = QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyyMMdd-HHmmss"));
     const QString filePath = captureDir.filePath(
-        QStringLiteral("%1-%2.jsonl").arg(activeDeviceId_, stamp));
+        QStringLiteral("%1-%2-%3.jsonl").arg(activeDeviceId_, stamp, QUuid::createUuid().toString(QUuid::Id128)));
 
     astro::capture::CaptureHeader header;
     header.device = activeDeviceId_;
     header.sessionId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     header.startedAtIso = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
-    header.mode = mode_;
+    header.mode = connectedToMock_ ? QStringLiteral("simulation") : mode_;
     if (!selectedInputEndpointId_.isEmpty())
     {
         header.endpointNames.append(selectedInputEndpointId_);
@@ -2921,65 +3034,98 @@ void ConsoleAppController::toggleCapture()
     }
 }
 
-void ConsoleAppController::resetDeviceState()
+void ConsoleAppController::resetSimulator(const QString& id, bool online)
 {
-    if (activeDeviceId_ == QStringLiteral("faderport"))
+    if (id == QStringLiteral("faderport"))
     {
         faderPort_.reset();
-        faderPort_.setConnected(connected());
+        faderPort_.setConnected(online);
         faderPortEncoder01_ = 0.5;
+        if (physicalSession())
+        {
+            faderPort_.motorGate().clearObservedPosition();
+        }
     }
-    else if (activeDeviceId_ == QStringLiteral("xtouch-one"))
+    else if (id == QStringLiteral("xtouch-one"))
     {
         xTouchOne_.reset();
-        xTouchOne_.setConnected(connected());
+        xTouchOne_.setConnected(online);
         xTouchOneJogAngle_ = 0.0;
+        if (physicalSession())
+        {
+            xTouchOne_.motorGate().clearObservedPosition();
+        }
     }
-    else if (activeDeviceId_ == QStringLiteral("xtouch-compact"))
+    else if (id == QStringLiteral("xtouch-compact"))
     {
+        // A hardware session may have learned a different transmit channel.
+        xTouchCompact_ = astro::devices::xtouch_compact::XTouchCompactSimulator{};
         xTouchCompact_.reset();
     }
-    else if (activeDeviceId_ == QStringLiteral("bcr2000"))
+    else if (id == QStringLiteral("bcr2000"))
     {
         bcrPulseTimer_.stop();
         pendingBcrPulses_.clear();
         bcr2000_.reset();
-        bcr2000_.setPresetName(QStringLiteral("AstroController Default"));
+        bcr2000_.setHardwareMap(physicalSession()
+            ? loadBcrHardwareMap() : astro::devices::bcr2000::BCR2000HardwareMap::mockDefault());
         bcr2000_.setSevenSegText(QStringLiteral("P-01"));
     }
-    else if (activeDeviceId_ == QStringLiteral("command8"))
+    else if (id == QStringLiteral("command8"))
     {
         command8_.reset();
-        command8_.setConnected(connected());
+        command8_.setConnected(online);
+        if (physicalSession())
+        {
+            for (int i = 0; i < astro::devices::command8::kStripCount; ++i)
+            {
+                command8_.motorGate().clearObservedPosition(i);
+            }
+        }
     }
-    else if (activeDeviceId_ == QStringLiteral("mirabox-m18"))
+    else if (id == QStringLiteral("mirabox-m18"))
     {
+        const auto drafts = mirabox_.state().faces;
         mirabox_.reset();
-        mirabox_.setConnected(connected());
+        for (int i = 0; i < astro::devices::mirabox_m18::kLcdKeyCount; ++i)
+        {
+            mirabox_.setKeyFaceDraft(i, drafts[static_cast<std::size_t>(i)]);
+        }
+        mirabox_.setConnected(online);
         miraboxLastActionText_.clear();
         miraboxLastActionTone_.clear();
         miraboxLastWrittenKey_ = -1;
     }
 
-    // Reset always restores safe defaults
-    halfLedsNextParity_.remove(activeDeviceId_);
-    listenOnly_ = true;
+    halfLedsNextParity_.remove(id);
+}
+
+void ConsoleAppController::resetDeviceState()
+{
+    if (activeDeviceId_ == QStringLiteral("mirabox-m18"))
+    {
+        mirabox_.reset(); // Explicit user reset discards face drafts.
+    }
+    resetSimulator(activeDeviceId_, connected());
     syncSafetyToSimulators();
     updateCommand8HeartbeatTimer();
     updateMiraboxOutputSession();
 
     rebuildDeviceState(activeDeviceId_);
-    emit safetyStateChanged();
 }
 
 void ConsoleAppController::allLedsOff()
 {
-    if (effectiveListenOnly())
+    if (mode_ == QStringLiteral("mock") && !connected())
+    {
+        return;
+    }
+    if (!canSendOutput())
     {
         appendMidiLog(
             QStringLiteral("out"),
             {},
-            QStringLiteral("Blocked allLedsOff (INV-01 listen-only active)"));
+            QStringLiteral("Blocked allLedsOff (output unavailable)"));
         return;
     }
 
@@ -3077,7 +3223,7 @@ void ConsoleAppController::allLedsOff()
 
     if (activeDeviceId_ == QStringLiteral("bcr2000"))
     {
-        const auto src = forceHardwareClear
+        const auto src = physicalSession()
             ? astro::kit::DeviceSource::Hardware
             : astro::kit::DeviceSource::Simulation;
         bool any = false;
@@ -3135,12 +3281,16 @@ void ConsoleAppController::allLedsOff()
 
 void ConsoleAppController::lightHalfLeds()
 {
-    if (effectiveListenOnly())
+    if (mode_ == QStringLiteral("mock") && !connected())
+    {
+        return;
+    }
+    if (!canSendOutput())
     {
         appendMidiLog(
             QStringLiteral("out"),
             {},
-            QStringLiteral("Blocked lightHalfLeds (INV-01 listen-only active)"));
+            QStringLiteral("Blocked lightHalfLeds (output unavailable)"));
         return;
     }
 
@@ -3250,7 +3400,7 @@ void ConsoleAppController::lightHalfLeds()
 
     if (activeDeviceId_ == QStringLiteral("bcr2000"))
     {
-        const auto src = (mode_ == QStringLiteral("hardware"))
+        const auto src = physicalSession()
             ? astro::kit::DeviceSource::Hardware
             : astro::kit::DeviceSource::Simulation;
         for (int i = 0; i < astro::devices::bcr2000::kButtonCount; ++i)
@@ -3305,6 +3455,10 @@ void ConsoleAppController::lightHalfLeds()
 
 void ConsoleAppController::zeroEncoder(int index)
 {
+    if (mode_ == QStringLiteral("mock") && !connected())
+    {
+        return;
+    }
     if (mode_ == QStringLiteral("hardware"))
     {
         return;
@@ -3313,9 +3467,7 @@ void ConsoleAppController::zeroEncoder(int index)
 
     if (activeDeviceId_ == QStringLiteral("faderport"))
     {
-        faderPortEncoder01_ = 0.0;
-        updateWorkspaceValue(QStringLiteral("encoder.0"), 0.0);
-        rebuildFaderPortState();
+        setParameterValue(QStringLiteral("encoder.0"), 0.0);
         return;
     }
 
@@ -3324,7 +3476,7 @@ void ConsoleAppController::zeroEncoder(int index)
         const int cur = xTouchOne_.state().encoderRingPos;
         if (cur > 0)
         {
-            (void)xTouchOne_.turnEncoder(-cur, ts);
+            publishMockInput(xTouchOne_.turnEncoder(-cur, ts), QStringLiteral("XTO Encoder -> 0"));
         }
         updateWorkspaceValue(QStringLiteral("encoder.0"), 0.0);
         rebuildXTouchOneState();
@@ -3339,7 +3491,7 @@ void ConsoleAppController::zeroEncoder(int index)
         }
         const QByteArray tx = xTouchCompact_.simulateEncoderTurn(index + 1, 0U);
         updateWorkspaceValue(QStringLiteral("encoder.%1").arg(index), 0.0);
-        appendMidiLog(QStringLiteral("in"), tx, QStringLiteral("XTC ENC %1 -> 0").arg(index + 1));
+        publishMockInput(tx, QStringLiteral("XTC ENC %1 -> 0").arg(index + 1));
         rebuildXTouchCompactState();
         return;
     }
@@ -3350,7 +3502,7 @@ void ConsoleAppController::zeroEncoder(int index)
         {
             const QByteArray tx = bcr2000_.simulateTopEncoderTurn(index + 1, 0U);
             updateWorkspaceValue(QStringLiteral("topEncoder.%1").arg(index), 0.0);
-            appendMidiLog(QStringLiteral("in"), tx, QStringLiteral("BCR Top E%1 -> 0").arg(index + 1));
+            publishMockInput(tx, QStringLiteral("BCR Top E%1 -> 0").arg(index + 1));
             rebuildBcr2000State();
             return;
         }
@@ -3359,7 +3511,7 @@ void ConsoleAppController::zeroEncoder(int index)
         {
             const QByteArray tx = bcr2000_.simulateLowerEncoderTurn(lowerZeroBased + 1, 0U);
             updateWorkspaceValue(QStringLiteral("lowerEncoder.%1").arg(lowerZeroBased), 0.0);
-            appendMidiLog(QStringLiteral("in"), tx, QStringLiteral("BCR Lower #%1 -> 0").arg(lowerZeroBased + 1));
+            publishMockInput(tx, QStringLiteral("BCR Lower #%1 -> 0").arg(lowerZeroBased + 1));
             rebuildBcr2000State();
         }
         return;
@@ -3376,7 +3528,7 @@ void ConsoleAppController::zeroEncoder(int index)
         if (steps != 0)
         {
             const QByteArray tx = command8_.turnEncoder(index, steps, ts);
-            appendMidiLog(QStringLiteral("in"), tx, QStringLiteral("C8 Encoder %1 -> Center").arg(index + 1));
+            publishMockInput(tx, QStringLiteral("C8 Encoder %1 -> Center").arg(index + 1));
         }
         updateWorkspaceValue(QStringLiteral("encoder.%1").arg(index), 0.5);
         rebuildCommand8State();
@@ -3385,6 +3537,10 @@ void ConsoleAppController::zeroEncoder(int index)
 
 void ConsoleAppController::setParameterValue(const QString& controlId, double value01)
 {
+    if (mode_ == QStringLiteral("mock") && !connected())
+    {
+        return;
+    }
     if (mode_ == QStringLiteral("hardware"))
     {
         return;
@@ -3415,6 +3571,11 @@ void ConsoleAppController::setParameterValue(const QString& controlId, double va
     if (activeDeviceId_ == QStringLiteral("faderport")
         && (cid == QStringLiteral("encoder") || cid == QStringLiteral("encoder.0")))
     {
+        const int delta = qRound((clamped - faderPortEncoder01_) * 100.0);
+        if (delta != 0)
+        {
+            publishMockInput(faderPort_.turnEncoder(delta, nowMs()), cid);
+        }
         faderPortEncoder01_ = clamped;
         updateWorkspaceValue(cid, clamped);
         updateWorkspaceValue(QStringLiteral("encoder.0"), clamped);
@@ -3430,7 +3591,7 @@ void ConsoleAppController::setParameterValue(const QString& controlId, double va
         const int delta = targetPos - xTouchOne_.state().encoderRingPos;
         if (delta != 0)
         {
-            (void)xTouchOne_.turnEncoder(delta, nowMs());
+            publishMockInput(xTouchOne_.turnEncoder(delta, nowMs()), cid);
         }
         updateWorkspaceValue(cid, clamped);
         updateWorkspaceValue(QStringLiteral("encoder.0"), clamped);
@@ -3445,7 +3606,7 @@ void ConsoleAppController::setParameterValue(const QString& controlId, double va
         if (ok && idx >= 0 && idx < astro::devices::xtouch_compact::kEncoderCount)
         {
             const auto val7 = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround(clamped * 127.0)), 0, 127));
-            (void)xTouchCompact_.simulateEncoderTurn(idx + 1, val7);
+            publishMockInput(xTouchCompact_.simulateEncoderTurn(idx + 1, val7), cid);
             updateWorkspaceValue(cid, clamped);
             rebuildXTouchCompactState();
             return;
@@ -3461,7 +3622,7 @@ void ConsoleAppController::setParameterValue(const QString& controlId, double va
             const int idx = cid.mid(11).toInt(&ok);
             if (ok && idx >= 0 && idx < astro::devices::bcr2000::kTopEncoderPerGroupCount)
             {
-                (void)bcr2000_.simulateTopEncoderTurn(idx + 1, val7);
+                publishMockInput(bcr2000_.simulateTopEncoderTurn(idx + 1, val7), cid);
                 updateWorkspaceValue(cid, clamped);
                 rebuildBcr2000State();
                 return;
@@ -3473,7 +3634,7 @@ void ConsoleAppController::setParameterValue(const QString& controlId, double va
             const int idx = cid.mid(13).toInt(&ok);
             if (ok && idx >= 0 && idx < astro::devices::bcr2000::kLowerEncoderCount)
             {
-                (void)bcr2000_.simulateLowerEncoderTurn(idx + 1, val7);
+                publishMockInput(bcr2000_.simulateLowerEncoderTurn(idx + 1, val7), cid);
                 updateWorkspaceValue(cid, clamped);
                 rebuildBcr2000State();
                 return;
@@ -3491,7 +3652,7 @@ void ConsoleAppController::setParameterValue(const QString& controlId, double va
             const int steps = static_cast<int>(std::lround((clamped - cur) / 0.04));
             if (steps != 0)
             {
-                (void)command8_.turnEncoder(idx, steps, nowMs());
+                publishMockInput(command8_.turnEncoder(idx, steps, nowMs()), cid);
             }
             updateWorkspaceValue(cid, clamped);
             rebuildCommand8State();
@@ -3504,12 +3665,8 @@ void ConsoleAppController::setParameterValue(const QString& controlId, double va
 
 void ConsoleAppController::sendCommand8Heartbeat()
 {
-    if (effectiveListenOnly())
+    if (activeDeviceId_ != QStringLiteral("command8") || !canSendOutput())
     {
-        appendMidiLog(
-            QStringLiteral("out"),
-            {},
-            QStringLiteral("Blocked C8 Heartbeat (INV-01 listen-only active)"));
         return;
     }
     const qint64 ts = nowMs();
@@ -3526,7 +3683,7 @@ void ConsoleAppController::sendCommand8Heartbeat()
 
 void ConsoleAppController::setCommand8LcdCell(int row, int stripIndex, const QString& text)
 {
-    if (effectiveListenOnly())
+    if (activeDeviceId_ != QStringLiteral("command8") || !canSendOutput())
     {
         return;
     }
@@ -3551,15 +3708,13 @@ void ConsoleAppController::updateCommand8HeartbeatTimer()
 {
     const bool shouldRun = (activeDeviceId_ == QStringLiteral("command8"))
         && (mode_ == QStringLiteral("hardware"))
-        && !listenOnly_
-        && transport_
-        && transport_->isOutputOpen();
+        && canSendOutput();
     if (shouldRun)
     {
         if (!command8HeartbeatTimer_.isActive())
         {
-            sendCommand8Heartbeat();
             command8HeartbeatTimer_.start();
+            sendCommand8Heartbeat();
         }
     }
     else
@@ -3570,7 +3725,8 @@ void ConsoleAppController::updateCommand8HeartbeatTimer()
 
 void ConsoleAppController::syncSafetyToSimulators()
 {
-    const bool effListen = effectiveListenOnly();
+    // Background Mock devices remain independent of the selected tab's power.
+    const bool effListen = mode_ == QStringLiteral("hardware") && !canSendOutput();
     const bool allowLocalMotor = !effListen;
 
     faderPort_.setListenOnly(effListen);
@@ -3758,18 +3914,18 @@ void ConsoleAppController::rebuildXTouchOneState()
     {
         sevenSeg.append(QLatin1Char(ch));
     }
-    if (sevenSeg.trimmed().isEmpty())
+    if (physicalSession() && sevenSeg.trimmed().isEmpty())
     {
         sevenSeg = QStringLiteral("001 01 00 00");
     }
 
     QString topLine = st.lcdTopLine;
-    if (topLine.trimmed().isEmpty())
+    if (physicalSession() && topLine.trimmed().isEmpty())
     {
         topLine = QStringLiteral("CH 01  ");
     }
     QString bottomLine = st.lcdBottomLine;
-    if (bottomLine.trimmed().isEmpty())
+    if (physicalSession() && bottomLine.trimmed().isEmpty())
     {
         bottomLine = QStringLiteral("MCU RDY");
     }
@@ -3856,6 +4012,8 @@ void ConsoleAppController::rebuildXTouchCompactState()
             {QStringLiteral("index"), i},
             {QStringLiteral("label"), QStringLiteral("E%1").arg(i + 1)},
             {QStringLiteral("value"), static_cast<double>(st.encoderValues[idx]) / 127.0},
+            {QStringLiteral("ringValue"), mode_ == QStringLiteral("mock")
+                ? static_cast<int>(st.encoderRings[idx].encodedValue().value_or(0)) : -1},
             {QStringLiteral("ringStyle"), xTouchCompactRingStyleName(st.encoderRingStyles[idx])}
         });
     }
@@ -4045,7 +4203,7 @@ void ConsoleAppController::rebuildCommand8State()
 void ConsoleAppController::rebuildParameterList()
 {
     QVariantList params;
-    const bool isHw = (mode_ == QStringLiteral("hardware"));
+    const bool isHw = physicalSession();
 
     astro::plugins::ControlProfile profile;
     if (activeDeviceId_ == QStringLiteral("faderport"))
@@ -4070,7 +4228,7 @@ void ConsoleAppController::rebuildParameterList()
     }
     else
     {
-        profile = astro::devices::bcr2000::makeBCR2000ControlProfile(!listenOnly_);
+        profile = astro::devices::bcr2000::makeBCR2000ControlProfile(canSendOutput());
     }
 
     const auto& liveValues = workspace_.currentValues();
@@ -4104,8 +4262,8 @@ void ConsoleAppController::rebuildParameterList()
         const QString kindStr = astro::plugins::toQString(ctrl.inputKind);
         const bool isContinuous = (ctrl.inputKind != astro::plugins::ControlInputKind::Button);
         const bool writable = (mode_ == QStringLiteral("mock"))
-            ? isContinuous
-            : (ctrl.acceptsInput.value_or(false) && !listenOnly_);
+            ? connected() && isContinuous
+            : (isHw && ctrl.acceptsInput.value_or(false) && canSendOutput());
         const QString label = ctrl.mapping.has_value() && !ctrl.mapping->id.isEmpty()
             ? ctrl.mapping->id
             : ctrl.id;
@@ -4175,8 +4333,11 @@ void ConsoleAppController::appendMidiLog(
     const QString& direction,
     const QByteArray& bytes,
     const QString& summary,
-    bool emitSignals)
+    bool emitSignals,
+    const QString& sourceId)
 {
+    const bool simulation = !physicalSession();
+    const QString label = simulation ? QStringLiteral("[simulation] %1").arg(summary) : summary;
     const qint64 ts = nowMs();
     const QString hex = bytes.isEmpty()
         ? QStringLiteral("--")
@@ -4187,7 +4348,9 @@ void ConsoleAppController::appendMidiLog(
         {QStringLiteral("time"), QTime::currentTime().toString(QStringLiteral("HH:mm:ss.zzz"))},
         {QStringLiteral("direction"), direction},
         {QStringLiteral("hex"), hex},
-        {QStringLiteral("summary"), summary}
+        {QStringLiteral("summary"), label},
+        {QStringLiteral("source"), simulation ? QStringLiteral("simulation") : QStringLiteral("hardware")},
+        {QStringLiteral("deviceId"), sourceId.isEmpty() ? activeDeviceId_ : sourceId}
     };
 
     midiLog_.push_back(std::move(entry));
@@ -4204,9 +4367,9 @@ void ConsoleAppController::appendMidiLog(
         dirtyMidiLog_ = true;
     }
 
-    if (captureActive_ && !bytes.isEmpty())
+    if (captureActive_ && !bytes.isEmpty() && (sourceId.isEmpty() || sourceId == activeDeviceId_))
     {
-        if (captureWriter_.appendMessage(direction, bytes, ts, summary))
+        if (captureWriter_.appendMessage(direction, bytes, ts, label))
         {
             captureRecordCount_ = static_cast<int>(captureWriter_.recordCount());
             if (emitSignals)
@@ -4230,24 +4393,20 @@ bool ConsoleAppController::sendHardwareBytesIfAllowed(
         return false;
     }
 
-    // Enforce INV-01 listen-only guard at the final transport gate
-    if (effectiveListenOnly())
+    // Recheck the live transport before every write.
+    if (!canSendOutput())
     {
         appendMidiLog(
             QStringLiteral("out"),
             {},
-            QStringLiteral("Suppressed (listen-only): %1").arg(summary));
+            QStringLiteral("Suppressed (no output): %1").arg(summary));
         return false;
     }
 
     if (mode_ == QStringLiteral("hardware"))
     {
-        if (!transport_ || !transport_->isOutputOpen())
+        if (isMiraboxHardwareActive() || !transport_)
         {
-            appendMidiLog(
-                QStringLiteral("out"),
-                bytes,
-                QStringLiteral("%1 [no output port open]").arg(summary));
             return false;
         }
         QString err;
@@ -4268,17 +4427,21 @@ void ConsoleAppController::drainHardwareMidiQueue()
 {
     std::vector<astro::midi::MIDIMessage> batch;
     {
-        std::lock_guard<std::mutex> lock(hardwareRxMutex_);
-        batch.swap(hardwareRxQueue_);
-        hardwareRxScheduled_.store(false, std::memory_order_release);
+        std::lock_guard lock(receiver_->mutex);
+        batch.swap(receiver_->pending);
     }
     if (batch.empty())
     {
         return;
     }
 
+    const auto session = receiver_;
     for (const auto& msg : batch)
     {
+        if (receiver_ != session || msg.endpointId != selectedInputEndpointId_)
+        {
+            continue;
+        }
         handleHardwareMidiMessage(msg, /*deferUiFlush=*/true);
     }
     scheduleHardwareUiFlush();
@@ -4542,7 +4705,8 @@ void ConsoleAppController::handleHardwareMidiMessage(
     else if (activeDeviceId_ == QStringLiteral("xtouch-compact"))
     {
         const uint8_t prevTxCh = xTouchCompact_.transmitChannel();
-        if (const auto ev = xTouchCompact_.ingestHardwareMIDI(message.data))
+        if (const auto ev = connectedToMock_ ? xTouchCompact_.ingestMIDI(message.data)
+                                             : xTouchCompact_.ingestHardwareMIDI(message.data))
         {
             const double val01 = static_cast<double>(ev->value) / 127.0;
             summary = QStringLiteral("XTC HW %1").arg(ev->controlId());
@@ -4660,6 +4824,10 @@ void ConsoleAppController::handleHardwareMidiMessage(
         }
     }
 
+    if (connectedToMock_)
+    {
+        summary.replace(QStringLiteral("HW"), QStringLiteral("Mock"));
+    }
     appendMidiLog(QStringLiteral("in"), message.data, summary, /*emitSignals=*/!deferUiFlush);
 
     if (deferUiFlush)
@@ -4702,6 +4870,12 @@ void ConsoleAppController::setMiraboxHidTransport(
 {
     closeMiraboxHid();
     miraboxHid_ = std::move(transport);
+    if (isMiraboxHardwareActive())
+    {
+        syncSafetyToSimulators();
+        rebuildMiraboxState();
+        emit connectionChanged();
+    }
 }
 
 bool ConsoleAppController::isMiraboxHardwareActive() const
@@ -4713,7 +4887,13 @@ bool ConsoleAppController::connectMiraboxHid()
 {
     using namespace astro::devices::mirabox_m18;
 
+    if (!isMiraboxHardwareActive() || connecting_)
+    {
+        return false;
+    }
+    QScopedValueRollback guard(connecting_, true);
     closeMiraboxHid();
+    const auto session = miraboxSession_;
     if (!miraboxHid_)
     {
         miraboxHid_ = createPlatformMiraboxHidTransport();
@@ -4735,22 +4915,22 @@ bool ConsoleAppController::connectMiraboxHid()
         else
         {
             QPointer<ConsoleAppController> self(this);
-            miraboxHid_->setReportCallback([self](const QByteArray& report) {
+            miraboxHid_->setReportCallback([self, session](const QByteArray& report) {
                 QMetaObject::invokeMethod(
                     self.data(),
-                    [self, report]() {
-                        if (self)
+                    [self, session, report]() {
+                        if (self && self->miraboxSession_ == session && self->canSendOutput())
                         {
                             self->handleMiraboxReport(report);
                         }
                     },
                     Qt::QueuedConnection);
             });
-            miraboxHid_->setRemovalCallback([self]() {
+            miraboxHid_->setRemovalCallback([self, session]() {
                 QMetaObject::invokeMethod(
                     self.data(),
-                    [self]() {
-                        if (self)
+                    [self, session]() {
+                        if (self && self->miraboxSession_ == session)
                         {
                             self->handleMiraboxRemoval();
                         }
@@ -4765,36 +4945,34 @@ bool ConsoleAppController::connectMiraboxHid()
         }
     }
 
+    if (ok && !canSendOutput())
+    {
+        error = QStringLiteral("Mirabox HID identity changed");
+        ok = false;
+    }
     if (ok)
     {
         miraboxHidNote_.clear();
-        if (mode_ != QStringLiteral("hardware"))
-        {
-            mode_ = QStringLiteral("hardware");
-            listenOnly_ = true;
-            syncSafetyToSimulators();
-            emit modeChanged();
-            emit activeDeviceChanged();
-            emit safetyStateChanged();
-        }
         mirabox_.setConnected(true);
+        syncSafetyToSimulators();
         miraboxReconnectTimer_.stop();
         appendMidiLog(QStringLiteral("note"), {},
-                      QStringLiteral("M18 HID opened: %1 %2:%3 SN %4 (%5)")
+                      QStringLiteral("M18 HID opened: %1 %2:%3 SN %4")
                           .arg(miraboxHidInfo_.modelName.isEmpty() ? miraboxHidInfo_.product
                                                                    : miraboxHidInfo_.modelName)
                           .arg(miraboxHidInfo_.vendorId, 4, 16, QLatin1Char('0'))
                           .arg(miraboxHidInfo_.productId, 4, 16, QLatin1Char('0'))
-                          .arg(miraboxHidInfo_.serialNumber)
-                          .arg(effectiveListenOnly() ? QStringLiteral("listen-only, no output")
-                                                     : QStringLiteral("write enabled")));
-        updateMiraboxOutputSession();
+                          .arg(miraboxHidInfo_.serialNumber));
+        if (session == miraboxSession_)
+        {
+            updateMiraboxOutputSession();
+        }
     }
     else
     {
         miraboxHidNote_ = QStringLiteral("Mirabox HID open failed: %1").arg(error);
-        miraboxHidInfo_ = {};
-        mirabox_.setConnected(mode_ == QStringLiteral("mock"));
+        closeMiraboxHid();
+        syncSafetyToSimulators();
         appendMidiLog(QStringLiteral("note"), {}, miraboxHidNote_);
         updateMiraboxReconnectTimer();
     }
@@ -4802,12 +4980,18 @@ bool ConsoleAppController::connectMiraboxHid()
     rebuildMiraboxState();
     emit activeDeviceChanged();
     emit connectionChanged();
-    return ok;
+    return ok && session == miraboxSession_ && canSendOutput();
 }
 
 void ConsoleAppController::closeMiraboxHid()
 {
+    ++miraboxSession_;
     miraboxKeepAliveTimer_.stop();
+    miraboxReconnectTimer_.stop();
+    if (isMiraboxHardwareActive())
+    {
+        mirabox_.setConnected(false);
+    }
     if (miraboxHid_)
     {
         miraboxHid_->setReportCallback(nullptr);
@@ -4840,7 +5024,7 @@ void ConsoleAppController::handleMiraboxReport(const QByteArray& report)
                       .arg(ev->rawCode, 2, 16, QLatin1Char('0')));
 
     // Immediate visual confirmation on the physical LCD keycap when pressed in write mode.
-    if (ev->pressed && ev->keyIndex >= 0 && ev->keyIndex < kLcdKeyCount && !effectiveListenOnly())
+    if (ev->pressed && ev->keyIndex >= 0 && ev->keyIndex < kLcdKeyCount && canSendOutput())
     {
         const auto idx = static_cast<std::size_t>(ev->keyIndex);
         const auto& face = mirabox_.state().faces[idx];
@@ -4870,6 +5054,7 @@ void ConsoleAppController::handleMiraboxRemoval()
         return;
     }
     closeMiraboxHid();
+    syncSafetyToSimulators();
     miraboxHidNote_ = QStringLiteral("Mirabox M18 disconnected (waiting for USB re-attach...)");
     if (mode_ == QStringLiteral("hardware"))
     {
@@ -4914,34 +5099,15 @@ void ConsoleAppController::pollMiraboxReconnect()
     {
         return;
     }
-    if (connectMiraboxHid())
-    {
-        setMiraboxActionFeedback(
-            effectiveListenOnly()
-                ? QStringLiteral("已自动重连 Mirabox HID（只监听模式）")
-                : QStringLiteral("已自动重连 Mirabox HID 并同步画面"),
-            QStringLiteral("ok"));
-        rebuildMiraboxState();
-    }
+    (void)connectMiraboxHid();
 }
 
 void ConsoleAppController::updateMiraboxOutputSession()
 {
-    const bool writeMode = isMiraboxHardwareActive() && !effectiveListenOnly();
-    if (!writeMode)
+    if (!isMiraboxHardwareActive() || !canSendOutput())
     {
         miraboxKeepAliveTimer_.stop();
-        updateMiraboxReconnectTimer();
         return;
-    }
-    if (!miraboxHid_ || !miraboxHid_->isOpen())
-    {
-        // Recover automatically if the keypad recently USB-reset while in listen-only.
-        if (!connectMiraboxHid())
-        {
-            updateMiraboxReconnectTimer();
-        }
-        return; // connectMiraboxHid() already invokes updateMiraboxOutputSession() on success
     }
     if (miraboxKeepAliveTimer_.isActive() && mirabox_.state().initialized)
     {
@@ -4961,22 +5127,18 @@ void ConsoleAppController::updateMiraboxOutputSession()
 
 bool ConsoleAppController::ensureMiraboxHardwareInitialized(QString* errorOut)
 {
-    if (!isMiraboxHardwareActive() || effectiveListenOnly())
+    if (!isMiraboxHardwareActive())
     {
-        return true;
+        return mode_ == QStringLiteral("mock") && activeDeviceId_ == QStringLiteral("mirabox-m18")
+            && canSendOutput();
     }
-    if (!miraboxHid_ || !miraboxHid_->isOpen())
+    if (!canSendOutput())
     {
-        // On-demand reconnect if the device re-enumerated after a firmware watchdog reset.
-        if (!connectMiraboxHid() || !miraboxHid_ || !miraboxHid_->isOpen())
+        if (errorOut)
         {
-            if (errorOut != nullptr)
-            {
-                *errorOut = QStringLiteral("Mirabox HID 未连接");
-            }
-            updateMiraboxReconnectTimer();
-            return false;
+            *errorOut = QStringLiteral("Mirabox HID 未连接");
         }
+        return false;
     }
     if (mirabox_.state().initialized)
     {
@@ -4986,11 +5148,20 @@ bool ConsoleAppController::ensureMiraboxHardwareInitialized(QString* errorOut)
         }
         return true;
     }
+    const auto session = miraboxSession_;
     if (writeMiraboxReports(mirabox_.initialize(nowMs()),
-                            QStringLiteral("M18 init (DIS/LIG/CLE/STP/SETLB)"), errorOut))
+                            QStringLiteral("M18 init (DIS/LIG/CLE/STP/SETLB)"), errorOut)
+        && session == miraboxSession_ && canSendOutput())
     {
         miraboxKeepAliveTimer_.start();
         return true;
+    }
+    // initialize() prepares simulator state before transport writes. A partial
+    // initialization must never permit face updates on the next operation.
+    if (session == miraboxSession_)
+    {
+        mirabox_.setConnected(false);
+        mirabox_.setConnected(canSendOutput());
     }
     return false;
 }
@@ -5057,14 +5228,13 @@ bool ConsoleAppController::writeMiraboxReports(
                                .arg(result.reports.size())
                                .arg(describeOutputReport(result.reports.front()));
 
-    // Final transport gate (INV-01): never write while listen-only.
-    if (effectiveListenOnly())
+    if (activeDeviceId_ != QStringLiteral("mirabox-m18") || !canSendOutput())
     {
         if (errorOut != nullptr)
         {
-            *errorOut = QStringLiteral("listen-only");
+            *errorOut = QStringLiteral("HID output unavailable");
         }
-        appendMidiLog(QStringLiteral("out"), {}, QStringLiteral("Suppressed (listen-only): %1").arg(summary));
+        appendMidiLog(QStringLiteral("out"), {}, QStringLiteral("Suppressed (no output): %1").arg(summary));
         return false;
     }
 
@@ -5080,8 +5250,13 @@ bool ConsoleAppController::writeMiraboxReports(
                           QStringLiteral("%1 [HID not open]").arg(detail));
             return false;
         }
+        const auto session = miraboxSession_;
         for (const QByteArray& report : result.reports)
         {
+            if (miraboxSession_ != session || !canSendOutput())
+            {
+                return false;
+            }
             QString err;
             if (!miraboxHid_->writeReport(report, &err))
             {
@@ -5093,8 +5268,8 @@ bool ConsoleAppController::writeMiraboxReports(
                               QStringLiteral("%1 [write error: %2]").arg(detail, err));
                 if (!miraboxHid_->isOpen())
                 {
-                    mirabox_.setConnected(false);
-                    miraboxKeepAliveTimer_.stop();
+                    closeMiraboxHid();
+                    syncSafetyToSimulators();
                     updateMiraboxReconnectTimer();
                     emit connectionChanged();
                 }
@@ -5102,7 +5277,7 @@ bool ConsoleAppController::writeMiraboxReports(
             }
         }
         appendMidiLog(QStringLiteral("out"), result.reports.front().left(16), detail);
-        return true;
+        return session == miraboxSession_ && canSendOutput();
     }
 
     // Mock mode: log simulated output, touch no hardware.
@@ -5112,6 +5287,10 @@ bool ConsoleAppController::writeMiraboxReports(
 
 void ConsoleAppController::setMiraboxKeyFace(int keyIndex, const QString& text, const QString& backgroundHex)
 {
+    if (activeDeviceId_ != QStringLiteral("mirabox-m18") || (mode_ == QStringLiteral("mock") && !connected()))
+    {
+        return;
+    }
     using namespace astro::devices::mirabox_m18;
     if (keyIndex < 0 || keyIndex >= kLcdKeyCount)
     {
@@ -5124,16 +5303,16 @@ void ConsoleAppController::setMiraboxKeyFace(int keyIndex, const QString& text, 
         face.backgroundHex = backgroundHex.trimmed().toUpper();
     }
 
-    // Listen-only (INV-01): save draft locally on the panel without sending any HID output.
-    if (effectiveListenOnly())
+    // Offline drafts are pushed when this keypad next connects.
+    if (!canSendOutput())
     {
         mirabox_.setKeyFaceDraft(keyIndex, face);
         appendMidiLog(QStringLiteral("note"), {},
-                      QStringLiteral("M18 K%1 draft saved (listen-only, no HID write): \"%2\"")
+                      QStringLiteral("M18 K%1 draft saved (no HID output): \"%2\"")
                           .arg(keyIndex + 1)
                           .arg(face.text));
         setMiraboxActionFeedback(
-            QStringLiteral("已更新 K%1 面板草稿（只监听模式未发往硬件）").arg(keyIndex + 1),
+            QStringLiteral("已更新 K%1 面板草稿（尚未连接硬件）").arg(keyIndex + 1),
             QStringLiteral("warn"),
             keyIndex);
         rebuildMiraboxState();
@@ -5186,12 +5365,16 @@ void ConsoleAppController::setMiraboxKeyFace(int keyIndex, const QString& text, 
 
 void ConsoleAppController::setMiraboxBrightness(int percent)
 {
+    if (activeDeviceId_ != QStringLiteral("mirabox-m18") || (mode_ == QStringLiteral("mock") && !connected()))
+    {
+        return;
+    }
     const int clamped = std::clamp(percent, 0, 100);
-    if (effectiveListenOnly())
+    if (!canSendOutput())
     {
         appendMidiLog(QStringLiteral("out"), {},
-                      QStringLiteral("Suppressed (listen-only): M18 brightness %1%").arg(clamped));
-        setMiraboxActionFeedback(QStringLiteral("只监听模式禁止调亮度，请先切换「允许发送」"), QStringLiteral("warn"));
+                      QStringLiteral("Suppressed (no output): M18 brightness %1%").arg(clamped));
+        setMiraboxActionFeedback(QStringLiteral("请先连接 Mirabox 再调亮度"), QStringLiteral("warn"));
         rebuildMiraboxState();
         return;
     }
@@ -5210,17 +5393,21 @@ void ConsoleAppController::setMiraboxBrightness(int percent)
 
 void ConsoleAppController::setMiraboxLedColor(const QString& hex)
 {
+    if (activeDeviceId_ != QStringLiteral("mirabox-m18") || (mode_ == QStringLiteral("mock") && !connected()))
+    {
+        return;
+    }
     const auto rgb = astro::devices::mirabox_m18::parseHexColor(hex);
     if (!rgb.has_value())
     {
         return;
     }
     const QString formatted = astro::devices::mirabox_m18::toHexColor(*rgb);
-    if (effectiveListenOnly())
+    if (!canSendOutput())
     {
         appendMidiLog(QStringLiteral("out"), {},
-                      QStringLiteral("Suppressed (listen-only): M18 LED ring %1").arg(formatted));
-        setMiraboxActionFeedback(QStringLiteral("只监听模式禁止改灯环，请先切换「允许发送」"), QStringLiteral("warn"));
+                      QStringLiteral("Suppressed (no output): M18 LED ring %1").arg(formatted));
+        setMiraboxActionFeedback(QStringLiteral("请先连接 Mirabox 再更改灯环"), QStringLiteral("warn"));
         rebuildMiraboxState();
         return;
     }
@@ -5239,13 +5426,17 @@ void ConsoleAppController::setMiraboxLedColor(const QString& hex)
 
 void ConsoleAppController::pushMiraboxFaces()
 {
+    if (activeDeviceId_ != QStringLiteral("mirabox-m18") || (mode_ == QStringLiteral("mock") && !connected()))
+    {
+        return;
+    }
     using namespace astro::devices::mirabox_m18;
-    if (effectiveListenOnly())
+    if (!canSendOutput())
     {
         appendMidiLog(QStringLiteral("out"), {},
-                      QStringLiteral("Suppressed (listen-only): M18 repaint all keys"));
+                      QStringLiteral("Suppressed (no output): M18 repaint all keys"));
         setMiraboxActionFeedback(
-            QStringLiteral("只监听模式禁止重绘硬件，请先在顶部切换「允许发送」"),
+            QStringLiteral("请先连接 Mirabox 再重绘按键"),
             QStringLiteral("warn"));
         rebuildMiraboxState();
         return;
@@ -5277,11 +5468,11 @@ void ConsoleAppController::pushMiraboxFaces()
     bool ok = writeMiraboxReports(mirabox_.pushAllFaces(jpegs), QStringLiteral("M18 repaint all keys"), &err);
     if (ok && mode_ == QStringLiteral("hardware"))
     {
-        (void)writeMiraboxReports(
+        ok = writeMiraboxReports(
             mirabox_.setBrightness(mirabox_.state().brightness),
             QStringLiteral("M18 sync brightness"),
             &err);
-        (void)writeMiraboxReports(
+        ok = ok && writeMiraboxReports(
             mirabox_.setLedColors(mirabox_.state().leds),
             QStringLiteral("M18 sync LED ring"),
             &err);
@@ -5306,7 +5497,7 @@ void ConsoleAppController::pushMiraboxFaces()
 
 void ConsoleAppController::sendMiraboxKeepAlive()
 {
-    if (!isMiraboxHardwareActive())
+    if (!isMiraboxHardwareActive() || !canSendOutput() || !mirabox_.state().initialized)
     {
         miraboxKeepAliveTimer_.stop();
         return;
@@ -5362,7 +5553,7 @@ void ConsoleAppController::rebuildMiraboxState()
         {QStringLiteral("brightness"), st.brightness},
         {QStringLiteral("connected"), st.connected},
         {QStringLiteral("hidOpen"), hidOpen},
-        {QStringLiteral("writeActive"), isMiraboxHardwareActive() && hidOpen && !effectiveListenOnly()},
+        {QStringLiteral("writeActive"), isMiraboxHardwareActive() && hidOpen && canSendOutput()},
         {QStringLiteral("model"), miraboxHidInfo_.modelName},
         {QStringLiteral("serial"), miraboxHidInfo_.serialNumber},
         {QStringLiteral("inputReportCount"), static_cast<qlonglong>(st.inputReportCount)},

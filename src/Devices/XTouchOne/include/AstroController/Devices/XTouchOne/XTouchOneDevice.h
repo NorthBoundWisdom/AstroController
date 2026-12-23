@@ -62,6 +62,10 @@ public:
         return motorGate_;
     }
 
+    /// DAW feedback for the simulated face only. Does not generate input, update
+    /// motor gate observations or enqueue any outgoing messages.
+    bool applyMockFeedback(const QByteArray& bytes);
+
     void setConnected(bool connected) noexcept;
     void setListenOnly(bool listenOnly) noexcept;
     void setMotorRecallEnabled(bool enabled) noexcept;

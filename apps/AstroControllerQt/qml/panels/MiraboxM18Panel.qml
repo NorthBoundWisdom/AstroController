@@ -22,9 +22,8 @@ Item {
     readonly property int brightness: (mbState && mbState.brightness !== undefined) ? Number(mbState.brightness) : 60
     readonly property bool isHardware: Boolean(controller && controller.mode === "hardware")
     readonly property bool hidOpen: Boolean(mbState && mbState.hidOpen)
-    readonly property bool writeActive: Boolean(mbState && mbState.writeActive)
-    readonly property bool listenOnly: Boolean(controller && controller.listenOnly)
-    readonly property bool outputBlocked: isHardware && listenOnly
+    readonly property bool outputBlocked: !controller || !controller.canSendOutput
+    readonly property bool canEditFace: !outputBlocked && selectedLcdIndex >= 0
     readonly property string selectedControlId: (controller && controller.selectedControlId) ? String(controller.selectedControlId) : ""
     readonly property int selectedLcdIndex: selectedControlId.indexOf("lcd.") === 0
         ? (parseInt(selectedControlId.substring(4)) - 1)
@@ -107,7 +106,7 @@ Item {
     }
 
     function applyKeyFace(bgHex) {
-        if (root.selectedLcdIndex < 0 || !controller || typeof controller.setMiraboxKeyFace !== "function")
+        if (!root.canEditFace || typeof controller.setMiraboxKeyFace !== "function")
             return
         controller.setMiraboxKeyFace(root.selectedLcdIndex, labelInput.text, bgHex)
     }
@@ -125,6 +124,8 @@ Item {
         onTriggered: root.commitLabelText()
     }
 
+    onOutputBlockedChanged: if (outputBlocked) hardwareTextDebounce.stop()
+    onIsHardwareChanged: hardwareTextDebounce.stop()
     onSelectedLcdIndexChanged: {
         hardwareTextDebounce.stop()
         syncLabelInput()
@@ -328,10 +329,10 @@ Item {
                     width: statusRow.implicitWidth + 16
                     radius: 10
                     color: !root.isHardware ? "#192A3D"
-                        : (root.writeActive ? "#133A25" : (root.hidOpen ? "#3B3112" : "#441B1E"))
+                        : (!root.outputBlocked ? "#133A25" : (root.hidOpen ? "#3B3112" : "#441B1E"))
                     border.width: 1
                     border.color: !root.isHardware ? "#2E5B88"
-                        : (root.writeActive ? "#22C55E" : (root.hidOpen ? "#D97706" : "#EF4444"))
+                        : (!root.outputBlocked ? "#22C55E" : (root.hidOpen ? "#D97706" : "#EF4444"))
 
                     Row {
                         id: statusRow
@@ -344,7 +345,7 @@ Item {
                             radius: 3
                             anchors.verticalCenter: parent.verticalCenter
                             color: !root.isHardware ? "#38BDF8"
-                                : (root.writeActive ? "#4ADE80" : (root.hidOpen ? "#FBBF24" : "#F87171"))
+                                : (!root.outputBlocked ? "#4ADE80" : (root.hidOpen ? "#FBBF24" : "#F87171"))
                         }
 
                         Text {
@@ -353,7 +354,7 @@ Item {
                             font.pixelSize: 9
                             font.bold: true
                             text: !root.isHardware ? "SIMULATION"
-                                : (root.writeActive ? "HID · WRITE" : (root.hidOpen ? "HID · LISTEN" : "HID · 未连接 (点击重连)"))
+                                : (!root.outputBlocked ? "HID · 已连接" : (root.hidOpen ? "HID · 输出不可用" : "HID · 未连接 (点击重连)"))
                         }
                     }
 
@@ -678,7 +679,7 @@ Item {
                     color: "#0A0B0E"
                     border.width: 1
                     border.color: labelInput.activeFocus ? "#38BDF8" : "#3A3F48"
-                    opacity: root.selectedLcdIndex >= 0 ? 1.0 : 0.4
+                    opacity: root.canEditFace ? 1.0 : 0.4
 
                     TextInput {
                         id: labelInput
@@ -693,7 +694,7 @@ Item {
                         font.pixelSize: 13
                         maximumLength: 24
                         clip: true
-                        enabled: root.selectedLcdIndex >= 0
+                        enabled: root.canEditFace
                         onTextEdited: {
                             if (root.isHardware) {
                                 hardwareTextDebounce.restart()
@@ -729,13 +730,13 @@ Item {
                         scale: swatchMouse.containsMouse ? 1.1 : 1.0
                         border.width: isCurrent ? 2 : 1
                         border.color: isCurrent ? "#38BDF8" : "#4B5159"
-                        opacity: root.selectedLcdIndex >= 0 ? 1.0 : 0.35
+                        opacity: root.canEditFace ? 1.0 : 0.35
 
                         MouseArea {
                             id: swatchMouse
                             anchors.fill: parent
                             hoverEnabled: true
-                            enabled: root.selectedLcdIndex >= 0
+                            enabled: root.canEditFace
                             cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                             onClicked: {
                                 hardwareTextDebounce.stop()
@@ -785,6 +786,8 @@ Item {
                     Item {
                         id: brightnessTrack
                         objectName: "miraboxBrightness"
+                        enabled: !root.outputBlocked
+                        opacity: enabled ? 1 : 0.48
                         width: root.isHardware ? 506 : 598
                         height: 26
 
@@ -849,6 +852,7 @@ Item {
                     Rectangle {
                         id: repaintButton
                         objectName: "miraboxRepaint"
+                        enabled: !root.outputBlocked
                         visible: root.isHardware
                         width: 82
                         height: 26
@@ -897,6 +901,8 @@ Item {
                         model: root.ledSwatches
                         delegate: Rectangle {
                             objectName: "miraboxLedSwatch_" + index
+                            enabled: !root.outputBlocked
+                            opacity: enabled ? 1 : 0.48
                             readonly property bool isCurrent: root.ringAccentHex.toUpperCase() === String(modelData).toUpperCase()
                             width: 24
                             height: 24
@@ -924,7 +930,7 @@ Item {
                         visible: root.outputBlocked
                         anchors.verticalCenter: parent.verticalCenter
                         leftPadding: 10
-                        text: "只监听模式：顶部切换「允许发送」后同步硬件"
+                        text: "请先连接 HID 设备"
                         color: "#F59E0B"
                         font.pixelSize: 11
                     }

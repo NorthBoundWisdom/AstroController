@@ -49,7 +49,7 @@ Built as a single cross-platform **C++20 + Qt 6 Quick/QML + [GeoControls](https:
 ## Highlights
 
 - **Four isolated hardware consoles** — PreSonus **FaderPort v2**, Behringer **X-Touch One** (MCU + native MIDI / MidiRel / CChg auto-detection), Behringer **X-Touch Compact** (Factory Standard Layer A/B + read-only MC observation), and Behringer **BCR2000** (Factory Preset 1 hardware map + `.bcl` preset parser).
-- **Safety-by-default (`INV-01`–`INV-12`)** — Hardware mode always opens in `listen-only` with `motorRecallEnabled = false` and zero unsolicited MIDI bytes sent on startup or device switch. Origin strictly separates `simulation` (contract `1.3`) from `hardware` (`1.4`); remote clients can never inject physical input or actuate motorized faders.
+- **Hardware output** — The desktop app enables local feedback when an output opens. Editing a fader position creates a draft. Click **发送位置** to request movement, subject to the device's safety checks. Remote clients cannot inject physical input or actuate motorized faders.
 - **Native MIDI on all three desktop OSes** — CoreMIDI on macOS, WinMM (short messages + SysEx) on Windows, ALSA Sequencer on Linux, plus an in-process deterministic loopback transport for CI and headless testing.
 - **Headless CLI + MCP 2025-11-25 server** — Integrate consoles into scripts, daemons, or AI agent workflows over stdio JSON-RPC (`astro-surface`), capture and audit JSONL MIDI traces (`astro-monitor`, `astro-review`), or use the frozen Python contract clients.
 - **Zero-network CMake builds** — Managed dependencies (`GeoControls`) are commit-pinned in `configs/dependencies.json` and materialized ahead of CMake configure; every PR and tag is verified on macOS, Windows, and Linux including clean-runner packaged virtual-window startup tests.
@@ -83,17 +83,48 @@ cd AstroController
 # 1. Configure (auto-detects local Qt 6 and fetches pinned GeoControls)
 python3 -B configs/qt_workflow.py config --configuration Release
 
-# 2. Build all libraries, 4 device adapters, desktop app, and 3 CLIs
+# 2. Build all libraries, device adapters, desktop app, and 3 CLIs
 python3 -B configs/qt_workflow.py build --configuration Release
 
-# 3. Run full regression suite (6 CTests, 4-panel QML smoke, CLI integration)
+# 3. Run the regression suite (CTest, six-panel QML smoke, CLI integration)
 python3 -B configs/qt_workflow.py test --configuration Release --no-build
 
-# 4. Launch the desktop console (defaults to safe Mock + Listen-Only mode)
+# 4. Launch in Mock mode with all devices powered off
 python3 -B configs/qt_workflow.py launch --device xtouch-one
 ```
 
 On Windows, `qt_workflow.py` automatically discovers Visual Studio via `vswhere.exe`, loads `vcvars64.bat`, and injects Qt `bin/` into `PATH`—no manual Developer Prompt required.
+
+### Connect a Mock surface to a DAW
+
+1. In **Mock**, use the power button on a left-hand device tab. Selecting a tab only changes the view. Other powered devices keep running.
+2. In the DAW's control surface settings, select the same Astro device for MIDI input and output. Rescan if the DAW was already running. Choose the protocol matching the simulated surface.
+3. Move a control in AstroController and check the DAW. Send supported LED or fader feedback from the DAW and check the surface. Disable MIDI thru on this route to avoid echoes.
+
+FaderPort v2, X-Touch One, X-Touch Compact, BCR2000 and Command|8 each publish their own ports. Mirabox M18 simulates USB HID locally. Switching to **Hardware** powers down all Mock devices in that process and removes their ports.
+
+| Platform | Virtual MIDI requirements |
+|---|---|
+| macOS | CoreMIDI, included with the OS |
+| Linux | ALSA build with access to the sequencer (`/dev/snd/seq`) |
+| Windows | Build with the Windows MIDI Services SDK, then run with its [Virtual Device transport](https://microsoft.github.io/MIDI/kb/virtual-device-app/) and WinMM compatibility enabled |
+
+On Windows, set `ASTRO_MIDI2_INCLUDE_DIR` before configuring the build. Point it at the C++/WinRT projection root containing `winrt/Windows.Devices.Midi2.Transports.Virtual.h`. To reproduce the SDK build, extract `ref/native/Windows.Devices.Midi2.winmd` from the [Microsoft preview 15 SDK package](https://github.com/microsoft/MIDI/releases/tag/inbox-preview-15) and run the following in a Visual Studio developer shell from the directory containing the metadata file.
+
+```powershell
+cppwinrt.exe -in sdk -in Windows.Devices.Midi2.winmd -out projected
+$env:ASTRO_MIDI2_INCLUDE_DIR = (Resolve-Path projected).Path
+```
+
+Return to the repository root in the same shell and run the configure and build steps above. CMake uses local headers. Builds without these headers still support local simulation and WinMM hardware connections. When publication fails, the power indicator turns amber. Check the error in the header and retry after resolving the problem.
+
+The SDK headers alone do not provide WinRT activation. Ensure the matching Windows MIDI Services runtime is available to the app. If the runtime is distributed with the SDK, follow the package's deployment instructions for the matching architecture, including the DLL and PRI resources. Set `ASTRO_MIDI_TRACE=1` to diagnose endpoint creation. Verify the ports in the desktop session where the DAW runs.
+
+**Before entering Hardware mode**, be aware that the desktop app can connect to matching physical devices automatically. Opening an output enables sending, including on reconnect. Command|8 starts its heartbeat immediately and repeats it every four seconds. Mirabox M18 initializes the keypad, synchronizes its key faces and starts keepalive. Input-only MIDI connections cannot send.
+
+To test with two processes, leave the first in **Mock**. In the second, select the same model in **Hardware**, open the MIDI connection dialog and enable connections to other AstroController instances. Manually select both ports of the same simulated device. The connection remains a simulation. Self-connections and mixed physical/Mock pairs are blocked. Disable the option to disconnect. The option resets on restart.
+
+For native integration tests, set `ASTRO_TEST_VIRTUAL_MIDI=1` and `ASTRO_TEST_MOCK_MIDI=1` when running the test workflow. These tests publish temporary system ports and only open test-owned endpoints. Other MIDI applications can see the ports while the tests run.
 
 ### 3. Use the Headless CLIs & MCP Server
 

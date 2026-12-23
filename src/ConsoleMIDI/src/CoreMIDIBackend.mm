@@ -1,8 +1,10 @@
 #include "AstroController/ConsoleMIDI/MIDITransport.h"
 #include "AstroController/ConsoleMIDI/UniversalPackets.h"
 
+#include "VirtualMIDIPrivate.h"
+
 #include <CoreFoundation/CoreFoundation.h>
-#include <CoreMIDI/CoreMIDI.h>
+#include "CoreClient.h"
 #include <mach/mach_time.h>
 
 #include <QRegularExpression>
@@ -137,13 +139,19 @@ std::optional<MIDIEndpointInfo> describeEndpoint(MIDIEndpointRef endpoint, MIDID
     info.isVirtual = !hasEntity;
     info.isHardware = hasEntity;
     info.isOffline = isEndpointOffline(endpoint, hasEntity ? entity : 0);
+    if (info.isVirtual)
+    {
+        detail::classifyPublication(info, info.model);
+        if (!info.isMock)
+            detail::classifyPublication(info, getStringProperty(endpoint, kMIDIPropertyName));
+    }
     return info;
 }
 
 MIDIEndpointRef findOnlineEndpoint(const QString& endpointId, MIDIDirection direction, bool* isHardwareOut)
 {
     bool ok = false;
-    const MIDIUniqueID targetId = endpointId.toInt(&ok);
+    const MIDIUniqueID targetId = endpointId.section(QLatin1Char('|'), 0, 0).toInt(&ok);
     if (!ok)
     {
         return 0;
@@ -168,15 +176,14 @@ MIDIEndpointRef findOnlineEndpoint(const QString& endpointId, MIDIDirection dire
         {
             continue;
         }
-        MIDIEntityRef entity = 0;
-        const bool hasEntity = (MIDIEndpointGetEntity(endpoint, &entity) == noErr && entity != 0);
-        if (isEndpointOffline(endpoint, hasEntity ? entity : 0))
+        const auto current = describeEndpoint(endpoint, direction);
+        if (!current || current->id != endpointId || !MIDIConnectionPolicy::visible(*current, true))
         {
             continue;
         }
         if (isHardwareOut != nullptr)
         {
-            *isHardwareOut = hasEntity;
+            *isHardwareOut = current->isHardware;
         }
         return endpoint;
     }
@@ -200,26 +207,12 @@ public:
     CoreMIDIBackend()
     {
         // Create a read-only client handle; never open any endpoints or send bytes here.
-        const OSStatus status = MIDIClientCreateWithBlock(
-            CFSTR("AstroControllerCoreMIDI"),
-            &client_,
-            ^(const MIDINotification*) {
-                // Intentionally non-blocking no-op notification block.
-            });
-        if (status != noErr)
-        {
-            client_ = 0;
-        }
+        (void)detail::coreClient(client_);
     }
 
     ~CoreMIDIBackend() override
     {
         closeAll();
-        if (client_ != 0)
-        {
-            MIDIClientDispose(client_);
-            client_ = 0;
-        }
     }
 
     std::vector<MIDIEndpointInfo> listEndpoints() const override

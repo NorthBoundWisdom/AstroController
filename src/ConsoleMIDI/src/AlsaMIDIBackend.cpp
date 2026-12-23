@@ -1,5 +1,6 @@
 #include "AstroController/ConsoleMIDI/MIDITransport.h"
 
+#include "VirtualMIDIPrivate.h"
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -28,7 +29,7 @@ namespace
 
 bool parseAlsaPortId(const QString& id, int* clientOut, int* portOut)
 {
-    const QStringList parts = id.split(QLatin1Char(':'));
+    const QStringList parts = id.section(QLatin1Char('|'), 0, 0).split(QLatin1Char(':'));
     if (parts.size() != 2)
     {
         return false;
@@ -75,6 +76,158 @@ void describeUSB(MIDIEndpointInfo& endpoint, int card, int port)
         return;
     } while (dir.cdUp() && dir.path() != QStringLiteral("/sys"));
 }
+
+bool currentAddress(snd_seq_t* seq, const QString& expected, int client, int port)
+{
+    snd_seq_client_info_t* info = nullptr;
+    snd_seq_client_info_alloca(&info);
+    if (snd_seq_get_any_client_info(seq, client, info) < 0)
+        return false;
+    MIDIEndpointInfo ep;
+    ep.id = QStringLiteral("%1:%2").arg(client).arg(port);
+    if (snd_seq_client_info_get_type(info) != SND_SEQ_KERNEL_CLIENT)
+        detail::classifyPublication(ep, QString::fromUtf8(snd_seq_client_info_get_name(info)));
+    return ep.id == expected && MIDIConnectionPolicy::visible(ep, true);
+}
+
+bool sendEvents(snd_seq_t* seq, int source, const QByteArray& bytes, bool compound, QString* error)
+{
+    snd_midi_event_t* raw = nullptr;
+    if (bytes.isEmpty() || snd_midi_event_new(bytes.size() + 16, &raw) < 0)
+        return detail::failMidi(error, QStringLiteral("ALSA MIDI encoder unavailable"));
+    // Variable-length events reference the encoder buffer until output_direct returns.
+    const std::unique_ptr<snd_midi_event_t, decltype(&snd_midi_event_free)> encoder(
+        raw, snd_midi_event_free);
+    for (qsizetype pos = 0; pos < bytes.size();)
+    {
+        snd_seq_event_t ev;
+        snd_seq_ev_clear(&ev);
+        snd_seq_ev_set_source(&ev, static_cast<unsigned char>(source));
+        snd_seq_ev_set_subs(&ev);
+        snd_seq_ev_set_direct(&ev);
+        const long count = snd_midi_event_encode(
+            encoder.get(), reinterpret_cast<const unsigned char*>(bytes.constData() + pos),
+            bytes.size() - pos, &ev);
+        if (count <= 0 || ev.type == SND_SEQ_EVENT_NONE ||
+            snd_seq_event_output_direct(seq, &ev) < 0)
+            return detail::failMidi(error, QStringLiteral("ALSA MIDI event output failed"));
+        // The existing physical path only emits one event per request.
+        if (!compound)
+            break;
+        pos += count;
+    }
+    return true;
+}
+
+class AlsaVirtualMIDI final : public IVirtualMIDIDevice
+{
+public:
+    ~AlsaVirtualMIDI() override
+    {
+        close();
+    }
+
+    bool open(const QString& deviceId, const QString& portName, ReceiveCallback receive,
+              QString* error) override
+    {
+        close();
+        const auto identity = detail::publicationTag(deviceId).toLatin1();
+        if (identity.isEmpty() || portName.isEmpty())
+            return detail::failMidi(error, QStringLiteral("Invalid ALSA publication identity"));
+        const int result = snd_seq_open(&seq_, "default", SND_SEQ_OPEN_DUPLEX, SND_SEQ_NONBLOCK);
+        if (result < 0)
+        {
+            seq_ = nullptr;
+            return detail::failMidi(
+                error,
+                QStringLiteral("ALSA Sequencer: %1").arg(QString::fromUtf8(snd_strerror(result))));
+        }
+        if (snd_seq_set_client_name(seq_, identity.constData()) >= 0)
+            port_ = snd_seq_create_simple_port(
+                seq_, portName.toUtf8().constData(),
+                SND_SEQ_PORT_CAP_READ | SND_SEQ_PORT_CAP_SUBS_READ | SND_SEQ_PORT_CAP_WRITE |
+                    SND_SEQ_PORT_CAP_SUBS_WRITE,
+                SND_SEQ_PORT_TYPE_MIDI_GENERIC | SND_SEQ_PORT_TYPE_APPLICATION);
+        const int count = snd_seq_poll_descriptors_count(seq_, POLLIN);
+        if (port_ < 0 || count <= 0 || snd_midi_event_new(1024, &decoder_) < 0)
+        {
+            close();
+            return detail::failMidi(error, QStringLiteral("ALSA virtual port setup failed"));
+        }
+        snd_midi_event_no_status(decoder_, 1);
+        std::vector<pollfd> descriptors(static_cast<size_t>(count));
+        if (snd_seq_poll_descriptors(seq_, descriptors.data(), count, POLLIN) != count)
+        {
+            close();
+            return detail::failMidi(error, QStringLiteral("ALSA MIDI polling unavailable"));
+        }
+        running_ = true;
+        thread_ = std::thread(
+            [this, fds = std::move(descriptors), cb = std::move(receive)]() mutable
+            {
+                while (running_)
+                {
+                    const auto ready = ::poll(fds.data(), fds.size(), 20);
+                    if (ready == 0 || (ready < 0 && errno == EINTR))
+                        continue;
+                    if (ready < 0 ||
+                        std::any_of(
+                            fds.begin(), fds.end(), [](const pollfd& fd)
+                            { return (fd.revents & (POLLERR | POLLHUP | POLLNVAL)) != 0; }))
+                        break;
+                    while (running_)
+                    {
+                        unsigned char bytes[1024];
+                        long length = 0;
+                        {
+                            std::lock_guard lock(mutex_);
+                            snd_seq_event_t* event = nullptr;
+                            if (snd_seq_event_input(seq_, &event) < 0 || !event)
+                                break;
+                            if (event->dest.port == port_)
+                                length =
+                                    snd_midi_event_decode(decoder_, bytes, sizeof(bytes), event);
+                            snd_seq_free_event(event);
+                        }
+                        if (length > 0 && cb)
+                            cb(QByteArray(reinterpret_cast<const char*>(bytes), length));
+                    }
+                }
+                running_ = false;
+            });
+        return true;
+    }
+
+    bool send(const QByteArray& bytes, QString* error) override
+    {
+        std::lock_guard lock(mutex_);
+        if (!running_ || !seq_)
+            return detail::failMidi(error, QStringLiteral("ALSA virtual port unavailable"));
+        return sendEvents(seq_, port_, bytes, true, error);
+    }
+
+    void close() override
+    {
+        running_ = false;
+        if (thread_.joinable())
+            thread_.join();
+        if (decoder_)
+            snd_midi_event_free(decoder_);
+        if (seq_)
+            snd_seq_close(seq_);
+        seq_ = nullptr;
+        decoder_ = nullptr;
+        port_ = -1;
+    }
+
+private:
+    snd_seq_t* seq_ = nullptr;
+    snd_midi_event_t* decoder_ = nullptr;
+    int port_ = -1;
+    std::mutex mutex_;
+    std::atomic<bool> running_{false};
+    std::thread thread_;
+};
 
 class AlsaMIDIBackend final : public IMIDITransport
 {
@@ -157,6 +310,8 @@ public:
                     ep.isVirtual = !isKernel;
                     ep.isHardware = isKernel;
                     ep.isOffline = false;
+                    if (!isKernel)
+                        detail::classifyPublication(ep, clientName);
                     endpoints.push_back(std::move(ep));
                 }
 
@@ -173,6 +328,8 @@ public:
                     ep.isVirtual = !isKernel;
                     ep.isHardware = isKernel;
                     ep.isOffline = false;
+                    if (!isKernel)
+                        detail::classifyPublication(ep, clientName);
                     endpoints.push_back(std::move(ep));
                 }
             }
@@ -222,7 +379,9 @@ public:
             return false;
         }
 
-        if (snd_seq_connect_from(seq_, localPort, remoteClient, remotePort) < 0)
+        if (!currentAddress(seq_, endpointId, remoteClient, remotePort)
+            || snd_seq_connect_from(seq_, localPort, remoteClient, remotePort) < 0
+            || !currentAddress(seq_, endpointId, remoteClient, remotePort))
         {
             snd_seq_delete_simple_port(seq_, localPort);
             if (errorOut != nullptr)
@@ -286,7 +445,9 @@ public:
             return false;
         }
 
-        if (snd_seq_connect_to(seq_, localPort, remoteClient, remotePort) < 0)
+        if (!currentAddress(seq_, endpointId, remoteClient, remotePort)
+            || snd_seq_connect_to(seq_, localPort, remoteClient, remotePort) < 0
+            || !currentAddress(seq_, endpointId, remoteClient, remotePort))
         {
             snd_seq_delete_simple_port(seq_, localPort);
             if (errorOut != nullptr)
@@ -332,48 +493,10 @@ public:
             return false;
         }
 
-        snd_midi_event_t* encoder = nullptr;
-        if (snd_midi_event_new(static_cast<std::size_t>(bytes.size()) + 16U, &encoder) < 0)
-        {
-            if (errorOut != nullptr)
-            {
-                *errorOut = QStringLiteral("Failed to allocate ALSA MIDI encoder");
-            }
-            return false;
-        }
-
-        snd_seq_event_t ev;
-        snd_seq_ev_clear(&ev);
-        snd_seq_ev_set_source(&ev, static_cast<unsigned char>(localOutputPort_));
-        snd_seq_ev_set_subs(&ev);
-        snd_seq_ev_set_direct(&ev);
-
-        const long encoded = snd_midi_event_encode(
-            encoder,
-            reinterpret_cast<const unsigned char*>(bytes.constData()),
-            static_cast<long>(bytes.size()),
-            &ev);
-        snd_midi_event_free(encoder);
-
-        if (encoded <= 0 || ev.type == SND_SEQ_EVENT_NONE)
-        {
-            if (errorOut != nullptr)
-            {
-                *errorOut = QStringLiteral("Failed to encode MIDI message for ALSA");
-            }
-            return false;
-        }
-
-        if (snd_seq_event_output_direct(seq_, &ev) < 0)
-        {
-            if (errorOut != nullptr)
-            {
-                *errorOut = QStringLiteral("snd_seq_event_output_direct failed");
-            }
-            return false;
-        }
-
-        return true;
+        if (!currentAddress(seq_, openedOutputId_, remoteOutputClient_, remoteOutputPort_))
+            return detail::failMidi(errorOut, QStringLiteral("ALSA destination changed"));
+        return sendEvents(seq_, localOutputPort_, bytes,
+                          openedOutputId_.contains(QStringLiteral("|astro.m1.")), errorOut);
     }
 
     void setReceiveCallback(ReceiveCallback callback) override
@@ -602,6 +725,11 @@ namespace detail
 {
 
 #if defined(ASTRO_HAVE_ALSA) && ASTRO_HAVE_ALSA
+std::unique_ptr<IVirtualMIDIDevice> createNativeVirtualDevice()
+{
+    return std::make_unique<AlsaVirtualMIDI>();
+}
+
 std::unique_ptr<IMIDITransport> createAlsaMIDITransport()
 {
     return std::make_unique<AlsaMIDIBackend>();
